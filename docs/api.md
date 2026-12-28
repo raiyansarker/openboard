@@ -131,7 +131,7 @@ All commands are discriminated on `type` and validated with strict Zod objects, 
 | Command          | Fields                                            |
 | ---------------- | ------------------------------------------------- |
 | `board.rename`   | `title`                                           |
-| `board.design`   | at least one of `pattern`, `tone`                 |
+| `board.design`   | at least one of `pattern`, `tone`, `cover`        |
 | `board.delete`   | —                                                 |
 | `list.create`    | `title`, `color`, optional `icon`                 |
 | `list.update`    | `id` and at least one of `title`, `color`, `icon` |

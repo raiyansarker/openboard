@@ -1,4 +1,4 @@
-import type { BoardPattern, BoardTone } from '../domain/model'
+import { type Board, type BoardPattern, type BoardTone, type Cover, covers } from '../domain/model'
 
 // Paper tones are warm and cool greys plus two tints, chosen to keep the white
 // cards and the charcoal chrome readable. No greens, by request.
@@ -52,4 +52,25 @@ export function boardSurface(pattern: BoardPattern, tone: BoardTone) {
           ? '100% 26px'
           : undefined
   return { backgroundColor: toneColors[tone], backgroundImage, backgroundSize }
+}
+
+// A board without a chosen picture still needs an identifier, so derive one from
+// the id: the switcher and the board page agree without storing anything.
+export function coverOf(board: { id: string; cover: Cover | null }): Cover {
+  if (board.cover) return board.cover
+  const slice = Number.parseInt(board.id.slice(-4), 16)
+  return covers[Number.isFinite(slice) ? slice % covers.length : 0] ?? 'tide'
+}
+
+export const coverLabels: Record<Cover, string> = {
+  fold: 'Fold',
+  bloom: 'Bloom',
+  orbit: 'Orbit',
+  tide: 'Tide',
+  summit: 'Summit',
+  weave: 'Weave',
+}
+
+export function pictureUrl(board: Board) {
+  return `/covers/${coverOf(board)}.svg`
 }

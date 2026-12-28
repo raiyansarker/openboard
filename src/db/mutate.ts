@@ -81,6 +81,7 @@ export async function mutate(
         title: board.title,
         pattern: board.pattern,
         tone: board.tone,
+        cover: board.cover,
       })
       .where(eq(boards.id, boardId))
     // D1 batches are transactional. A failed write must never consume a revision.

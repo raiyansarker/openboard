@@ -2,8 +2,15 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { api, errorText } from '../client/api'
 import type { Command } from '../domain/commands'
-import { type Board, boardPatterns, boardTones, type Snapshot } from '../domain/model'
-import { boardSurface, patternLabels, toneLabels } from './board-design'
+import { type Board, boardPatterns, boardTones, covers, type Snapshot } from '../domain/model'
+import {
+  boardSurface,
+  coverLabels,
+  coverOf,
+  patternLabels,
+  pictureUrl,
+  toneLabels,
+} from './board-design'
 import { Check, Close, Sliders } from './icons'
 import { Button, Hint } from './ui'
 
@@ -40,9 +47,14 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
 
   return (
     <main
-      className="min-h-dvh px-4 py-6 sm:px-8 sm:py-10"
+      className="relative isolate min-h-dvh px-4 py-6 sm:px-8 sm:py-10"
       style={boardSurface(board.pattern, board.tone)}
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center opacity-[0.22]"
+        style={{ backgroundImage: `url(${pictureUrl(board)})` }}
+      />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -63,6 +75,42 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
             Back to board
           </Link>
         </header>
+
+        <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-[13px] font-semibold">Picture</h2>
+            <p className="text-[11px] text-muted">{coverLabels[coverOf(board)]}</p>
+          </div>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {covers.map((cover) => (
+              <button
+                key={cover}
+                type="button"
+                aria-label={coverLabels[cover]}
+                aria-pressed={coverOf(board) === cover}
+                title={coverLabels[cover]}
+                onClick={() => void send({ type: 'board.design', cover })}
+                className="group relative overflow-hidden rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow hover:ring-ink/25 aria-pressed:ring-2 aria-pressed:ring-accent"
+              >
+                <img
+                  src={`/covers/${cover}.svg`}
+                  alt=""
+                  className="aspect-[4/3] w-full object-cover"
+                />
+                {coverOf(board) === cover ? (
+                  <span className="absolute inset-0 grid place-items-center bg-ink/25">
+                    <span className="grid size-5 place-items-center rounded-full bg-white text-ink">
+                      <Check size={12} strokeWidth={2.5} />
+                    </span>
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-[11px] text-muted">
+            The picture tints the board and becomes its thumbnail.
+          </p>
+        </section>
 
         <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
           <div className="mb-3 flex items-baseline justify-between">

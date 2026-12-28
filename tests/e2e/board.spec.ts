@@ -386,9 +386,23 @@ test('board design applies from settings and paints every viewer', async ({
   await expect(page.getByLabel('Board name')).toHaveValue(initial.board.title)
   await page.getByRole('button', { name: 'Sand', exact: true }).click()
   await page.getByRole('button', { name: 'Grid', exact: true }).click()
+  await page.getByRole('button', { name: 'Bloom', exact: true }).click()
   await expect
     .poll(async () => (await snapshot()).board)
-    .toMatchObject({ tone: 'sand', pattern: 'grid' })
+    .toMatchObject({ tone: 'sand', pattern: 'grid', cover: 'bloom' })
+  // The picture reaches the board wash and the switcher thumbnail.
+  await expect
+    .poll(() =>
+      peer.evaluate(
+        () =>
+          getComputedStyle(document.querySelector('[data-board-picture]') as HTMLElement)
+            .backgroundImage,
+      ),
+    )
+    .toContain('/covers/bloom.svg')
+  await page.getByRole('link', { name: 'Back to board' }).click()
+  await button(page, 'All boards').click()
+  await expect(page.locator('img[src="/covers/bloom.svg"]').first()).toBeVisible()
   // The open board repaints from the socket, without a reload.
   await expect
     .poll(() =>
@@ -399,7 +413,6 @@ test('board design applies from settings and paints every viewer', async ({
       ),
     )
     .toBe('rgb(247, 240, 227)')
-  await page.getByRole('link', { name: 'Back to board' }).click()
   await expect(page.getByRole('button', { name: 'To do', exact: true })).toBeVisible()
   await peer.close()
 })

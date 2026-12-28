@@ -43,6 +43,13 @@
       "when": 1798488435062,
       "tag": "0005_board_appearance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798488990069,
+      "tag": "0006_board_cover",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ const board = {
   createdAt: 0,
   pattern: 'dots',
   tone: 'paper',
+  cover: null,
 } as const
 const list = {
   id: crypto.randomUUID(),

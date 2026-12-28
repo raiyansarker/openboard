@@ -14,7 +14,7 @@ import {
   type Participant,
   type Snapshot,
 } from '../domain/model'
-import { boardSurface } from './board-design'
+import { boardSurface, pictureUrl } from './board-design'
 import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
 import {
@@ -130,10 +130,19 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   return (
     <BoardContext value={{ ...live, submit, show, notify, filter, setFilter }}>
       <div
-        className="isolate flex h-dvh flex-col overflow-hidden transition-[background-color] duration-300"
+        className="relative isolate flex h-dvh flex-col overflow-hidden transition-[background-color] duration-300"
         style={boardSurface(live.board.pattern, live.board.tone)}
         data-board-surface
       >
+        {/* The board's picture is a wash, not wallpaper: a blur and a low opacity
+            keep every label that sits straight on the paper readable. Thumbnails
+            and the settings preview show the same image at full strength. */}
+        <div
+          aria-hidden="true"
+          data-board-picture
+          className="pointer-events-none absolute inset-0 -z-10 scale-105 bg-cover bg-center opacity-[0.16] blur-[1px]"
+          style={{ backgroundImage: `url(${pictureUrl(live.board)})` }}
+        />
         <Toolbar boardsOpen={panel?.kind === 'boards'} />
         <Columns />
         {panel && panel.kind !== 'boards' && <Panels panel={panel} key={panel.kind} />}

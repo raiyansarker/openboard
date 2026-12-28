@@ -4,7 +4,8 @@ import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { api, errorText } from '../client/api'
 import { useWorkspace } from '../client/workspace'
-import { type Board, covers } from '../domain/model'
+import type { Board } from '../domain/model'
+import { pictureUrl } from './board-design'
 import { ArrowLeft, Check, Plus, Search } from './icons'
 import { useOperation } from './primitives'
 import { Button, CenterPage, CheckLine, Hint, PanelForm } from './ui'
@@ -70,11 +71,10 @@ function NewBoard({ cancel, suggestedName = '' }: { cancel?: () => void; suggest
 }
 
 // Reuse the board's visual identifier in the switcher and the share dialog.
-export function BoardMark({ id, className }: { id: string; className?: string }) {
-  const cover = covers[Number.parseInt(id.slice(-4), 16) % covers.length]
+export function BoardMark({ board, className }: { board: Board; className?: string }) {
   return (
     <img
-      src={`/covers/${cover}.svg`}
+      src={pictureUrl(board)}
       alt=""
       className={twMerge('h-7 w-10 shrink-0 rounded-lg object-cover', className)}
     />
@@ -285,7 +285,7 @@ function BoardPicker() {
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-soft focus-visible:-outline-offset-2 aria-[current=page]:bg-accent/[0.07]"
                 onClick={() => show(null)}
               >
-                <BoardMark id={entry.id} />
+                <BoardMark board={entry} />
                 <span className="min-w-0 flex-1 wrap-anywhere">{entry.title}</span>
                 {entry.id === board.id && (
                   <Check className="text-accent" strokeWidth={1.75} size={17} />

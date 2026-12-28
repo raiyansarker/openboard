@@ -143,6 +143,9 @@ export type Board = {
   updatedAt: number
   pattern: BoardPattern
   tone: BoardTone
+  // A chosen picture for the board; null keeps the identifier derived from the
+  // board id, so boards created before pictures existed still get one.
+  cover: Cover | null
 }
 
 export type BoardList = {

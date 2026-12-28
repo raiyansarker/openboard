@@ -35,6 +35,7 @@ export async function createBoard(db: Database, input: CreateBoardInput): Promis
     updatedAt: now,
     pattern: 'dots',
     tone: 'paper',
+    cover: null,
   }
   const insert = db.insert(boards).values(board)
   const defaults = [

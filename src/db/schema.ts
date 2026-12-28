@@ -28,6 +28,7 @@ export const boards = sqliteTable(
     updatedAt: integer('updated_at').notNull(),
     pattern: text('pattern', { enum: boardPatterns }).notNull().default('dots'),
     tone: text('tone', { enum: boardTones }).notNull().default('paper'),
+    cover: text('cover', { enum: covers }),
   },
   (t) => [uniqueIndex('board_recency').on(t.updatedAt, t.id)],
 )

@@ -15,6 +15,7 @@ Five tables live in Cloudflare D1 and are defined with Drizzle in `src/db/schema
 | `updated_at` | integer | Unix milliseconds, set on every accepted mutation                       |
 | `pattern`    | text    | `dots`, `grid`, `rules`, `cross` or `none`, defaults to `dots`          |
 | `tone`       | text    | `paper`, `sand`, `blush`, `mist`, `sky` or `lilac`, defaults to `paper` |
+| `cover`      | text    | A chosen picture from `covers`; `NULL` derives one from the board id    |
 
 Index `board_recency` on `(updated_at, id)` supports the board directory both ascending and descending.
 

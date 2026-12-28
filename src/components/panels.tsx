@@ -459,7 +459,7 @@ function Share() {
     <Modal icon={ShareIcon} title="Share board" onDismiss={() => show(null)}>
       <div className="space-y-5">
         <div className="flex items-center gap-3">
-          <BoardMark id={board.id} className="h-12 w-17 rounded-xl" />
+          <BoardMark board={board} className="h-12 w-17 rounded-xl" />
           <div className="min-w-0">
             <h3 className="text-base font-bold tracking-tight wrap-anywhere">{board.title}</h3>
             <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
