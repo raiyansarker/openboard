@@ -6,7 +6,13 @@ import { type BoardTarget, focusItem } from '../client/board-navigation'
 import { avatarColor, isAvatarColor, localProfile, useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
-import { listPalette, type Participant, type Snapshot } from '../domain/model'
+import {
+  avatarColors,
+  type ListColor,
+  listPalette,
+  type Participant,
+  type Snapshot,
+} from '../domain/model'
 import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
 import {
@@ -269,19 +275,29 @@ function People({ people }: { people: Participant[] }) {
   const shown = people.slice(0, 4)
   const names = shown.map((person) => (person.id === self ? `${person.name} (you)` : person.name))
   const count = `${people.length} ${people.length === 1 ? 'person' : 'people'} online`
+  // Names are random and colours are hashed, so two people can land on the same
+  // hue. Neighbours in the stack should be distinguishable: the first arrival
+  // keeps its colour and a clash moves to the next free entry in the palette.
+  const taken = new Set<ListColor>()
+  const chips = shown.map((person) => {
+    const stored = isAvatarColor(person.color) ? person.color : avatarColor(person.id)
+    const color = taken.has(stored)
+      ? (avatarColors.find((candidate) => !taken.has(candidate)) ?? stored)
+      : stored
+    taken.add(color)
+    return { person, color }
+  })
   return (
     <>
       <span className="sr-only">{names.length ? `${count}: ${names.join(', ')}` : count}</span>
       <span aria-hidden="true" className="flex items-center -space-x-1.5">
-        {shown.map((person) => (
+        {chips.map(({ person, color }) => (
           <span
             key={person.id}
             title={person.id === self ? `${person.name} (you)` : person.name}
             className="grid size-6 place-items-center rounded-full text-[10px]/none font-semibold tracking-tight text-white ring-2 ring-white"
-            style={{
-              backgroundColor:
-                listPalette[isAvatarColor(person.color) ? person.color : avatarColor(person.id)],
-            }}
+            style={{ backgroundColor: listPalette[color] }}
+            data-avatar={color}
           >
             {initials(person.name)}
           </span>

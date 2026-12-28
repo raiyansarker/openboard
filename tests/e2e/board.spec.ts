@@ -339,3 +339,20 @@ test('a profile saved before the avatar palette keeps readable initials', async 
   expect(JSON.parse(required(stored ?? undefined)).color).not.toBe('violet')
   await guest.close()
 })
+
+test('avatars in the stack never repeat a hue', async ({ page, initial, browser }) => {
+  const seed = () => (value: unknown) =>
+    localStorage.setItem('openboard:profile', JSON.stringify(value))
+  const mine = { id: '22222222-2222-4222-8222-222222222222', name: 'Twin', color: 'navy' }
+  const theirs = { id: '33333333-3333-4333-8333-333333333333', name: 'Twin two', color: 'navy' }
+  await page.addInitScript(seed(), mine)
+  const guest = await browser.newPage()
+  await guest.addInitScript(seed(), theirs)
+  await guest.goto(`/b/${initial.board.id}`)
+  await page.goto(`/b/${initial.board.id}`)
+  const chips = page.locator('[data-status] [data-avatar]')
+  await expect(chips).toHaveCount(2)
+  const hues = await chips.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-avatar')))
+  expect(new Set(hues).size).toBe(2)
+  await guest.close()
+})

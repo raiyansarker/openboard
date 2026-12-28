@@ -63,15 +63,17 @@ export const listColors = Object.keys(listPalette) as [ListColor, ...ListColor[]
 
 // Deep entries only, so white initials stay legible on an avatar chip. Kept
 // separate from the list palette, which also holds pale tints for surfaces.
+// The order is chosen so consecutive entries differ most in hue, because a
+// clash in the presence stack moves to the next free entry.
 export const avatarColors = [
-  'purple',
-  'cobalt',
-  'ocean',
-  'navy',
-  'plum',
   'berry',
+  'ocean',
+  'purple',
   'brick',
+  'navy',
+  'cobalt',
   'red',
+  'plum',
 ] as const satisfies readonly ListColor[]
 
 export const listIcons = [
