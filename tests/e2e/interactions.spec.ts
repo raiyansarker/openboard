@@ -46,7 +46,7 @@ test('list actions and nested pickers work with the keyboard and preserve unrela
   await expect(page.getByRole('menuitemradio')).toHaveCount(0)
   await page.getByLabel('List name').fill('Ready')
   await button(page, 'List icon').click()
-  await choice(page, 'Icon rocket').click()
+  await choice(page, 'Rocket').click()
   await change({ type: 'list.update', id: required(initial.lists[0]).id, color: 'navy' })
   await button(page, 'Save').click()
   await expect(button(page, 'Ready')).toBeVisible()
@@ -118,7 +118,7 @@ test('quick entry, navigation and keyboard moves keep focus on the active item',
   snapshot,
 }) => {
   await page.goto(`/b/${initial.board.id}`)
-  await expect(page.getByText('1 person online')).toBeVisible()
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   await page.keyboard.press('ArrowDown')
   await expect(button(page, 'To do')).toBeFocused()
   await page.keyboard.press('n')
@@ -219,7 +219,7 @@ test.describe('touch controls', () => {
     const actions = button(page, 'List actions for To do')
     for (const [label, option] of [
       ['List color', 'plum'],
-      ['List icon', 'Icon trophy'],
+      ['List icon', 'Trophy'],
     ] as const) {
       await actions.tap()
       await action(page, label).tap()

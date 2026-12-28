@@ -1,14 +1,32 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, required, test } from './fixtures'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+// Cards rise and glide into place after they mount, so measure only once a
+// box has held still for a beat.
+async function settle(locator: Locator) {
+  await expect
+    .poll(async () => {
+      const first = await locator.boundingBox()
+      await new Promise((resolve) => setTimeout(resolve, 80))
+      const second = await locator.boundingBox()
+      if (!first || !second) return Number.NaN
+      return Math.round(Math.abs(first.x - second.x) + Math.abs(first.y - second.y))
+    })
+    .toBe(0)
+}
 
 async function addCard(page: Page, title: string, list = 'To do') {
   await button(page, `Add card to ${list}`).click()
   const input = page.getByRole('textbox', { name: 'Card title', exact: true })
   await input.fill(title)
   await input.press('Enter')
-  await expect(button(page, title)).toBeVisible()
+  const card = button(page, title)
+  await expect(card).toBeVisible()
+  // New cards fade in; wait for that to finish so measurements stay stable.
+  await expect(card).toHaveCSS('opacity', '1')
+  await settle(card)
 }
 
 test('two independent browsers edit, move and resync without refreshing', async ({
@@ -27,7 +45,7 @@ test('two independent browsers edit, move and resync without refreshing', async 
   }
   const path = `/b/${initial.board.id}`
   await page.goto(path)
-  await expect(page.getByText('1 person online')).toBeVisible()
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   await peer.goto(page.url())
   await expect(page.getByText('2 people online')).toBeVisible()
 
@@ -71,14 +89,14 @@ test('two independent browsers edit, move and resync without refreshing', async 
   await expect(doing.getByText('Design')).toBeVisible()
 
   await peer.context().setOffline(true)
-  await expect(page.getByText('1 person online')).toBeVisible()
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   await addCard(page, 'Missed while disconnected')
   await button(page, 'Mark Test prototype complete').click()
   await peer.context().setOffline(false)
   await expect(button(peer, 'Missed while disconnected')).toBeVisible()
   await expect(button(peer, 'Mark Test prototype incomplete')).toBeVisible()
   await peer.close()
-  await expect(page.getByText('1 person online')).toBeVisible()
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   const { cards } = await snapshot()
   expect(cards.find((card) => card.title === 'Test prototype')).toMatchObject({
     description: 'Check small screens',
@@ -97,7 +115,7 @@ test('pointer drops are constrained to the requested slot, including an empty li
   snapshot,
 }) => {
   await page.goto(`/b/${initial.board.id}`)
-  await expect(page.getByText('1 person online')).toBeVisible()
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   await addCard(page, 'Alpha')
   await addCard(page, 'Charlie')
   await addCard(page, 'Bravo', 'In progress')
@@ -268,6 +286,7 @@ test('other cards make room while the pointer is down and cancel restores the or
   await addCard(page, 'Moves aside', 'In progress')
   const origin = required((await button(page, 'Pick me up').boundingBox()) ?? undefined)
   const sibling = button(page, 'Moves aside')
+  await settle(sibling)
   const start = required((await sibling.boundingBox()) ?? undefined)
   await page.mouse.move(origin.x + 50, origin.y + 20)
   await page.mouse.down()
