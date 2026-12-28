@@ -14,7 +14,7 @@ export default defineConfig({
   },
   webServer: {
     command: [
-      'npm run build',
+      'bun run build',
       `wrangler d1 migrations apply DB --config wrangler.jsonc --local --persist-to ${storage}`,
       `wrangler dev --config dist/server/wrangler.json --local --port 8791 --inspector-port 0 --persist-to ${storage}`,
     ].join(' && '),
