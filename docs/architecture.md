@@ -84,6 +84,12 @@ Two independent counters keep unrelated edits from colliding:
 
 `groupCards` (`src/domain/placement.ts`) projects a drop onto a copy of the current grouping. It never writes to the store and never invents a rank — the real position is calculated by the server. If a collaborator deletes the destination list mid-drag, the projection is discarded and the canonical order wins.
 
+## Interface primitives
+
+Dialogs come from [UI SDK](https://ui-sdk.dev). `Modal` in `src/components/primitives.tsx` wraps its `Dialog`, `DialogBackdrop` and `DialogViewport` parts, so focus trapping, Escape, outside presses, scroll locking and returning focus are the library's job. Everything is styled with Tailwind classes on the parts; there is no styled component library, and `Modal` keeps its original props so every panel calls it unchanged.
+
+Drag and drop stays on `@dnd-kit/core`. A drop only produces a command, so the drag layer never writes to D1 and reordering goes through the same gated path as every other mutation.
+
 ## Source map
 
 ```

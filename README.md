@@ -29,6 +29,7 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 | Database | Cloudflare D1 + Drizzle ORM |
 | Styling | Tailwind CSS v4 |
 | Editor | Tiptap |
+| UI primitives | UI SDK |
 | Tooling | Bun, Vite, Biome, Vitest, Playwright, Zod |
 
 ## Quick start
