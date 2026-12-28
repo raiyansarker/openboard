@@ -58,33 +58,44 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
   }
 
   return (
-    <main
-      className="min-h-dvh px-4 py-6 sm:px-8 sm:py-10"
-      style={boardSurface(board.pattern, board.tone, pictureUrl(board), 0.78)}
-      data-settings-surface
-    >
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <main className="min-h-dvh px-4 py-6 sm:px-8 sm:py-10">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
         <header className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-9 place-items-center rounded-full bg-charcoal text-white shadow-float">
-              <Sliders size={17} />
-            </span>
-            <div>
-              <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Design</p>
-              <h1 className="font-display text-xl font-semibold">{board.title}</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <img
+              src={pictureUrl(board)}
+              alt=""
+              className="h-10 w-14 shrink-0 rounded-xl object-cover ring-1 ring-ink/10"
+            />
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase">
+                <Sliders size={12} /> Board design
+              </p>
+              <h1 className="truncate font-display text-xl font-semibold">{board.title}</h1>
             </div>
           </div>
           <Link
             to="/b/$boardId"
             params={{ boardId: board.id }}
-            className="inline-flex min-h-9.5 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold shadow-xs hover:bg-soft"
+            className="inline-flex min-h-9.5 shrink-0 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold shadow-xs hover:bg-soft"
           >
             <Close size={15} />
             Back to board
           </Link>
         </header>
 
-        <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
+        {/* The surface itself is the preview: pattern, paper and picture at once. */}
+        <div
+          data-settings-preview
+          className="flex h-28 items-end rounded-2xl p-4 ring-1 ring-ink/10"
+          style={boardSurface(board.pattern, board.tone, pictureUrl(board), 0.6)}
+        >
+          <span className="rounded-full bg-white/85 px-2.5 py-1 text-[11px] font-semibold text-ink shadow-xs backdrop-blur">
+            {toneLabels[board.tone]} · {patternLabels[board.pattern]}
+          </span>
+        </div>
+
+        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-ink/10">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="text-[13px] font-semibold">Picture</h2>
             <p className="text-[11px] text-muted">
@@ -135,7 +146,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
           </p>
         </section>
 
-        <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
+        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-ink/10">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="text-[13px] font-semibold">Paper</h2>
             <p className="text-[11px] text-muted">{toneLabels[board.tone]}</p>
@@ -170,7 +181,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
           {state.error ? <p className="mt-3 text-[13px] text-danger">{state.error}</p> : null}
         </section>
 
-        <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
+        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-ink/10">
           <h2 className="mb-3 text-[13px] font-semibold">Name</h2>
           <form
             className="flex flex-col gap-3 sm:flex-row sm:items-center"

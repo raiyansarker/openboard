@@ -77,7 +77,9 @@ export function RichEditor({
         class: twMerge(
           typography,
           'max-h-60 min-h-21 cursor-text overflow-y-auto overscroll-contain px-3 py-2.5 whitespace-pre-wrap outline-none focus-visible:outline-none',
-          compact && 'min-h-16 max-h-40 [&_img]:max-h-22',
+          // The description sits on the same off-white paper as the board, so a
+          // long note reads as a page rather than as another input.
+          compact ? 'min-h-16 max-h-40 [&_img]:max-h-22' : 'bg-[#faf9f6]',
         ),
       },
     },

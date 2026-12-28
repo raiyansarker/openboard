@@ -295,7 +295,7 @@ export default function CardEditor({ card }: { card: Card }) {
               disabled={busy || photos.preparing || conflict || !draft.title.trim()}
             >
               {busy ? 'Saving…' : 'Save changes'}
-              <kbd className="ml-1 rounded-[5px] bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/85">
+              <kbd className="ml-1.5 rounded border-0 bg-white/10 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white/70">
                 {shortcutHint}
               </kbd>
             </Button>

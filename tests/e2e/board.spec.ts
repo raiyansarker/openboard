@@ -417,7 +417,7 @@ test('board design applies from settings and paints every viewer', async ({
   await peer.close()
 })
 
-test('the shortcuts button opens the sheet and a card still moves by keyboard', async ({
+test('the rail help sheet opens and a card still moves by keyboard', async ({
   page,
   initial,
   snapshot,
@@ -426,7 +426,7 @@ test('the shortcuts button opens the sheet and a card still moves by keyboard', 
   await addCard(page, 'Teach me')
   const card = button(page, 'Teach me')
   await card.focus()
-  await button(page, 'Keyboard shortcuts').click()
+  await button(page, 'Help & shortcuts').click()
   await expect(page.getByRole('dialog', { name: 'Using OpenBoard' })).toBeVisible()
   await expect(page.getByRole('dialog').getByText('Save a card or comment')).toBeVisible()
   await page.keyboard.press('Escape')
@@ -473,7 +473,7 @@ test('a board picture can be uploaded and swapped for a preset', async ({
   await expect
     .poll(() =>
       page
-        .locator('[data-settings-surface]')
+        .locator('[data-settings-preview]')
         .evaluate((node) => getComputedStyle(node).backgroundImage),
     )
     .toContain('/api/boards/')
