@@ -317,3 +317,25 @@ test('lists without an icon fall back to a stage mark, not a colour chip', async
     .poll(async () => marks.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-mark'))))
     .toEqual(['empty', 'quarter', 'half', 'check'])
 })
+
+test('a profile saved before the avatar palette keeps readable initials', async ({
+  page,
+  initial,
+  browser,
+}) => {
+  const legacy = { id: '11111111-1111-4111-8111-111111111111', name: 'Ada', color: 'violet' }
+  await page.addInitScript((profile) => {
+    localStorage.setItem('openboard:profile', JSON.stringify(profile))
+  }, legacy)
+  await page.goto(`/b/${initial.board.id}`)
+  const guest = await browser.newPage()
+  await guest.goto(`/b/${initial.board.id}`)
+  const own = page.locator('[data-status] span[aria-hidden="true"] > span[title*="you"]')
+  await expect(own).toHaveAttribute('title', 'Ada (you)')
+  // Violet is a pale list tint; the avatar must repaint with a deep palette hue.
+  const background = await own.evaluate((node) => getComputedStyle(node).backgroundColor)
+  expect(background).not.toBe('rgb(218, 202, 250)')
+  const stored = await page.evaluate(() => localStorage.getItem('openboard:profile'))
+  expect(JSON.parse(required(stored ?? undefined)).color).not.toBe('violet')
+  await guest.close()
+})

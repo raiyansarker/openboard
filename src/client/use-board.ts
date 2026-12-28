@@ -3,6 +3,7 @@ import type { Command } from '../domain/commands'
 import {
   avatarColors,
   type BoardEvent,
+  type ListColor,
   type Participant,
   type RoomMessage,
   type Snapshot,
@@ -23,6 +24,26 @@ const names = [
   'Edsger',
 ]
 
+// A stable hue per browser, derived from its id so a profile keeps its colour
+// across reloads and after migrating away from a palette that has since gone.
+export function avatarColor(seed: string) {
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return avatarColors[hash % avatarColors.length] ?? 'plum'
+}
+
+export function isAvatarColor(color: ListColor) {
+  return (avatarColors as readonly ListColor[]).includes(color)
+}
+
+function saveProfile(profile: Participant) {
+  try {
+    localStorage.setItem('openboard:profile', JSON.stringify(profile))
+  } catch {
+    // A private-mode browser still gets a name for this session.
+  }
+}
+
 // There are no accounts, so a person is a browser: a random name and a palette
 // colour kept in local storage, shared by that browser's tabs.
 export function localProfile(): Participant {
@@ -30,7 +51,14 @@ export function localProfile(): Participant {
     const stored = JSON.parse(
       localStorage.getItem('openboard:profile') ?? 'null',
     ) as Participant | null
-    if (stored?.id && stored.name && stored.color) return stored
+    if (stored?.id && stored.name && stored.color) {
+      // Profiles saved before the avatar palette existed hold a pale list tint
+      // that white initials cannot sit on, so re-pick one and keep it.
+      if (isAvatarColor(stored.color)) return stored
+      const profile = { ...stored, color: avatarColor(stored.id) }
+      saveProfile(profile)
+      return profile
+    }
   } catch {
     // Fall through to a fresh profile when storage is unavailable.
   }
@@ -39,11 +67,7 @@ export function localProfile(): Participant {
     name: names[Math.floor(Math.random() * names.length)] ?? 'Guest',
     color: avatarColors[Math.floor(Math.random() * avatarColors.length)] ?? 'plum',
   }
-  try {
-    localStorage.setItem('openboard:profile', JSON.stringify(profile))
-  } catch {
-    // A private-mode browser still gets a name for this session.
-  }
+  saveProfile(profile)
   return profile
 }
 

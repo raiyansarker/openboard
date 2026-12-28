@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
 import { type BoardTarget, focusItem } from '../client/board-navigation'
-import { localProfile, useBoard } from '../client/use-board'
+import { avatarColor, isAvatarColor, localProfile, useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import { listPalette, type Participant, type Snapshot } from '../domain/model'
@@ -278,7 +278,10 @@ function People({ people }: { people: Participant[] }) {
             key={person.id}
             title={person.id === self ? `${person.name} (you)` : person.name}
             className="grid size-6 place-items-center rounded-full text-[10px]/none font-semibold tracking-tight text-white ring-2 ring-white"
-            style={{ backgroundColor: listPalette[person.color] }}
+            style={{
+              backgroundColor:
+                listPalette[isAvatarColor(person.color) ? person.color : avatarColor(person.id)],
+            }}
           >
             {initials(person.name)}
           </span>
