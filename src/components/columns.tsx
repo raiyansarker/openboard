@@ -270,7 +270,7 @@ export function Columns() {
         <motion.main
           layoutScroll
           aria-label={board.title}
-          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3.5 items-start gap-(--list-gap) overflow-x-auto overflow-y-hidden overscroll-x-contain px-3.5 [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem] md:pr-5 md:pl-20"
+          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3.5 items-start gap-(--list-gap) overflow-x-auto overflow-y-hidden overscroll-x-contain px-3.5 pt-1.5 [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem] md:pr-5 md:pl-20"
           data-dragging={!!dragging}
         >
           <SortableContext
