@@ -2,23 +2,23 @@
 
 ## Requirements
 
-- **Node 24+** (see `.nvmrc`)
-- npm, which owns `package-lock.json`
+- **Bun 1.5+** — owns `bun.lock` and runs every script; pinned by `packageManager`
+- **Node 24+** (see `.nvmrc`) — the `wrangler`, `vitest` and `playwright` binaries still execute on Node
 - A Cloudflare account only for deploying. Local development runs entirely under Miniflare.
 
 ## Setup
 
 ```bash
-npm install
-npm run setup
-npm run dev
+bun install
+bun run setup
+bun run dev
 ```
 
-`npm run setup` runs three steps:
+`bun run setup` runs three steps:
 
-1. `npm run cf:types` — `wrangler types` writes `worker-configuration.d.ts`, which provides the `Env` type for D1 and Durable Object bindings. It is generated and gitignored.
-2. `npm run db:migrate` — applies `drizzle/` migrations to the local D1 database.
-3. `npm run db:seed` — loads `scripts/demo.sql`, a "Studio launch" board with four lists, eleven cards, checklists, covers and a two-message discussion.
+1. `bun run cf:types` — `wrangler types` writes `worker-configuration.d.ts`, which provides the `Env` type for D1 and Durable Object bindings. It is generated and gitignored.
+2. `bun run db:migrate` — applies `drizzle/` migrations to the local D1 database.
+3. `bun run db:seed` — loads `scripts/demo.sql`, a "Studio launch" board with four lists, eleven cards, checklists, covers and a two-message discussion.
 
 The seed is written with `INSERT OR IGNORE` and only runs against a board still at revision `0`, so re-running setup preserves your edits. Never run `scripts/demo.sql` against production.
 
@@ -56,7 +56,7 @@ Local state lives in `.wrangler/state` and is gitignored. To start from an empty
 **End-to-end tests** run against a real Worker:
 
 ```bash
-npm run test:e2e
+bun run test:e2e
 ```
 
 Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two specs run in parallel: `board.spec.ts` drives the UI (creating boards, editing cards, dragging, discussion) and `worker.spec.ts` exercises the HTTP and WebSocket contract directly.
@@ -82,23 +82,23 @@ TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`, `noUnusedLocal
 3. Apply migrations to the deployed database:
 
    ```bash
-   npm run db:migrate:remote
+   bun run db:migrate:remote
    ```
 
 4. Validate and deploy:
 
    ```bash
-   npm run deploy:check
-   npm run deploy
+   bun run deploy:check
+   bun run deploy
    ```
 
 The Durable Object is declared with migration tag `v1` and `new_sqlite_classes: ["BoardRoom"]`. If you rename the class, add a new migration entry rather than reusing `v1`; Cloudflare treats those tags as append-only.
 
 ## Troubleshooting
 
-**`Cannot find name 'Env'` or missing binding types** — `worker-configuration.d.ts` is generated. Run `npm run cf:types` (or just `npm run typecheck`, which does it first). Rerun it whenever you edit bindings in `wrangler.jsonc`.
+**`Cannot find name 'Env'` or missing binding types** — `worker-configuration.d.ts` is generated. Run `bun run cf:types` (or just `bun run typecheck`, which does it first). Rerun it whenever you edit bindings in `wrangler.jsonc`.
 
-**Local board list is empty after `npm run dev`** — migrations were applied to a different state directory. Run `npm run db:migrate && npm run db:seed` again, and check that nothing sets `--persist-to` for local development.
+**Local board list is empty after `bun run dev`** — migrations were applied to a different state directory. Run `bun run db:migrate && bun run db:seed` again, and check that nothing sets `--persist-to` for local development.
 
 **Port already in use** — Vite picks the next free port; for the Playwright suite, free port `8791`.
 
@@ -108,6 +108,6 @@ The Durable Object is declared with migration tag `v1` and `new_sqlite_classes: 
 
 ## Contributing
 
-- Schema changes: edit `src/db/schema.ts`, run `npm run db:generate`, and commit the generated SQL.
+- Schema changes: edit `src/db/schema.ts`, run `bun run db:generate`, and commit the generated SQL.
 - New commands: add the variant to `boardCommand` in `src/domain/commands.ts`, handle it in `mutate`, and add its delta to `Change` — the switch in `applyEvent` will fail to compile until the client handles it, which is intentional.
-- Run `npm run check` before pushing. Keep domain logic in `src/domain/` free of Worker and React imports so it stays unit-testable.
+- Run `bun run check` before pushing. Keep domain logic in `src/domain/` free of Worker and React imports so it stays unit-testable.

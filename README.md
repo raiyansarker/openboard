@@ -29,33 +29,33 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 | Database | Cloudflare D1 + Drizzle ORM |
 | Styling | Tailwind CSS v4 |
 | Editor | Tiptap |
-| Tooling | Vite, Biome, Vitest, Playwright, Zod |
+| Tooling | Bun, Vite, Biome, Vitest, Playwright, Zod |
 
 ## Quick start
 
-Requires **Node 24+**.
+Requires **Bun 1.5+** and **Node 24+** — Bun installs and runs the scripts, while the Cloudflare, Vitest and Playwright CLIs still execute on Node.
 
 ```bash
-npm install
-npm run setup   # generate Worker types, apply migrations, seed a demo board
-npm run dev
+bun install
+bun run setup   # generate Worker types, apply migrations, seed a demo board
+bun run dev
 ```
 
-Open the printed URL. `npm run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
+Open the printed URL. `bun run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
 
 ## Scripts
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Local development server |
-| `npm run build` | Production build |
-| `npm run check` | Lint, typecheck, unit tests and build |
-| `npm test` | Unit tests (Vitest) |
-| `npm run test:e2e` | End-to-end tests (Playwright) |
-| `npm run lint` / `npm run format` | Biome check / apply fixes |
-| `npm run db:generate` | Generate a migration after changing the schema |
-| `npm run db:migrate` | Apply migrations to the local database |
-| `npm run deploy` | Build and deploy to Cloudflare |
+| `bun run dev` | Local development server |
+| `bun run build` | Production build |
+| `bun run check` | Lint, typecheck, unit tests and build |
+| `bun run test` | Unit tests (Vitest) |
+| `bun run test:e2e` | End-to-end tests (Playwright) |
+| `bun run lint` / `bun run format` | Biome check / apply fixes |
+| `bun run db:generate` | Generate a migration after changing the schema |
+| `bun run db:migrate` | Apply migrations to the local database |
+| `bun run deploy` | Build and deploy to Cloudflare |
 
 ## Documentation
 
