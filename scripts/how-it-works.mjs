@@ -11,8 +11,6 @@ const c = {
   line: '#dddcd4',
   accent: '#443968',
   accentSoft: '#ece8f7',
-  green: '#479e75',
-  greenSoft: '#e4f1ea',
   amber: '#b07808',
   amberSoft: '#fdf3dc',
   soft: '#f1f1ec',
@@ -27,9 +25,6 @@ const defs = `
   </marker>
   <marker id="aa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
     <path d="M0 0 L10 5 L0 10 z" fill="${c.accent}"/>
-  </marker>
-  <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-    <path d="M0 0 L10 5 L0 10 z" fill="${c.green}"/>
   </marker>
 </defs>`
 
@@ -134,7 +129,7 @@ const pages = [
      <rect x="${60 + 9 * 37 - 18}" y="62" width="${16 * 37 + 36}" height="76" rx="10" fill="none" stroke="${c.accent}" stroke-width="1.5" stroke-dasharray="5 4"/>
      ${label(60 + 9 * 37 - 14, 56, 'replay window · newest 100', 's2', 'start')}
      ${label(60 + 24 * 37 + 16, 158, 'now', 's', 'end')}
-     ${card(40, 176, 290, 110, 'gap ≤ 100', ['contiguous rows only', 'replay, then ready'], c.greenSoft, c.green)}
+     ${card(40, 176, 290, 110, 'gap ≤ 100', ['contiguous rows only', 'replay, then ready'], c.accentSoft, c.accent)}
      ${card(360, 176, 290, 110, 'gap > 100, or unknown', ['no safe history', 'refresh: read a snapshot'], c.amberSoft, c.amber)}
      ${card(680, 176, 290, 110, 'deleted', ['close the socket', 'status turns deleted'])}
      ${label(505, 336, 'a snapshot is one D1 batch: revision, lists and cards always agree', 's')}`
@@ -145,8 +140,8 @@ const pages = [
     'use-board.ts',
     'online · offline · pagehide · visibilitychange pause or resume the loop',
     `${card(30, 90, 170, 70, 'connecting', ['since = revision'], c.soft, c.line)}
-     ${card(250, 90, 170, 70, 'live', ['replay or snapshot'], c.greenSoft, c.green)}
-     ${arrow(204, 125, 244, 125, 'ag')}${label(224, 112, 'ready', 's')}
+     ${card(250, 90, 170, 70, 'live', ['replay or snapshot'], c.accentSoft, c.accent)}
+     ${arrow(204, 125, 244, 125, 'aa')}${label(224, 112, 'ready', 's')}
      ${card(30, 200, 170, 70, 'offline', ['backoff ≤ 15 s + jitter'], c.amberSoft, c.amber)}
      ${card(250, 200, 170, 70, 'deleted', ['404 or close 1000'])}
      ${arrow(115, 196, 115, 166, 'a', 'wire')}${label(105, 184, 'retry', 's', 'end')}
@@ -163,7 +158,7 @@ const pages = [
     'conflicts',
     'unrelated edits stay independent: content, discussion and position move on separate counters',
     `${card(40, 90, 300, 200, 'cards.version', ['content lock', 'an edit sends the version it read', 'a mismatch returns 409', 'nothing is overwritten'], c.accentSoft, c.accent)}
-     ${card(360, 90, 300, 200, 'cards.commentsRevision', ['discussion lock', 'commenting bumps only this', 'open editors stay valid', 'the thread moves freely'], c.greenSoft, c.green)}
+     ${card(360, 90, 300, 200, 'cards.commentsRevision', ['discussion lock', 'commenting bumps only this', 'open editors stay valid', 'the thread moves freely'], c.soft, c.line)}
      ${card(680, 90, 300, 200, 'card.move', ['position only', 'writes listId + position', 'version is untouched', 'a drag never discards', 'unsaved edits'])}
      ${label(505, 344, 'two counters, three kinds of edit, zero surprise overwrites', 's')}`
   ),
@@ -177,8 +172,8 @@ const pages = [
      ${card(218, 80, 180, 90, 'multipart save', ['only new, still referenced'])}
      ${arrow(402, 125, 428, 125, 'aa')}
      ${card(432, 80, 200, 90, 'D1 batch', ['document + bytes + revision'], c.accentSoft, c.accent)}
-     ${arrow(636, 125, 662, 125, 'ag')}
-     ${card(666, 80, 230, 90, 'Cache API', ['key = photo id + upload revision'], c.greenSoft, c.green)}
+     ${arrow(636, 125, 662, 125, 'aa')}
+     ${card(666, 80, 230, 90, 'Cache API', ['key = photo id + upload revision'], c.accentSoft, c.accent)}
      ${card(24, 230, 440, 110, 'GET verifies ownership first', ['membership and revision are read from D1', 'then a cache hit, or a 304 on the ETag'])}
      ${card(494, 230, 402, 110, 'X-Photo-Cache', ['HIT skips the blob read', 'MISS fills the named cache']) }
      ${label(505, 366, 'deletion makes the old key unreachable, even in another data centre', 's')}`
