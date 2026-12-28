@@ -4,6 +4,7 @@ import { findBoard } from '../db/boards'
 import { BoardError, mutate } from '../db/mutate'
 import type { Command } from '../domain/commands'
 import type { BoardEvent, RoomMessage } from '../domain/model'
+import type { PhotoUpload } from '../domain/rich-text'
 import { canReplay } from '../domain/sync'
 
 const historySize = 100
@@ -19,13 +20,13 @@ export class BoardRoom extends DurableObject<Env> {
   }
 
   // D1 awaits would otherwise allow two writers to read the same neighbors.
-  apply(boardId: string, command: Command): Promise<Result> {
+  apply(boardId: string, command: Command, files: PhotoUpload[] = []): Promise<Result> {
     if (!this.ctx.id.equals(this.env.BOARD_ROOMS.idFromName(boardId))) {
       throw new Error('Board room mismatch')
     }
     return this.ctx.blockConcurrencyWhile(async (): Promise<Result> => {
       try {
-        const event = await mutate(drizzle(this.env.DB), boardId, command)
+        const event = await mutate(drizzle(this.env.DB), boardId, command, files)
         const message = JSON.stringify(event)
         const { revision } = event.board
         const deleted = event.change.kind === 'board.delete'

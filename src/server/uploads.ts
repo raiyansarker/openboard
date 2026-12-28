@@ -35,17 +35,34 @@ export async function readBody(request: Request, limit: number) {
 function imageType(data: ArrayBuffer): PhotoUpload['mime'] | undefined {
   const bytes = new Uint8Array(data)
   if (bytes.length < 24) return
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff && bytes.at(-2) === 0xff && bytes.at(-1) === 0xd9) return 'image/jpeg'
-  if ([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte) &&
-    String.fromCharCode(...bytes.subarray(12, 16)) === 'IHDR') return 'image/png'
-  if (String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' &&
-    String.fromCharCode(...bytes.subarray(8, 15)) === 'WEBPVP8') return 'image/webp'
+  if (
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff &&
+    bytes.at(-2) === 0xff &&
+    bytes.at(-1) === 0xd9
+  )
+    return 'image/jpeg'
+  if (
+    [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte) &&
+    String.fromCharCode(...bytes.subarray(12, 16)) === 'IHDR'
+  )
+    return 'image/png'
+  if (
+    String.fromCharCode(...bytes.subarray(0, 4)) === 'RIFF' &&
+    String.fromCharCode(...bytes.subarray(8, 15)) === 'WEBPVP8'
+  )
+    return 'image/webp'
 }
 
-export async function parseUploads(body: Blob) {
+export async function parseUploads(body: Blob, contentType?: string | null) {
   // Blob.type lowercases its input, including case-sensitive multipart boundaries.
-  // The caller supplies the original Content-Type when decoding the form.
-  const form = await new Response(body).formData().catch(() => null)
+  // So the caller passes the original Content-Type and it is put back on the
+  // Response, whose headers formData() actually reads.
+  const response = contentType
+    ? new Response(body, { headers: { 'Content-Type': contentType } })
+    : new Response(body)
+  const form = await response.formData().catch(() => null)
   if (!form) return json({ error: 'Invalid photo upload.' }, 400)
   const commands = form.getAll('command')
   if (commands.length !== 1 || typeof commands[0] !== 'string') {
@@ -58,13 +75,17 @@ export async function parseUploads(body: Blob) {
   for (const [key, file] of form) {
     if (key === 'command') continue
     if (
-      typeof file === 'string' || !id.safeParse(key).success ||
-      files.length >= maxPhotos || files.some((upload) => upload.id === key)
-    ) return json({ error: 'Invalid photo upload.' }, 400)
+      typeof file === 'string' ||
+      !id.safeParse(key).success ||
+      files.length >= maxPhotos ||
+      files.some((upload) => upload.id === key)
+    )
+      return json({ error: 'Invalid photo upload.' }, 400)
     if (file.size > maxPhotoBytes) return json({ error: 'Photo is too large.' }, 413)
     const data = await file.arrayBuffer()
     const mime = imageType(data)
-    if (!mime || mime !== file.type) return json({ error: 'Choose a JPEG, PNG or WebP photo.' }, 415)
+    if (!mime || mime !== file.type)
+      return json({ error: 'Choose a JPEG, PNG or WebP photo.' }, 415)
     files.push({ id: key, mime, data })
   }
   if (!files.length) return json({ error: 'Choose a photo.' }, 400)

@@ -3,9 +3,9 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import type { Command } from '../domain/commands'
 import type { BoardEvent, BoardList, Card, Change } from '../domain/model'
 import { between } from '../domain/order'
-import { plainText } from '../domain/rich-text'
+import { type PhotoUpload, plainText } from '../domain/rich-text'
 import { type Database, findBoard } from './boards'
-import { boards, cards, comments, lists } from './schema'
+import { boards, cards, comments, lists, photos } from './schema'
 
 export class BoardError extends Error {
   constructor(
@@ -45,7 +45,12 @@ async function positionFor(
 }
 
 // Only the board's Durable Object calls this function, under its concurrency gate.
-export async function mutate(db: Database, boardId: string, command: Command): Promise<BoardEvent> {
+export async function mutate(
+  db: Database,
+  boardId: string,
+  command: Command,
+  files: PhotoUpload[] = [],
+): Promise<BoardEvent> {
   const current = await findBoard(db, boardId)
   if (!current) throw new BoardError(404, 'Board not found.')
   const board = { ...current, revision: current.revision + 1, updatedAt: Date.now() }
@@ -79,6 +84,23 @@ export async function mutate(db: Database, boardId: string, command: Command): P
     // D1 batches are transactional. A failed write must never consume a revision.
     await db.batch([bump, ...writes])
     return { type: 'change', board, change }
+  }
+
+  // Photos travel in the same batch as the document that references them, so a
+  // failed write never leaves an image node pointing at a blob that is not there.
+  function photoWrites(cardId: string, commentId: string | null): BatchItem<'sqlite'>[] {
+    if (!files.length) return []
+    return [
+      db.insert(photos).values(
+        files.map((file) => ({
+          id: file.id,
+          cardId,
+          commentId,
+          mime: file.mime,
+          data: file.data,
+        })),
+      ),
+    ]
   }
 
   switch (command.type) {
@@ -138,7 +160,11 @@ export async function mutate(db: Database, boardId: string, command: Command): P
         dueDate: null,
         completed: false,
       }
-      return commit({ kind: 'card.put', card }, db.insert(cards).values(card))
+      return commit(
+        { kind: 'card.put', card },
+        db.insert(cards).values(card),
+        ...photoWrites(card.id, null),
+      )
     }
     case 'card.move': {
       const existing = await getCard(command.id)
@@ -180,6 +206,7 @@ export async function mutate(db: Database, boardId: string, command: Command): P
       return commit(
         { kind: 'card.put', card: { ...existing, ...patch } },
         db.update(cards).set(patch).where(cardMatch(command.id)),
+        ...photoWrites(command.id, null),
       )
     }
     case 'comment.create':
@@ -191,9 +218,11 @@ export async function mutate(db: Database, boardId: string, command: Command): P
         commentsRevision: board.revision,
       }
       let write: BatchItem<'sqlite'>
+      let commentId: string | null = null
       if (creating) {
+        commentId = crypto.randomUUID()
         write = db.insert(comments).values({
-          id: crypto.randomUUID(),
+          id: commentId,
           cardId: existing.id,
           author: command.author,
           body: command.body,
@@ -211,6 +240,7 @@ export async function mutate(db: Database, boardId: string, command: Command): P
         { kind: 'card.put', card: { ...existing, ...patch } },
         write,
         db.update(cards).set(patch).where(cardMatch(existing.id)),
+        ...photoWrites(existing.id, commentId),
       )
     }
     case 'card.delete': {
