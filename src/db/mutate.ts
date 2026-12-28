@@ -1,0 +1,224 @@
+import { and, desc, eq, lt, ne, type SQL } from 'drizzle-orm'
+import type { BatchItem } from 'drizzle-orm/batch'
+import type { Command } from '../domain/commands'
+import type { BoardEvent, BoardList, Card, Change } from '../domain/model'
+import { between } from '../domain/order'
+import { plainText } from '../domain/rich-text'
+import { type Database, findBoard } from './boards'
+import { boards, cards, comments, lists } from './schema'
+
+export class BoardError extends Error {
+  constructor(
+    readonly status: 404 | 409,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+async function positionFor(
+  db: Database,
+  table: typeof cards | typeof lists,
+  scope: readonly [SQL, ...SQL[]],
+  beforeId: string | null,
+  movingId?: string,
+) {
+  const eligible = and(...scope, movingId ? ne(table.id, movingId) : undefined)
+  let right: string | null = null
+  if (beforeId) {
+    const next = await db
+      .select({ position: table.position })
+      .from(table)
+      .where(and(eligible, eq(table.id, beforeId)))
+      .get()
+    if (!next) throw new BoardError(409, 'The destination changed. Choose a new position.')
+    right = next.position
+  }
+  const previous = await db
+    .select({ position: table.position })
+    .from(table)
+    .where(and(eligible, right ? lt(table.position, right) : undefined))
+    .orderBy(desc(table.position))
+    .limit(1)
+    .get()
+  return between(previous?.position ?? null, right)
+}
+
+// Only the board's Durable Object calls this function, under its concurrency gate.
+export async function mutate(db: Database, boardId: string, command: Command): Promise<BoardEvent> {
+  const current = await findBoard(db, boardId)
+  if (!current) throw new BoardError(404, 'Board not found.')
+  const board = { ...current, revision: current.revision + 1, updatedAt: Date.now() }
+  const listScope = [eq(lists.boardId, boardId)] as const
+  const listMatch = (id: string) => and(...listScope, eq(lists.id, id))
+  const cardScope = (listId: string) =>
+    [eq(cards.boardId, boardId), eq(cards.listId, listId)] as const
+  const cardMatch = (id: string) => and(eq(cards.boardId, boardId), eq(cards.id, id))
+
+  async function getList(id: string) {
+    const list = await db.select().from(lists).where(listMatch(id)).get()
+    if (!list) throw new BoardError(404, 'List not found on this board.')
+    return list
+  }
+
+  async function getCard(id: string) {
+    const card = await db.select().from(cards).where(cardMatch(id)).get()
+    if (!card) throw new BoardError(404, 'Card not found on this board.')
+    return card
+  }
+
+  async function commit(change: Change, ...writes: BatchItem<'sqlite'>[]): Promise<BoardEvent> {
+    const bump = db
+      .update(boards)
+      .set({
+        revision: board.revision,
+        updatedAt: board.updatedAt,
+        title: board.title,
+      })
+      .where(eq(boards.id, boardId))
+    // D1 batches are transactional. A failed write must never consume a revision.
+    await db.batch([bump, ...writes])
+    return { type: 'change', board, change }
+  }
+
+  switch (command.type) {
+    case 'board.rename': {
+      board.title = command.title
+      return commit({ kind: 'board.rename' })
+    }
+    case 'board.delete': {
+      await db.delete(boards).where(eq(boards.id, boardId))
+      return { type: 'change', board, change: { kind: 'board.delete' } }
+    }
+    case 'list.create': {
+      const list: BoardList = {
+        id: crypto.randomUUID(),
+        boardId,
+        title: command.title,
+        color: command.color,
+        position: await positionFor(db, lists, listScope, null),
+      }
+      return commit({ kind: 'list.put', list }, db.insert(lists).values(list))
+    }
+    case 'list.update':
+    case 'list.move': {
+      const existing = await getList(command.id)
+      const patch =
+        command.type === 'list.update'
+          ? { title: command.title, color: command.color }
+          : { position: await positionFor(db, lists, listScope, command.beforeId, command.id) }
+      return commit(
+        { kind: 'list.put', list: { ...existing, ...patch } },
+        db.update(lists).set(patch).where(listMatch(command.id)),
+      )
+    }
+    case 'list.delete': {
+      await getList(command.id)
+      return commit(
+        { kind: 'list.delete', id: command.id },
+        db.delete(lists).where(listMatch(command.id)),
+      )
+    }
+    case 'card.create': {
+      await getList(command.listId)
+      const card: Card = {
+        id: crypto.randomUUID(),
+        boardId,
+        listId: command.listId,
+        title: command.title,
+        position: await positionFor(db, cards, cardScope(command.listId), null),
+        version: 1,
+        description: '',
+        descriptionDoc: null,
+        commentCount: 0,
+        commentsRevision: 0,
+        labels: [],
+        cover: null,
+        checklist: [],
+        dueDate: null,
+        completed: false,
+      }
+      return commit({ kind: 'card.put', card }, db.insert(cards).values(card))
+    }
+    case 'card.move': {
+      const existing = await getCard(command.id)
+      if (existing.listId !== command.listId) await getList(command.listId)
+      const patch = {
+        listId: command.listId,
+        position: await positionFor(
+          db,
+          cards,
+          cardScope(command.listId),
+          command.beforeId,
+          command.id,
+        ),
+      }
+      return commit(
+        { kind: 'card.put', card: { ...existing, ...patch } },
+        db.update(cards).set(patch).where(cardMatch(command.id)),
+      )
+    }
+    case 'card.update': {
+      const existing = await getCard(command.id)
+      if (existing.version !== command.version) {
+        throw new BoardError(
+          409,
+          'This card was edited elsewhere. Reload its details and try again.',
+        )
+      }
+      // Moving a card never invalidates an open editor or changes the content version.
+      const { description, ...fields } = command.fields
+      const patch = {
+        ...fields,
+        ...(description === undefined
+          ? {}
+          : typeof description === 'string'
+            ? { description, descriptionDoc: null }
+            : { description: plainText(description), descriptionDoc: description }),
+        version: existing.version + 1,
+      }
+      return commit(
+        { kind: 'card.put', card: { ...existing, ...patch } },
+        db.update(cards).set(patch).where(cardMatch(command.id)),
+      )
+    }
+    case 'comment.create':
+    case 'comment.delete': {
+      const existing = await getCard(command.cardId)
+      const creating = command.type === 'comment.create'
+      const patch = {
+        commentCount: existing.commentCount + (creating ? 1 : -1),
+        commentsRevision: board.revision,
+      }
+      let write: BatchItem<'sqlite'>
+      if (creating) {
+        write = db.insert(comments).values({
+          id: crypto.randomUUID(),
+          cardId: existing.id,
+          author: command.author,
+          body: command.body,
+          createdAt: board.updatedAt,
+          revision: board.revision,
+        })
+      } else {
+        const match = and(eq(comments.id, command.id), eq(comments.cardId, existing.id))
+        const comment = await db.select({ id: comments.id }).from(comments).where(match).get()
+        if (!comment) throw new BoardError(404, 'Comment not found on this card.')
+        write = db.delete(comments).where(match)
+      }
+      // Keep the discussion cursor separate from the card editor's content version.
+      return commit(
+        { kind: 'card.put', card: { ...existing, ...patch } },
+        write,
+        db.update(cards).set(patch).where(cardMatch(existing.id)),
+      )
+    }
+    case 'card.delete': {
+      await getCard(command.id)
+      return commit(
+        { kind: 'card.delete', id: command.id },
+        db.delete(cards).where(cardMatch(command.id)),
+      )
+    }
+  }
+}
