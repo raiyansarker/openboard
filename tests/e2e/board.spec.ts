@@ -174,13 +174,15 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
     await button(page, 'Delete card').click()
     await button(page, 'Delete card').click()
     await expect(button(page, 'Look me up')).toHaveCount(0)
-    await button(page, 'Board settings').click()
+    await page.getByRole('link', { name: 'Board settings' }).click()
+    await expect(page).toHaveURL(new RegExp(`/b/${id}/settings$`))
     await page.getByLabel('Board name').fill('Renamed')
-    await button(page, 'Save').click()
-    await expect(page).toHaveTitle('Renamed · OpenBoard')
-    await button(page, 'Board settings').click()
-    await button(page, 'delete board').click()
+    await button(page, 'Save name').click()
+    await expect
+      .poll(async () => (await (await request.get(`/api/boards/${id}`)).json()).board.title)
+      .toBe('Renamed')
     await button(page, 'Delete board').click()
+    await button(page, 'Delete for good').click()
     await expect.poll(async () => (await request.get(`/api/boards/${id}`)).status()).toBe(404)
   } finally {
     await request.post(`/api/boards/${id}`, { data: { type: 'board.delete' } })
@@ -369,4 +371,35 @@ test('a dropped socket stays silent until it is really waiting', async ({ page, 
   await page.context().setOffline(false)
   await expect(status).toHaveAttribute('data-status', 'live')
   await expect(status).toHaveText('')
+})
+
+test('board design applies from settings and paints every viewer', async ({
+  page,
+  initial,
+  snapshot,
+  browser,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  const peer = await browser.newPage()
+  await peer.goto(`/b/${initial.board.id}`)
+  await page.getByRole('link', { name: 'Board settings' }).click()
+  await expect(page.getByLabel('Board name')).toHaveValue(initial.board.title)
+  await page.getByRole('button', { name: 'Sand', exact: true }).click()
+  await page.getByRole('button', { name: 'Grid', exact: true }).click()
+  await expect
+    .poll(async () => (await snapshot()).board)
+    .toMatchObject({ tone: 'sand', pattern: 'grid' })
+  // The open board repaints from the socket, without a reload.
+  await expect
+    .poll(() =>
+      peer.evaluate(
+        () =>
+          getComputedStyle(document.querySelector('[data-board-surface]') as HTMLElement)
+            .backgroundColor,
+      ),
+    )
+    .toBe('rgb(247, 240, 227)')
+  await page.getByRole('link', { name: 'Back to board' }).click()
+  await expect(page.getByRole('button', { name: 'To do', exact: true })).toBeVisible()
+  await peer.close()
 })

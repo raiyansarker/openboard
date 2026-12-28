@@ -3,7 +3,15 @@ import { boardCommand, createBoardInput } from '../src/domain/commands'
 import type { BoardEvent, Card, Snapshot } from '../src/domain/model'
 import { applyEvent, canReplay } from '../src/domain/sync'
 
-const board = { id: crypto.randomUUID(), title: 'Test', revision: 3, updatedAt: 0, createdAt: 0 }
+const board = {
+  id: crypto.randomUUID(),
+  title: 'Test',
+  revision: 3,
+  updatedAt: 0,
+  createdAt: 0,
+  pattern: 'dots',
+  tone: 'paper',
+} as const
 const list = {
   id: crypto.randomUUID(),
   boardId: board.id,

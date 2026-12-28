@@ -6,13 +6,15 @@ Five tables live in Cloudflare D1 and are defined with Drizzle in `src/db/schema
 
 ### `boards`
 
-| Column       | Type    | Notes                                             |
-| ------------ | ------- | ------------------------------------------------- |
-| `id`         | text    | Primary key, UUID                                 |
-| `title`      | text    | 1–100 characters                                  |
-| `revision`   | integer | Logical clock, starts at `0`                      |
-| `created_at` | integer | Unix milliseconds                                 |
-| `updated_at` | integer | Unix milliseconds, set on every accepted mutation |
+| Column       | Type    | Notes                                                                   |
+| ------------ | ------- | ----------------------------------------------------------------------- |
+| `id`         | text    | Primary key, UUID                                                       |
+| `title`      | text    | 1–100 characters                                                        |
+| `revision`   | integer | Logical clock, starts at `0`                                            |
+| `created_at` | integer | Unix milliseconds                                                       |
+| `updated_at` | integer | Unix milliseconds, set on every accepted mutation                       |
+| `pattern`    | text    | `dots`, `grid`, `rules`, `cross` or `none`, defaults to `dots`          |
+| `tone`       | text    | `paper`, `sand`, `blush`, `mist`, `sky` or `lilac`, defaults to `paper` |
 
 Index `board_recency` on `(updated_at, id)` supports the board directory both ascending and descending.
 

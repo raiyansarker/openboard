@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { colors, covers, listColors, listIcons } from './model'
+import { boardPatterns, boardTones, colors, covers, listColors, listIcons } from './model'
 import { hasContent } from './rich-text'
 import { documentInput } from './validate-document'
 
@@ -42,6 +42,13 @@ const cardFields = z.strictObject({
 
 export const boardCommand = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.rename'), title }),
+  z
+    .strictObject({
+      type: z.literal('board.design'),
+      pattern: z.enum(boardPatterns).optional(),
+      tone: z.enum(boardTones).optional(),
+    })
+    .refine(({ pattern, tone }) => pattern !== undefined || tone !== undefined),
   z.strictObject({ type: z.literal('board.delete') }),
   z.strictObject({
     type: z.literal('list.create'),

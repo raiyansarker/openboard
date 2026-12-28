@@ -7,7 +7,15 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
-import { type CheckItem, covers, type Label, listColors, listIcons } from '../domain/model'
+import {
+  boardPatterns,
+  boardTones,
+  type CheckItem,
+  covers,
+  type Label,
+  listColors,
+  listIcons,
+} from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
 export const boards = sqliteTable(
@@ -18,6 +26,8 @@ export const boards = sqliteTable(
     revision: integer('revision').notNull().default(0),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
+    pattern: text('pattern', { enum: boardPatterns }).notNull().default('dots'),
+    tone: text('tone', { enum: boardTones }).notNull().default('paper'),
   },
   (t) => [uniqueIndex('board_recency').on(t.updatedAt, t.id)],
 )

@@ -36,6 +36,13 @@
       "when": 1798479590129,
       "tag": "0004_photo_revision",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1798488435062,
+      "tag": "0005_board_appearance",
+      "breakpoints": true
     }
   ]
 }

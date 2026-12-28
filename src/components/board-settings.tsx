@@ -1,0 +1,193 @@
+import { Link, useRouter } from '@tanstack/react-router'
+import { useState } from 'react'
+import { api, errorText } from '../client/api'
+import type { Command } from '../domain/commands'
+import { type Board, boardPatterns, boardTones, type Snapshot } from '../domain/model'
+import { boardSurface, patternLabels, toneLabels } from './board-design'
+import { Check, Close, Sliders } from './icons'
+import { Button, Hint } from './ui'
+
+type State = { board: Board; saving: boolean; error: string }
+
+// Board design lives on the board row, so this page talks to the same command
+// endpoint the board page uses and paints the result with the same helper. Every
+// control applies at once: a design tool should show, not ask twice.
+export function BoardSettings({ initial }: { initial: Snapshot }) {
+  const router = useRouter()
+  const [state, setState] = useState<State>({ board: initial.board, saving: false, error: '' })
+  const { board } = state
+  const [title, setTitle] = useState(board.title)
+
+  async function send(command: Command) {
+    setState((current) => ({ ...current, saving: true, error: '' }))
+    try {
+      const event = await api.change(board.id, command)
+      setState((current) => ({ ...current, board: event.board, saving: false }))
+      return true
+    } catch (error) {
+      setState((current) => ({ ...current, saving: false, error: errorText(error) }))
+      return false
+    }
+  }
+
+  const rename = async () => {
+    if (await send({ type: 'board.rename', title })) void router.invalidate()
+  }
+
+  const remove = async () => {
+    if (await send({ type: 'board.delete' })) await router.navigate({ to: '/' })
+  }
+
+  return (
+    <main
+      className="min-h-dvh px-4 py-6 sm:px-8 sm:py-10"
+      style={boardSurface(board.pattern, board.tone)}
+    >
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 place-items-center rounded-full bg-charcoal text-white shadow-float">
+              <Sliders size={17} />
+            </span>
+            <div>
+              <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Design</p>
+              <h1 className="font-display text-xl font-semibold">{board.title}</h1>
+            </div>
+          </div>
+          <Link
+            to="/b/$boardId"
+            params={{ boardId: board.id }}
+            className="inline-flex min-h-9.5 items-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-[13px] font-semibold shadow-xs hover:bg-soft"
+          >
+            <Close size={15} />
+            Back to board
+          </Link>
+        </header>
+
+        <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-[13px] font-semibold">Paper</h2>
+            <p className="text-[11px] text-muted">{toneLabels[board.tone]}</p>
+          </div>
+          <div className="grid grid-cols-6 gap-2">
+            {boardTones.map((tone) => (
+              <Swatch
+                key={tone}
+                label={toneLabels[tone]}
+                selected={board.tone === tone}
+                style={boardSurface(board.pattern, tone)}
+                onSelect={() => void send({ type: 'board.design', tone })}
+              />
+            ))}
+          </div>
+
+          <div className="mt-5 mb-3 flex items-baseline justify-between border-t border-line pt-5">
+            <h2 className="text-[13px] font-semibold">Pattern</h2>
+            <p className="text-[11px] text-muted">{patternLabels[board.pattern]}</p>
+          </div>
+          <div className="grid grid-cols-5 gap-2">
+            {boardPatterns.map((pattern) => (
+              <Swatch
+                key={pattern}
+                label={patternLabels[pattern]}
+                selected={board.pattern === pattern}
+                style={boardSurface(pattern, board.tone)}
+                onSelect={() => void send({ type: 'board.design', pattern })}
+              />
+            ))}
+          </div>
+          {state.error ? <p className="mt-3 text-[13px] text-danger">{state.error}</p> : null}
+        </section>
+
+        <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
+          <h2 className="mb-3 text-[13px] font-semibold">Name</h2>
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-center"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void rename()
+            }}
+          >
+            <input
+              aria-label="Board name"
+              value={title}
+              required
+              maxLength={100}
+              onChange={(event) => setTitle(event.target.value)}
+              className="min-w-0 flex-1"
+            />
+            <Button type="submit" disabled={state.saving || title === board.title}>
+              <Check size={15} />
+              Save name
+            </Button>
+          </form>
+          <Hint>This is a public board. Anyone with the link can open and edit it.</Hint>
+        </section>
+
+        <section className="flex flex-col gap-3 rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-[13px] font-semibold">Delete board</h2>
+            <p className="text-[13px] text-muted">Every list, card and comment goes with it.</p>
+          </div>
+          <DeleteBoard onDelete={remove} disabled={state.saving} />
+        </section>
+      </div>
+    </main>
+  )
+}
+
+function Swatch({
+  label,
+  selected,
+  style,
+  onSelect,
+}: {
+  label: string
+  selected: boolean
+  style: ReturnType<typeof boardSurface>
+  onSelect: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={selected}
+      title={label}
+      onClick={onSelect}
+      className="group flex flex-col items-center gap-1.5"
+    >
+      <span
+        aria-hidden="true"
+        className="grid aspect-[4/3] w-full place-items-center rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 aria-pressed:ring-2 aria-pressed:ring-accent"
+        style={style}
+      >
+        {selected ? (
+          <span className="grid size-5 place-items-center rounded-full bg-charcoal text-white">
+            <Check size={12} strokeWidth={2.5} />
+          </span>
+        ) : null}
+      </span>
+      <span className="text-[11px] text-muted group-aria-pressed:text-ink">{label}</span>
+    </button>
+  )
+}
+
+function DeleteBoard({ onDelete, disabled }: { onDelete: () => void; disabled: boolean }) {
+  const [confirming, setConfirming] = useState(false)
+  if (!confirming)
+    return (
+      <Button variant="secondary" onClick={() => setConfirming(true)}>
+        Delete board
+      </Button>
+    )
+  return (
+    <span className="flex items-center gap-2">
+      <Button variant="text" onClick={() => setConfirming(false)}>
+        Keep it
+      </Button>
+      <Button variant="destructive" onClick={onDelete} disabled={disabled}>
+        Delete for good
+      </Button>
+    </span>
+  )
+}

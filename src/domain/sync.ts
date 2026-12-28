@@ -14,7 +14,7 @@ export function applyEvent(state: Snapshot, event: BoardEvent): Snapshot | 'gap'
 
   const next = { ...state, board }
   switch (change.kind) {
-    case 'board.rename':
+    case 'board.update':
       return next
     case 'list.put':
       return { ...next, lists: put(state.lists, change.list) }

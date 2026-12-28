@@ -14,6 +14,7 @@ import {
   type Participant,
   type Snapshot,
 } from '../domain/model'
+import { boardSurface } from './board-design'
 import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
 import {
@@ -128,7 +129,11 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
 
   return (
     <BoardContext value={{ ...live, submit, show, notify, filter, setFilter }}>
-      <div className="isolate flex h-dvh flex-col overflow-hidden">
+      <div
+        className="isolate flex h-dvh flex-col overflow-hidden transition-[background-color] duration-300"
+        style={boardSurface(live.board.pattern, live.board.tone)}
+        data-board-surface
+      >
         <Toolbar boardsOpen={panel?.kind === 'boards'} />
         <Columns />
         {panel && panel.kind !== 'boards' && <Panels panel={panel} key={panel.kind} />}
@@ -146,8 +151,19 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   )
 }
 
+const railItem =
+  'group relative grid size-10 place-items-center rounded-xl text-stone-300 md:size-9 hover:bg-white/15 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white'
+
+function RailTip({ label }: { label: string }) {
+  return (
+    <span className="pointer-events-none absolute left-14 w-max rounded-lg bg-ink px-2.5 py-1.5 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100">
+      {label}
+    </span>
+  )
+}
+
 function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
-  const { status, people, show, filter, setFilter } = useWorkspace()
+  const { status, people, show, filter, setFilter, board } = useWorkspace()
   const [mobileOpen, setMobileOpen] = useState(false)
   const filtering = filter.done !== 'all' || !!filter.label || filter.dated
   const actions = [
@@ -156,7 +172,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
     { label: 'Filter cards', Icon: Filter, panel: 'filter' },
     { label: 'New card', Icon: PlusSquare, panel: 'new-card', divider: true },
     { label: 'New list', Icon: ListPlus, panel: 'list' },
-    { label: 'Board settings', Icon: Sliders, panel: 'settings' },
+    { label: 'Board settings', Icon: Sliders, to: '/b/$boardId/settings' },
     { label: 'Help & shortcuts', Icon: HelpIcon, panel: 'help', divider: true },
   ] as const
   return (
@@ -213,26 +229,42 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
       >
         <img alt="OpenBoard" src="/mark.svg" width="24" height="22" className="my-1.5 shrink-0" />
         <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />
-        {actions.map(({ label, Icon, panel, ...item }) => (
+        {actions.map(({ label, Icon, ...item }) => (
           <div key={label} className="flex flex-col items-center gap-1">
             {'divider' in item && <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />}
-            <button
-              type="button"
-              aria-label={label}
-              className="group relative grid size-10 place-items-center rounded-xl text-stone-300 md:size-9 hover:bg-white/15 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white"
-              data-active={(panel === 'filter' && filtering) || (panel === 'boards' && boardsOpen)}
-              data-board-toggle={panel === 'boards' || undefined}
-              aria-expanded={panel === 'boards' ? boardsOpen : undefined}
-              onClick={() => {
-                setMobileOpen(false)
-                show(panel === 'boards' && boardsOpen ? null : { kind: panel })
-              }}
-            >
-              <Icon size={18} />
-              <span className="pointer-events-none absolute left-14 w-max rounded-lg bg-ink px-2.5 py-1.5 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100">
-                {label}
-              </span>
-            </button>
+            {'to' in item ? (
+              <Link
+                to="/b/$boardId/settings"
+                params={{ boardId: board.id }}
+                aria-label={label}
+                className={railItem}
+                activeProps={{ 'data-active': true }}
+                onClick={() => setMobileOpen(false)}
+              >
+                <Icon size={18} />
+                <RailTip label={label} />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                aria-label={label}
+                className={railItem}
+                data-active={
+                  (item.panel === 'filter' && filtering) ||
+                  (item.panel === 'boards' && boardsOpen) ||
+                  undefined
+                }
+                data-board-toggle={item.panel === 'boards' || undefined}
+                aria-expanded={item.panel === 'boards' ? boardsOpen : undefined}
+                onClick={() => {
+                  setMobileOpen(false)
+                  show(item.panel === 'boards' && boardsOpen ? null : { kind: item.panel })
+                }}
+              >
+                <Icon size={18} />
+                <RailTip label={label} />
+              </button>
+            )}
           </div>
         ))}
       </nav>

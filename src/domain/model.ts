@@ -123,10 +123,17 @@ export const listIcons = [
 ] as const
 export type ListIcon = (typeof listIcons)[number]
 export const covers = ['fold', 'bloom', 'orbit', 'tide', 'summit', 'weave'] as const
+// Board appearance: the paper the columns sit on and the texture printed over
+// it. Both live on the board row so every client paints the same surface.
+export const boardPatterns = ['dots', 'grid', 'rules', 'cross', 'none'] as const
+export const boardTones = ['paper', 'sand', 'blush', 'mist', 'sky', 'lilac'] as const
 export type Color = (typeof colors)[number]
 export type Cover = (typeof covers)[number]
 export type Label = { name: string; color: Color }
 export type CheckItem = { id: string; text: string; done: boolean }
+
+export type BoardPattern = (typeof boardPatterns)[number]
+export type BoardTone = (typeof boardTones)[number]
 
 export type Board = {
   id: string
@@ -134,6 +141,8 @@ export type Board = {
   revision: number
   createdAt: number
   updatedAt: number
+  pattern: BoardPattern
+  tone: BoardTone
 }
 
 export type BoardList = {
@@ -166,7 +175,7 @@ export type Card = {
 export type Snapshot = { board: Board; lists: BoardList[]; cards: Card[] }
 
 export type Change =
-  | { kind: 'board.rename' }
+  | { kind: 'board.update' }
   | { kind: 'board.delete' }
   | { kind: 'list.put'; list: BoardList }
   | { kind: 'list.delete'; id: string }

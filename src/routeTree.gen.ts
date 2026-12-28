@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiBoardsRouteImport } from './routes/api.boards'
 import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api.boards.$boardId'
+import { Route as BBoardIdSettingsRouteImport } from './routes/b.$boardId_.settings'
 import { Route as ApiBoardsBoardIdLiveRouteImport } from './routes/api.boards.$boardId.live'
 import { Route as ApiBoardsBoardIdCardsCardIdCommentsRouteImport } from './routes/api.boards.$boardId.cards.$cardId.comments'
 import { Route as ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport } from './routes/api.boards.$boardId.cards.$cardId.photos.$photoId'
@@ -37,6 +38,11 @@ const ApiBoardsBoardIdRoute = ApiBoardsBoardIdRouteImport.update({
   path: '/$boardId',
   getParentRoute: () => ApiBoardsRoute,
 } as any)
+const BBoardIdSettingsRoute = BBoardIdSettingsRouteImport.update({
+  id: '/b/$boardId_/settings',
+  path: '/b/$boardId/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBoardsBoardIdLiveRoute = ApiBoardsBoardIdLiveRouteImport.update({
   id: '/live',
   path: '/live',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
+  '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
   '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
+  '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
   '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
+  '/b/$boardId_/settings': typeof BBoardIdSettingsRoute
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
   '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/api/boards'
     | '/b/$boardId'
     | '/api/boards/$boardId'
+    | '/b/$boardId/settings'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
     | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/api/boards'
     | '/b/$boardId'
     | '/api/boards/$boardId'
+    | '/b/$boardId/settings'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
     | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/api/boards'
     | '/b/$boardId'
     | '/api/boards/$boardId'
+    | '/b/$boardId_/settings'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
     | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
@@ -117,6 +129,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiBoardsRoute: typeof ApiBoardsRouteWithChildren
   BBoardIdRoute: typeof BBoardIdRoute
+  BBoardIdSettingsRoute: typeof BBoardIdSettingsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -148,6 +161,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/boards/$boardId'
       preLoaderRoute: typeof ApiBoardsBoardIdRouteImport
       parentRoute: typeof ApiBoardsRoute
+    }
+    '/b/$boardId_/settings': {
+      id: '/b/$boardId_/settings'
+      path: '/b/$boardId/settings'
+      fullPath: '/b/$boardId/settings'
+      preLoaderRoute: typeof BBoardIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/boards/$boardId/live': {
       id: '/api/boards/$boardId/live'
@@ -206,6 +226,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiBoardsRoute: ApiBoardsRouteWithChildren,
   BBoardIdRoute: BBoardIdRoute,
+  BBoardIdSettingsRoute: BBoardIdSettingsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -4,7 +4,7 @@ import type { useBoard } from './use-board'
 
 export type Panel =
   | { kind: 'boards' }
-  | { kind: 'settings' | 'search' | 'filter' | 'help' | 'share' }
+  | { kind: 'search' | 'filter' | 'help' | 'share' }
   | { kind: 'list'; id?: string }
   | { kind: 'new-card'; listId?: string }
   | { kind: 'card' | 'move'; id: string }

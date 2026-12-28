@@ -16,7 +16,6 @@ import {
   PlusSquare,
   Search,
   ShareIcon,
-  Sliders,
   Trash,
 } from './icons'
 import { ListAppearance } from './list-menu'
@@ -36,8 +35,6 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> })
     </Modal>
   )
   switch (panel.kind) {
-    case 'settings':
-      return <Settings />
     case 'search':
       return <FindCard />
     case 'filter':
@@ -75,45 +72,6 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> })
     case 'delete-card':
       return card ? <DeleteItem type="card" id={card.id} title={card.title} /> : missing
   }
-}
-
-function Settings() {
-  const { board, submit, show } = useWorkspace()
-  const [title, setTitle] = useState(board.title)
-  const { busy, error, run } = useOperation()
-  const close = () => show(null)
-  return (
-    <Modal icon={Sliders} title="Board settings" onDismiss={close}>
-      <PanelForm
-        onSubmit={(e) => {
-          e.preventDefault()
-          void run(async () => {
-            await submit({ type: 'board.rename', title })
-            close()
-          })
-        }}
-      >
-        <label>
-          Board name
-          <input
-            data-focus
-            value={title}
-            required
-            maxLength={100}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <Hint>This is a public board. Anyone can open and edit it.</Hint>
-        {error}
-        <div className="flex items-center justify-between gap-2">
-          <DeleteButton kind="delete-board" id={board.id} />
-          <OperationButtons onCancel={close} busy={busy}>
-            Save
-          </OperationButtons>
-        </div>
-      </PanelForm>
-    </Modal>
-  )
 }
 
 function EditList({ list }: { list?: BoardList }) {

@@ -79,6 +79,8 @@ export async function mutate(
         revision: board.revision,
         updatedAt: board.updatedAt,
         title: board.title,
+        pattern: board.pattern,
+        tone: board.tone,
       })
       .where(eq(boards.id, boardId))
     // D1 batches are transactional. A failed write must never consume a revision.
@@ -140,7 +142,12 @@ export async function mutate(
   switch (command.type) {
     case 'board.rename': {
       board.title = command.title
-      return commit({ kind: 'board.rename' })
+      return commit({ kind: 'board.update' })
+    }
+    case 'board.design': {
+      const { type: _type, ...patch } = command
+      Object.assign(board, patch)
+      return commit({ kind: 'board.update' })
     }
     case 'board.delete': {
       await db.delete(boards).where(eq(boards.id, boardId))
