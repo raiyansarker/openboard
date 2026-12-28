@@ -1,0 +1,113 @@
+# Development
+
+## Requirements
+
+- **Node 24+** (see `.nvmrc`)
+- npm, which owns `package-lock.json`
+- A Cloudflare account only for deploying. Local development runs entirely under Miniflare.
+
+## Setup
+
+```bash
+npm install
+npm run setup
+npm run dev
+```
+
+`npm run setup` runs three steps:
+
+1. `npm run cf:types` — `wrangler types` writes `worker-configuration.d.ts`, which provides the `Env` type for D1 and Durable Object bindings. It is generated and gitignored.
+2. `npm run db:migrate` — applies `drizzle/` migrations to the local D1 database.
+3. `npm run db:seed` — loads `scripts/demo.sql`, a "Studio launch" board with four lists, eleven cards, checklists, covers and a two-message discussion.
+
+The seed is written with `INSERT OR IGNORE` and only runs against a board still at revision `0`, so re-running setup preserves your edits. Never run `scripts/demo.sql` against production.
+
+Local state lives in `.wrangler/state` and is gitignored. To start from an empty database, delete that directory and run the migrations again.
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `dev` | Vite dev server with the Cloudflare plugin, serving the Worker locally |
+| `build` | Production build into `dist/` |
+| `preview` | Preview the built output |
+| `check` | `lint` → `typecheck` → `test` → `build`; the gate to run before pushing |
+| `lint` / `format` | Biome check / Biome check with `--write` |
+| `typecheck` | Regenerates Worker types, then `tsc --noEmit` |
+| `test` | Vitest unit tests |
+| `test:e2e` | Playwright end-to-end tests |
+| `cf:types` | Regenerate `worker-configuration.d.ts` |
+| `db:generate` | Diff the schema and write a new migration |
+| `db:migrate` / `db:migrate:remote` | Apply migrations locally / to the deployed database |
+| `db:seed` | Load the local demo data |
+| `deploy` | Build and `wrangler deploy` |
+| `deploy:check` | Build and `wrangler deploy --dry-run` |
+
+## Testing
+
+**Unit tests** cover the pure domain logic, which is where the tricky invariants live:
+
+| File | Covers |
+| --- | --- |
+| `tests/order.test.ts` | Fractional index insertion and rejection of unordered input |
+| `tests/rich-text.test.ts` | Document validation, depth limits, plain-text projection |
+| `tests/sync.test.ts` | Event application, staleness, gaps, deletions, replay feasibility |
+
+**End-to-end tests** run against a real Worker:
+
+```bash
+npm run test:e2e
+```
+
+Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two specs run in parallel: `board.spec.ts` drives the UI (creating boards, editing cards, dragging, discussion) and `worker.spec.ts` exercises the HTTP and WebSocket contract directly.
+
+Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed browser instead of the bundled one.
+
+## Code style
+
+Biome enforces formatting and lint rules from `biome.json`: 100-character lines, single quotes, no semicolons, two-space indentation, and the recommended rule set. `src/routeTree.gen.ts` and `worker-configuration.d.ts` are generated, excluded from linting, and should never be edited by hand.
+
+TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters` and `verbatimModuleSyntax`. Imports of types must use `import type`.
+
+## Deploying
+
+1. Create the database and copy its id:
+
+   ```bash
+   npx wrangler d1 create openboard
+   ```
+
+2. Put the id into `wrangler.jsonc`, replacing the placeholder `database_id`.
+
+3. Apply migrations to the deployed database:
+
+   ```bash
+   npm run db:migrate:remote
+   ```
+
+4. Validate and deploy:
+
+   ```bash
+   npm run deploy:check
+   npm run deploy
+   ```
+
+The Durable Object is declared with migration tag `v1` and `new_sqlite_classes: ["BoardRoom"]`. If you rename the class, add a new migration entry rather than reusing `v1`; Cloudflare treats those tags as append-only.
+
+## Troubleshooting
+
+**`Cannot find name 'Env'` or missing binding types** — `worker-configuration.d.ts` is generated. Run `npm run cf:types` (or just `npm run typecheck`, which does it first). Rerun it whenever you edit bindings in `wrangler.jsonc`.
+
+**Local board list is empty after `npm run dev`** — migrations were applied to a different state directory. Run `npm run db:migrate && npm run db:seed` again, and check that nothing sets `--persist-to` for local development.
+
+**Port already in use** — Vite picks the next free port; for the Playwright suite, free port `8791`.
+
+**A drag does nothing and the console shows a 409** — the destination changed while you were dragging (a collaborator moved or deleted the list). The snapshot is authoritative; retry the drop.
+
+**WebSocket stays `offline` behind a proxy** — the upgrade must reach the Worker. Check that the platform forwards `Upgrade` and does not buffer the connection.
+
+## Contributing
+
+- Schema changes: edit `src/db/schema.ts`, run `npm run db:generate`, and commit the generated SQL.
+- New commands: add the variant to `boardCommand` in `src/domain/commands.ts`, handle it in `mutate`, and add its delta to `Change` — the switch in `applyEvent` will fail to compile until the client handles it, which is intentional.
+- Run `npm run check` before pushing. Keep domain logic in `src/domain/` free of Worker and React imports so it stays unit-testable.
