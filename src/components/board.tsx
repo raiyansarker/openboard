@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
+import type { PhotoFiles } from '../client/api'
 import { useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
@@ -60,8 +61,8 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
     return () => window.removeEventListener('keydown', shortcuts)
   }, [panel])
 
-  async function submit(command: Command) {
-    const event = await live.submit(command)
+  async function submit(command: Command, files?: PhotoFiles) {
+    const event = await live.submit(command, files)
     const { change } = event
     // Only follow local actions. A collaborator moving a card should never
     // interrupt someone who is reading a different part of the board.

@@ -3,14 +3,15 @@ import {
   ArrowRightLeft,
   CalendarDays,
   Image,
+  ImagePlus,
   SquareCheckBig,
   Tag as TagIcon,
   Trash2,
 } from 'lucide-react'
-import { useState } from 'react'
+import { type ChangeEvent, useState } from 'react'
 import { useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
-import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
+import { fromPlainText, maxPhotos, photoPath, photosIn, plainText } from '../domain/rich-text'
 import { Checklist, CoverPicker, LabelPicker } from './card-fields'
 import { Discussion } from './discussion'
 import { ListMark, Tag, useOperation } from './primitives'
@@ -40,6 +41,9 @@ export default function CardEditor({ card }: { card: Card }) {
   const { board, show, submit, lists } = useWorkspace()
   const { busy, error, run } = useOperation()
   const [draft, setDraft] = useState(card)
+  // Photos are held until save, so the bytes and the document that references
+  // them reach the server in one request.
+  const [photos, setPhotos] = useState<{ id: string; file: File }[]>([])
   const [section, setSection] = useState<'cover' | 'labels' | 'checklist' | null>(null)
   const [item, setItem] = useState('')
   const [comments, setComments] = useState(false)
@@ -53,16 +57,39 @@ export default function CardEditor({ card }: { card: Card }) {
     return [...draft.checklist, { id: crypto.randomUUID(), text: item.trim(), done: false }]
   }
 
+  function addPhotos(event: ChangeEvent<HTMLInputElement>) {
+    const room = maxPhotos - photosIn(draft.descriptionDoc).length
+    const files = [...(event.target.files ?? [])].slice(0, Math.max(0, room))
+    event.target.value = ''
+    if (!files.length) return
+    const chosen = files.map((file) => ({ id: crypto.randomUUID(), file }))
+    setPhotos((old) => [...old, ...chosen])
+    setDraft((old) => ({
+      ...old,
+      descriptionDoc: {
+        type: 'doc',
+        content: [
+          ...(old.descriptionDoc?.content ?? fromPlainText(old.description).content),
+          ...chosen.map(({ id }) => ({ type: 'image' as const, attrs: { id, alt: '' } })),
+        ],
+      },
+    }))
+  }
+
   function save(move = false) {
     if (conflict || busy) return
     void run(async () => {
       if (changed) {
-        await submit({
-          type: 'card.update',
-          id: card.id,
-          version: draft.version,
-          fields: { ...content(draft), checklist: withNewItem() },
-        })
+        await submit(
+          {
+            type: 'card.update',
+            id: card.id,
+            version: draft.version,
+            fields: { ...content(draft), checklist: withNewItem() },
+          },
+          photos,
+        )
+        setPhotos([])
       }
       show(move ? { kind: 'move', id: card.id } : null)
     })
@@ -203,10 +230,23 @@ export default function CardEditor({ card }: { card: Card }) {
               />
             )}
             <div className="space-y-2">
-              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-                <AlignLeft size={16} />
-                Description
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                  <AlignLeft size={16} />
+                  Description
+                </h3>
+                <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-soft hover:text-ink">
+                  <ImagePlus size={14} />
+                  Add photo
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    multiple
+                    className="sr-only"
+                    onChange={addPhotos}
+                  />
+                </label>
+              </div>
               <RichEditor
                 key={draft.version}
                 label="Description"

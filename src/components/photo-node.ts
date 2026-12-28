@@ -30,7 +30,6 @@ export function photoNode(url: (id: string) => string) {
         const img = document.createElement('img')
         img.src = url(String(node.attrs.id))
         img.alt = String(node.attrs.alt ?? '')
-        img.loading = 'lazy'
         img.className = 'my-2 max-h-72 w-full rounded-xl object-cover'
         return { dom: img }
       }

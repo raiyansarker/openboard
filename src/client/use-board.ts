@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
 import type { BoardEvent, RoomMessage, Snapshot } from '../domain/model'
 import { applyEvent } from '../domain/sync'
-import { ApiError, api } from './api'
+import { ApiError, api, type PhotoFiles } from './api'
 
 export function useBoard(initial: Snapshot) {
   const [state, setState] = useState(initial)
@@ -163,8 +163,8 @@ export function useBoard(initial: Snapshot) {
   }, [state.board.title])
 
   const submit = useCallback(
-    async (command: Command) => {
-      const event = await api.change(boardId, command)
+    async (command: Command, files?: PhotoFiles) => {
+      const event = await api.change(boardId, command, files)
       receive(event)
       return event
     },
