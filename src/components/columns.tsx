@@ -33,6 +33,7 @@ import { matches, noFilter, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
 import { groupCards, type Placement } from '../domain/placement'
 import { photosIn } from '../domain/rich-text'
+import { ListIconGlyph } from './list-icons'
 import { ListMark, Tag, useOperation } from './primitives'
 import { Button } from './ui'
 
@@ -180,6 +181,7 @@ export function Columns() {
               >
                 <header className="mb-2 flex h-8 shrink-0 items-center pl-1 [&>button]:size-7">
                   <ListMark color={list.color} />
+                  <ListIconGlyph icon={list.icon} className="ml-1.5 shrink-0 text-stone-500" />
                   <h2
                     className="ml-2 truncate text-[15px] font-bold tracking-tight"
                     title={list.title}

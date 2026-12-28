@@ -28,9 +28,10 @@ import {
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { noFilter, type Panel, useWorkspace } from '../client/workspace'
-import type { BoardList, Card } from '../domain/model'
+import type { BoardList, Card, ListIcon } from '../domain/model'
 import { beforeAt } from '../domain/order'
 import { BoardMark } from './boards'
+import { IconPicker } from './list-icons'
 import { ListMark, Modal, OperationButtons, Swatches, useOperation } from './primitives'
 import { Button, CheckLine, Hint, PanelForm } from './ui'
 
@@ -131,6 +132,7 @@ function EditList({ list }: { list?: BoardList }) {
   const { lists, submit, show } = useWorkspace()
   const [title, setTitle] = useState(list?.title ?? '')
   const [color, setColor] = useState(list?.color ?? 'blue')
+  const [icon, setIcon] = useState<ListIcon>(list?.icon ?? 'none')
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   const index = lists.findIndex((other) => other.id === list?.id)
@@ -145,10 +147,10 @@ function EditList({ list }: { list?: BoardList }) {
         onSubmit={(e) => {
           e.preventDefault()
           void run(async () => {
-            if (!list) await submit({ type: 'list.create', title, color })
+            if (!list) await submit({ type: 'list.create', title, color, icon })
             else {
-              if (title !== list.title || color !== list.color) {
-                await submit({ type: 'list.update', id: list.id, title, color })
+              if (title !== list.title || color !== list.color || icon !== list.icon) {
+                await submit({ type: 'list.update', id: list.id, title, color, icon })
               }
               if (index !== position) {
                 await submit({
@@ -176,6 +178,10 @@ function EditList({ list }: { list?: BoardList }) {
         <fieldset>
           <legend>List color</legend>
           <Swatches value={color} onSelect={setColor} />
+        </fieldset>
+        <fieldset>
+          <legend>List icon</legend>
+          <IconPicker value={icon} onSelect={setIcon} />
         </fieldset>
         {list && lists.length > 1 && (
           <fieldset>

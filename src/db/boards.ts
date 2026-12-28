@@ -36,10 +36,10 @@ export async function createBoard(db: Database, input: CreateBoardInput): Promis
   }
   const insert = db.insert(boards).values(board)
   const defaults = [
-    { title: 'To do', color: 'gray' },
-    { title: 'In progress', color: 'orange' },
-    { title: 'In review', color: 'violet' },
-    { title: 'Done', color: 'green' },
+    { title: 'To do', color: 'gray', icon: 'none' },
+    { title: 'In progress', color: 'orange', icon: 'none' },
+    { title: 'In review', color: 'violet', icon: 'none' },
+    { title: 'Done', color: 'green', icon: 'none' },
   ] as const
   const initial: BoardList[] = []
   if (input.template !== 'blank') {

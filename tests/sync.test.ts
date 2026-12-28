@@ -10,6 +10,7 @@ const list = {
   title: 'Open',
   position: 'a0',
   color: 'blue',
+  icon: 'none',
 } as const
 const card: Card = {
   id: crypto.randomUUID(),

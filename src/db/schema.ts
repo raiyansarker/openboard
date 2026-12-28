@@ -7,7 +7,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
-import { type CheckItem, colors, covers, type Label } from '../domain/model'
+import { type CheckItem, colors, covers, type Label, listIcons } from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
 export const boards = sqliteTable(
@@ -31,6 +31,7 @@ export const lists = sqliteTable(
       .references(() => boards.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
     color: text('color', { enum: colors }).notNull(),
+    icon: text('icon', { enum: listIcons }).notNull().default('none'),
     position: text('position').notNull(),
   },
   (t) => [

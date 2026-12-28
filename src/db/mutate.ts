@@ -118,6 +118,7 @@ export async function mutate(
         boardId,
         title: command.title,
         color: command.color,
+        icon: command.icon,
         position: await positionFor(db, lists, listScope, null),
       }
       return commit({ kind: 'list.put', list }, db.insert(lists).values(list))
@@ -127,7 +128,7 @@ export async function mutate(
       const existing = await getList(command.id)
       const patch =
         command.type === 'list.update'
-          ? { title: command.title, color: command.color }
+          ? { title: command.title, color: command.color, icon: command.icon }
           : { position: await positionFor(db, lists, listScope, command.beforeId, command.id) }
       return commit(
         { kind: 'list.put', list: { ...existing, ...patch } },

@@ -13,6 +13,17 @@ export const colors = [
   'pink',
   'violet',
 ] as const
+export const listIcons = [
+  'none',
+  'flag',
+  'clock',
+  'star',
+  'bolt',
+  'pin',
+  'target',
+  'check',
+] as const
+export type ListIcon = (typeof listIcons)[number]
 export const covers = ['fold', 'bloom', 'orbit', 'tide', 'summit', 'weave'] as const
 export type Color = (typeof colors)[number]
 export type Cover = (typeof covers)[number]
@@ -32,6 +43,7 @@ export type BoardList = {
   boardId: string
   title: string
   color: Color
+  icon: ListIcon
   position: string
 }
 
