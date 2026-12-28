@@ -82,7 +82,7 @@ test('dragging a heading reorders the whole column, and Escape cancels without a
   const peer = await browser.newPage()
   await page.goto(`/b/${initial.board.id}`)
   await peer.goto(page.url())
-  await expect(page.getByText('2 online')).toBeVisible()
+  await expect(page.getByText('2 people online')).toBeVisible()
   const handle = button(page, 'To do')
   const target = button(page, 'In review')
   const start = required((await handle.boundingBox()) ?? undefined)
@@ -118,7 +118,7 @@ test('quick entry, navigation and keyboard moves keep focus on the active item',
   snapshot,
 }) => {
   await page.goto(`/b/${initial.board.id}`)
-  await expect(page.getByText('1 online')).toBeVisible()
+  await expect(page.getByText('1 person online')).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await expect(button(page, 'To do')).toBeFocused()
   await page.keyboard.press('n')

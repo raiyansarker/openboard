@@ -55,7 +55,7 @@ A client opens `GET /api/boards/:boardId/live?since=<revision>` and the room upg
 2. If the client is behind and the gap is covered by contiguous log rows — `canReplay` checks `current - since === rows.length` and that the revisions are consecutive — the room replays those events and then sends `{ type: 'ready', revision }`.
 3. Otherwise it sends `{ type: 'refresh' }`, and the client re-reads the board over HTTP and reconnects from the new revision.
 
-Joining happens under the gate as well, so no event can slip between the revision check and socket registration.
+Joining happens under the gate as well, so no event can slip between the revision check and socket registration. The upgrade carries an `id`, `name` and `color` per browser; the room stores them on the socket's attachment, so presence survives hibernation and merges a person's tabs by id.
 
 `loadBoard` (`src/db/boards.ts`) reads board, lists and cards in a single D1 batch, so a snapshot is always internally consistent.
 
@@ -70,7 +70,7 @@ Joining happens under the gate as well, so no event can slip between the revisio
 - Browser `online`/`offline`, `pagehide`/`pageshow` and `visibilitychange` all pause or resume the connection, so a background tab does not hold a dead socket.
 - Every third consecutive failure also re-reads the board over HTTP, because a deleted board cannot be distinguished from a network error at the WebSocket upgrade.
 
-The UI renders the connection state directly: `live` with a viewer count, `offline`, or `deleted`.
+The UI renders the connection state directly: `live` with the people online, `offline`, or `deleted`.
 
 ## Conflict handling
 

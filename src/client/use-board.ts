@@ -1,14 +1,57 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
-import type { BoardEvent, RoomMessage, Snapshot } from '../domain/model'
+import {
+  type BoardEvent,
+  listColors,
+  type Participant,
+  type RoomMessage,
+  type Snapshot,
+} from '../domain/model'
 import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
+
+const names = [
+  'Ada',
+  'Grace',
+  'Alan',
+  'Linus',
+  'Margaret',
+  'Ken',
+  'Barbara',
+  'Dennis',
+  'Radia',
+  'Edsger',
+]
+
+// There are no accounts, so a person is a browser: a random name and a palette
+// colour kept in local storage, shared by that browser's tabs.
+export function localProfile(): Participant {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem('openboard:profile') ?? 'null',
+    ) as Participant | null
+    if (stored?.id && stored.name && stored.color) return stored
+  } catch {
+    // Fall through to a fresh profile when storage is unavailable.
+  }
+  const profile: Participant = {
+    id: crypto.randomUUID(),
+    name: names[Math.floor(Math.random() * names.length)] ?? 'Guest',
+    color: listColors[Math.floor(Math.random() * listColors.length)] ?? 'gray',
+  }
+  try {
+    localStorage.setItem('openboard:profile', JSON.stringify(profile))
+  } catch {
+    // A private-mode browser still gets a name for this session.
+  }
+  return profile
+}
 
 export function useBoard(initial: Snapshot) {
   const [state, setState] = useState(initial)
   const latest = useRef(initial)
   const deleted = useRef(false)
-  const [online, setOnline] = useState(0)
+  const [people, setPeople] = useState<Participant[]>([])
   const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | 'deleted'>('connecting')
   const boardId = initial.board.id
   const reconnect = useRef<() => void>(() => {})
@@ -80,6 +123,10 @@ export function useBoard(initial: Snapshot) {
       const url = new URL(`/api/boards/${boardId}/live`, window.location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       url.searchParams.set('since', String(latest.current.board.revision))
+      const profile = localProfile()
+      url.searchParams.set('id', profile.id)
+      url.searchParams.set('name', profile.name)
+      url.searchParams.set('color', profile.color)
       const client = new WebSocket(url)
       socket = client
       client.onopen = () => {
@@ -101,7 +148,7 @@ export function useBoard(initial: Snapshot) {
             if (message.change.kind === 'board.delete') disconnect()
             break
           case 'presence':
-            setOnline(message.count)
+            setPeople(message.people)
             break
           case 'ready':
             if (message.revision > latest.current.board.revision) return void refresh(client)
@@ -171,5 +218,5 @@ export function useBoard(initial: Snapshot) {
     [boardId, receive],
   )
 
-  return { ...state, submit, status, online }
+  return { ...state, submit, status, people }
 }

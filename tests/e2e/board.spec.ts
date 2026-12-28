@@ -27,9 +27,9 @@ test('two independent browsers edit, move and resync without refreshing', async 
   }
   const path = `/b/${initial.board.id}`
   await page.goto(path)
-  await expect(page.getByText('1 online')).toBeVisible()
+  await expect(page.getByText('1 person online')).toBeVisible()
   await peer.goto(page.url())
-  await expect(page.getByText('2 online')).toBeVisible()
+  await expect(page.getByText('2 people online')).toBeVisible()
 
   await addCard(page, 'Build the prototype')
   await expect(button(peer, 'Build the prototype')).toBeVisible()
@@ -71,14 +71,14 @@ test('two independent browsers edit, move and resync without refreshing', async 
   await expect(doing.getByText('Design')).toBeVisible()
 
   await peer.context().setOffline(true)
-  await expect(page.getByText('1 online')).toBeVisible()
+  await expect(page.getByText('1 person online')).toBeVisible()
   await addCard(page, 'Missed while disconnected')
   await button(page, 'Mark Test prototype complete').click()
   await peer.context().setOffline(false)
   await expect(button(peer, 'Missed while disconnected')).toBeVisible()
   await expect(button(peer, 'Mark Test prototype incomplete')).toBeVisible()
   await peer.close()
-  await expect(page.getByText('1 online')).toBeVisible()
+  await expect(page.getByText('1 person online')).toBeVisible()
   const { cards } = await snapshot()
   expect(cards.find((card) => card.title === 'Test prototype')).toMatchObject({
     description: 'Check small screens',
@@ -97,7 +97,7 @@ test('pointer drops are constrained to the requested slot, including an empty li
   snapshot,
 }) => {
   await page.goto(`/b/${initial.board.id}`)
-  await expect(page.getByText('1 online')).toBeVisible()
+  await expect(page.getByText('1 person online')).toBeVisible()
   await addCard(page, 'Alpha')
   await addCard(page, 'Charlie')
   await addCard(page, 'Bravo', 'In progress')
@@ -206,7 +206,7 @@ test('rich descriptions and live formatted comments are independent', async ({
   await page.goto(`/b/${initial.board.id}`)
   await addCard(page, 'Test discussion')
   await other.goto(page.url())
-  await expect(page.getByText('2 online')).toBeVisible()
+  await expect(page.getByText('2 people online')).toBeVisible()
   await button(page, 'Test discussion').click()
   await button(other, 'Test discussion').click()
   const dialog = page.getByRole('dialog')

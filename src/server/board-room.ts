@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import { findBoard } from '../db/boards'
 import { BoardError, mutate } from '../db/mutate'
 import type { Command } from '../domain/commands'
-import type { BoardEvent, RoomMessage } from '../domain/model'
+import { type BoardEvent, listColors, type Participant, type RoomMessage } from '../domain/model'
 import type { PhotoUpload } from '../domain/rich-text'
 import { canReplay } from '../domain/sync'
 
@@ -69,6 +69,7 @@ export class BoardRoom extends DurableObject<Env> {
       if (!board) return new Response(null, { status: 404 })
       const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
       this.ctx.acceptWebSocket(server)
+      server.serializeAttachment(identity(url))
       const { revision } = board
       const rows =
         Number.isSafeInteger(since) &&
@@ -104,7 +105,13 @@ export class BoardRoom extends DurableObject<Env> {
 
   private presence(exclude?: WebSocket) {
     const sockets = this.ctx.getWebSockets().filter((ws) => ws !== exclude && ws.readyState === 1)
-    for (const ws of sockets) this.send(ws, { type: 'presence', count: sockets.length })
+    const people = new Map<string, Participant>()
+    for (const ws of sockets) {
+      const person = personOf(ws)
+      if (person && !people.has(person.id)) people.set(person.id, person)
+    }
+    const message: RoomMessage = { type: 'presence', people: [...people.values()] }
+    for (const ws of sockets) this.send(ws, message)
   }
 
   webSocketMessage(ws: WebSocket) {
@@ -119,5 +126,28 @@ export class BoardRoom extends DurableObject<Env> {
 
   webSocketError(ws: WebSocket) {
     this.presence(ws)
+  }
+}
+
+// Presence identity travels on the upgrade so it survives hibernation. The
+// values only label a socket; there are no accounts behind them.
+function identity(url: URL): Participant {
+  const id = url.searchParams.get('id') ?? ''
+  const color = url.searchParams.get('color') ?? ''
+  return {
+    id: id.length <= 64 && /^[\w-]+$/.test(id) ? id : crypto.randomUUID(),
+    name: (url.searchParams.get('name') ?? '').trim().slice(0, 24) || 'Guest',
+    color: (listColors as readonly string[]).includes(color)
+      ? (color as Participant['color'])
+      : 'gray',
+  }
+}
+
+function personOf(ws: WebSocket): Participant | null {
+  try {
+    const person = ws.deserializeAttachment() as Participant | null
+    return person?.id ? person : null
+  } catch {
+    return null
   }
 }

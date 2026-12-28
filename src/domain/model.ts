@@ -160,11 +160,14 @@ export type Change =
 
 export type BoardEvent = { type: 'change'; board: Board; change: Change }
 
+// Presence identifies a person, not a socket: tabs are merged by id.
+export type Participant = { id: string; name: string; color: ListColor }
+
 export type RoomMessage =
   | BoardEvent
   | { type: 'ready'; revision: number }
   | { type: 'refresh' }
-  | { type: 'presence'; count: number }
+  | { type: 'presence'; people: Participant[] }
 
 export type CardComment = {
   id: string

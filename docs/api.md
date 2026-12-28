@@ -167,7 +167,7 @@ Connect with the board revision you already hold:
 wss://<host>/api/boards/<boardId>/live?since=<revision>
 ```
 
-`since` is `-1` when you have no snapshot. The server then either replays what you missed or tells you to refresh. Frames are JSON objects on the server side, and a bare string from the client.
+`since` is `-1` when you have no snapshot. The server then either replays what you missed or tells you to refresh. `id`, `name` and `color` label the connection for presence; there are no accounts, so the browser owns its values. Frames are JSON objects on the server side, and a bare string from the client.
 
 ### Server to client
 
@@ -176,7 +176,7 @@ wss://<host>/api/boards/<boardId>/live?since=<revision>
 | `{ "type": "change", "board": …, "change": … }` | A committed mutation. Apply by revision.                          |
 | `{ "type": "ready", "revision": n }`            | You are caught up at revision `n`.                                |
 | `{ "type": "refresh" }`                         | Replay was impossible. Re-read the board over HTTP and reconnect. |
-| `{ "type": "presence", "count": n }`            | Number of open sockets in this room.                              |
+| `{ "type": "presence", "people": [ … ] }`       | Open people as `{ id, name, color }`, merged by id across tabs.   |
 
 ### Client to server
 

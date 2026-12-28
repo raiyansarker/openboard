@@ -3,10 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
 import { type BoardTarget, focusItem } from '../client/board-navigation'
-import { useBoard } from '../client/use-board'
+import { localProfile, useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
-import type { Snapshot } from '../domain/model'
+import { listPalette, type Participant, type Snapshot } from '../domain/model'
 import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
 import {
@@ -22,6 +22,7 @@ import {
   Sliders,
 } from './icons'
 import { Panels } from './panels'
+import { paletteInk } from './primitives'
 import { buttonStyle, CenterPage } from './ui'
 
 export function BoardPage({ initial }: { initial: Snapshot }) {
@@ -140,7 +141,7 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
 }
 
 function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
-  const { status, online, show, filter, setFilter } = useWorkspace()
+  const { status, people, show, filter, setFilter } = useWorkspace()
   const [mobileOpen, setMobileOpen] = useState(false)
   const filtering = filter.done !== 'all' || !!filter.label || filter.dated
   const actions = [
@@ -177,11 +178,13 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
                 status === 'live' && 'bg-[#479e75] ring-3 ring-emerald-700/10',
               )}
             />
-            {status === 'live'
-              ? `${online || 1} online`
-              : status === 'connecting'
-                ? 'Connecting'
-                : 'Reconnecting'}
+            {status === 'live' ? (
+              <People people={people} />
+            ) : status === 'connecting' ? (
+              'Connecting'
+            ) : (
+              'Reconnecting'
+            )}
           </span>
           <button
             type="button"
@@ -251,6 +254,46 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
           </button>
         </div>
       )}
+    </>
+  )
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+// Presence shows people, not sockets: one avatar per person, initials as the
+// image because there are no accounts or uploaded portraits yet. The readable
+// count lives in an sr-only line; the stack itself is decorative.
+function People({ people }: { people: Participant[] }) {
+  const self = localProfile().id
+  const shown = people.slice(0, 4)
+  const names = shown.map((person) => (person.id === self ? `${person.name} (you)` : person.name))
+  const count = `${people.length} ${people.length === 1 ? 'person' : 'people'} online`
+  return (
+    <>
+      <span className="sr-only">{names.length ? `${count}: ${names.join(', ')}` : count}</span>
+      <span aria-hidden="true" className="flex items-center -space-x-1.5">
+        {shown.map((person) => (
+          <span
+            key={person.id}
+            title={person.id === self ? `${person.name} (you)` : person.name}
+            className="grid size-6 place-items-center rounded-full text-[10px] font-semibold ring-2 ring-white"
+            style={{ backgroundColor: listPalette[person.color], color: paletteInk(person.color) }}
+          >
+            {initials(person.name)}
+          </span>
+        ))}
+        {people.length > shown.length && (
+          <span className="grid size-6 place-items-center rounded-full bg-soft text-[10px] font-semibold text-muted ring-2 ring-white">
+            +{people.length - shown.length}
+          </span>
+        )}
+      </span>
     </>
   )
 }
