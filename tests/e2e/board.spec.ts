@@ -541,3 +541,40 @@ test('the due date popover offers shortcuts and a calendar', async ({
     .poll(async () => (await snapshot()).cards.find((c) => c.title === 'Ship it')?.dueDate)
     .toMatch(/^\d{4}-\d{2}-\d{2}$/)
 })
+
+test('a comment takes a reaction and toggles it off again', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+}) => {
+  const card = await change({
+    type: 'card.create',
+    title: 'React here',
+    listId: required(initial.lists[0]).id,
+  })
+  const cardId = card.change.kind === 'card.put' ? card.change.card.id : ''
+  await change({
+    type: 'comment.create',
+    cardId,
+    author: 'Ada',
+    body: {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nice work' }] }],
+    },
+  })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'React here').click()
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'React to comment' }).first().click()
+  await sheet.getByRole('button', { name: 'React with 👍' }).click()
+  const chip = sheet.getByRole('button', { name: '👍 1' })
+  await expect(chip).toBeVisible()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  await expect
+    .poll(async () => (await snapshot()).cards.find((c) => c.title === 'React here')?.commentCount)
+    .toBe(1)
+  await chip.click()
+  await expect(sheet.getByRole('button', { name: /^👍/ })).toHaveCount(0)
+})

@@ -1,5 +1,13 @@
 import { z } from 'zod'
-import { boardPatterns, boardTones, colors, covers, listColors, listIcons } from './model'
+import {
+  boardPatterns,
+  boardTones,
+  colors,
+  covers,
+  listColors,
+  listIcons,
+  reactions,
+} from './model'
 import { hasContent } from './rich-text'
 import { documentInput } from './validate-document'
 
@@ -91,6 +99,14 @@ export const boardCommand = z.discriminatedUnion('type', [
     body: documentInput.refine(hasContent, 'Write a comment or add a photo first.'),
   }),
   z.strictObject({ type: z.literal('comment.delete'), cardId: id, id }),
+  z.strictObject({
+    type: z.literal('comment.react'),
+    cardId: id,
+    id,
+    emoji: z.enum(reactions),
+    author: z.string().trim().min(1).max(36),
+    on: z.boolean(),
+  }),
 ])
 
 export type CreateBoardInput = z.input<typeof createBoardInput>

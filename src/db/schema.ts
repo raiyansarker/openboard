@@ -15,6 +15,7 @@ import {
   type Label,
   listColors,
   listIcons,
+  type Reaction,
 } from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
@@ -90,6 +91,7 @@ export const comments = sqliteTable(
     body: text('body', { mode: 'json' }).$type<RichDocument>().notNull(),
     createdAt: integer('created_at').notNull(),
     revision: integer('revision').notNull(),
+    reactions: text('reactions', { mode: 'json' }).$type<Reaction[]>().notNull().default([]),
   },
   (t) => [uniqueIndex('comment_order').on(t.cardId, t.revision)],
 )

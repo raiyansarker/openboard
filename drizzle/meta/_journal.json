@@ -57,6 +57,13 @@
       "when": 1798489479923,
       "tag": "0007_open_pride",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798497610438,
+      "tag": "0008_comment_reactions",
+      "breakpoints": true
     }
   ]
 }

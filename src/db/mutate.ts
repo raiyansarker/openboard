@@ -330,6 +330,24 @@ export async function mutate(
         ...attachments,
       )
     }
+    case 'comment.react': {
+      const existing = await getCard(command.cardId)
+      const match = and(eq(comments.id, command.id), eq(comments.cardId, existing.id))
+      const comment = await db.select().from(comments).where(match).get()
+      if (!comment) throw new BoardError(404, 'Comment not found on this card.')
+      const rest = comment.reactions.filter(
+        (entry) => !(entry.emoji === command.emoji && entry.author === command.author),
+      )
+      const reactions = command.on
+        ? [...rest, { emoji: command.emoji, author: command.author }]
+        : rest
+      const patch = { commentsRevision: board.revision }
+      return commit(
+        { kind: 'card.put', card: { ...existing, ...patch } },
+        db.update(comments).set({ reactions }).where(match),
+        db.update(cards).set(patch).where(cardMatch(existing.id)),
+      )
+    }
     case 'card.delete': {
       await getCard(command.id)
       return commit(

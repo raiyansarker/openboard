@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../client/api'
+import { localProfile } from '../client/use-board'
 import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
+import { reactions } from '../domain/model'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
 import { Message, Send, Trash } from './icons'
 import { useOperation } from './primitives'
@@ -122,6 +124,7 @@ function Comment({ comment }: { comment: CardComment }) {
             photoUrl={(id) => photoPath(board.id, comment.cardId, id)}
           />
         </div>
+        <Reactions comment={comment} />
         {confirm && (
           <div className="mt-2 flex items-center gap-3 text-xs">
             <button
@@ -144,6 +147,81 @@ function Comment({ comment }: { comment: CardComment }) {
         {error}
       </div>
     </article>
+  )
+}
+
+// One row per comment: existing reactions as chips, plus a picker that only
+// opens when asked. A chip toggles the person's own reaction.
+function Reactions({ comment }: { comment: CardComment }) {
+  const { submit, notify } = useWorkspace()
+  const [open, setOpen] = useState(false)
+  const me = localProfile().name
+  const counts = new Map<string, { count: number; mine: boolean }>()
+  for (const reaction of comment.reactions) {
+    const entry = counts.get(reaction.emoji) ?? { count: 0, mine: false }
+    entry.count += 1
+    if (reaction.author === me) entry.mine = true
+    counts.set(reaction.emoji, entry)
+  }
+
+  async function toggle(emoji: (typeof reactions)[number], on: boolean) {
+    setOpen(false)
+    try {
+      await submit({
+        type: 'comment.react',
+        cardId: comment.cardId,
+        id: comment.id,
+        emoji,
+        author: me,
+        on,
+      })
+    } catch (error) {
+      notify(errorText(error))
+    }
+  }
+
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+      {[...counts.entries()].map(([emoji, entry]) => (
+        <button
+          key={emoji}
+          type="button"
+          aria-label={`${emoji} ${entry.count}`}
+          aria-pressed={entry.mine}
+          className="flex h-6 items-center gap-1 rounded-full border border-line bg-white px-2 text-[11px] font-semibold aria-pressed:border-accent/40 aria-pressed:bg-accent/5 aria-pressed:text-accent"
+          onClick={() => void toggle(emoji as (typeof reactions)[number], !entry.mine)}
+        >
+          <span aria-hidden="true">{emoji}</span>
+          {entry.count}
+        </button>
+      ))}
+      <div className="relative">
+        <button
+          type="button"
+          aria-label="React to comment"
+          aria-expanded={open}
+          className="grid size-6 place-items-center rounded-full border border-dashed border-line text-muted hover:border-ink/30 hover:text-ink"
+          onClick={() => setOpen(!open)}
+        >
+          +
+        </button>
+        {open && (
+          <div className="absolute bottom-7 left-0 z-10 flex gap-0.5 rounded-full border border-line bg-white p-1 shadow-panel">
+            {reactions.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                aria-label={`React with ${emoji}`}
+                className="grid size-7 place-items-center rounded-full text-sm hover:bg-soft"
+                onClick={() => void toggle(emoji, !counts.get(emoji)?.mine)}
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 

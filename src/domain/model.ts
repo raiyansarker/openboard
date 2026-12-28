@@ -199,6 +199,10 @@ export type RoomMessage =
   | { type: 'refresh' }
   | { type: 'presence'; people: Participant[] }
 
+// A small fixed set keeps the row compact and the picker honest.
+export const reactions = ['👍', '❤️', '🎉', '👀'] as const
+export type Reaction = { emoji: (typeof reactions)[number]; author: string }
+
 export type CardComment = {
   id: string
   cardId: string
@@ -206,5 +210,6 @@ export type CardComment = {
   body: RichDocument
   createdAt: number
   revision: number
+  reactions: Reaction[]
 }
 export type CommentPage = { items: CardComment[]; more: boolean }
