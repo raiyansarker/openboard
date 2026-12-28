@@ -1,0 +1,75 @@
+import { foreignKey, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { type CheckItem, colors, covers, type Label } from '../domain/model'
+import type { RichDocument } from '../domain/rich-text'
+
+export const boards = sqliteTable(
+  'boards',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    revision: integer('revision').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [uniqueIndex('board_recency').on(t.updatedAt, t.id)],
+)
+
+export const lists = sqliteTable(
+  'lists',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    color: text('color', { enum: colors }).notNull(),
+    position: text('position').notNull(),
+  },
+  (t) => [
+    uniqueIndex('list_order').on(t.boardId, t.position),
+    uniqueIndex('list_board_id').on(t.boardId, t.id),
+  ],
+)
+
+export const cards = sqliteTable(
+  'cards',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id').notNull(),
+    listId: text('list_id').notNull(),
+    position: text('position').notNull(),
+    version: integer('version').notNull().default(1),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    descriptionDoc: text('description_doc', { mode: 'json' }).$type<RichDocument>(),
+    commentCount: integer('comment_count').notNull().default(0),
+    commentsRevision: integer('comments_revision').notNull().default(0),
+    labels: text('labels', { mode: 'json' }).$type<Label[]>().notNull().default([]),
+    cover: text('cover', { enum: covers }),
+    dueDate: text('due_date'),
+    completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
+    checklist: text('checklist', { mode: 'json' }).$type<CheckItem[]>().notNull().default([]),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.boardId, t.listId],
+      foreignColumns: [lists.boardId, lists.id],
+    }).onDelete('cascade'),
+    uniqueIndex('card_order').on(t.boardId, t.listId, t.position),
+  ],
+)
+
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: text('id').primaryKey(),
+    cardId: text('card_id')
+      .notNull()
+      .references(() => cards.id, { onDelete: 'cascade' }),
+    author: text('author').notNull(),
+    body: text('body', { mode: 'json' }).$type<RichDocument>().notNull(),
+    createdAt: integer('created_at').notNull(),
+    revision: integer('revision').notNull(),
+  },
+  (t) => [uniqueIndex('comment_order').on(t.cardId, t.revision)],
+)
