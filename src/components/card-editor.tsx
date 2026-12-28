@@ -210,6 +210,7 @@ export default function CardEditor({ card }: { card: Card }) {
             {section === 'labels' && (
               <LabelPicker
                 selected={draft.labels}
+                close={() => setSection(null)}
                 add={(label) => {
                   setDraft({ ...draft, labels: [...draft.labels, label] })
                   setSection(null)

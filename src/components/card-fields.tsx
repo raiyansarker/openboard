@@ -119,54 +119,111 @@ export function Checklist({
   )
 }
 
-export function LabelPicker({ selected, add }: { selected: Label[]; add: (label: Label) => void }) {
+export function LabelPicker({
+  selected,
+  add,
+  close,
+}: {
+  selected: Label[]
+  add: (label: Label) => void
+  close?: () => void
+}) {
   const { cards } = useWorkspace()
-  const [name, setName] = useState('')
+  const [query, setQuery] = useState('')
   const [color, setColor] = useState<Color>('violet')
+  const [active, setActive] = useState(0)
   const names = selected.map((label) => label.name.toLowerCase())
-  const choices = new Map<string, Label>()
+  const search = query.trim().toLowerCase()
+  // One list, two kinds of row: labels already used on the board, and the label
+  // the typed text would create. Both answer the same Enter.
+  const known = new Map<string, Label>()
   for (const card of cards) {
     for (const label of card.labels) {
-      if (!names.includes(label.name.toLowerCase())) choices.set(label.name, label)
+      if (names.includes(label.name.toLowerCase())) continue
+      if (search && !label.name.toLowerCase().includes(search)) continue
+      known.set(label.name, label)
     }
   }
-  const valid = name.trim() && !names.includes(name.trim().toLowerCase())
+  const choices = Array.from(known.values()).slice(0, 6)
+  const taken = [...names, ...choices.map((label) => label.name.toLowerCase())]
+  const creatable = !!search && !taken.includes(search) && selected.length < 6
+  const rows = choices.length + (creatable ? 1 : 0)
+  const current = Math.min(active, Math.max(0, rows - 1))
+  const create = () => add({ name: query.trim(), color })
+
   if (selected.length >= 6) return <p>A card can have up to six labels.</p>
 
   return (
-    <fieldset className="flex min-w-0 flex-col gap-4 rounded-2xl bg-soft p-4">
-      {!!choices.size && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {Array.from(choices.values()).map((label) => (
-            <button type="button" key={label.name} onClick={() => add(label)}>
-              <Tag label={label} />
-            </button>
-          ))}
+    <div className="rounded-xl border border-line bg-white p-1.5 shadow-xs">
+      <input
+        data-focus
+        role="combobox"
+        aria-expanded="true"
+        aria-controls="label-options"
+        aria-autocomplete="list"
+        aria-label="Find or create a label"
+        placeholder="Find a label, or type a new one"
+        className="min-h-9 border-0 bg-transparent shadow-none focus-visible:ring-0"
+        value={query}
+        maxLength={32}
+        onChange={(event) => {
+          setQuery(event.target.value)
+          setActive(0)
+        }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const step = event.key === 'ArrowDown' ? 1 : -1
+            setActive((current + step + rows) % Math.max(1, rows))
+            return
+          }
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            const choice = choices[current]
+            if (choice) add(choice)
+            else if (creatable) create()
+            return
+          }
+          if (event.key === 'Escape' && close) {
+            event.preventDefault()
+            close()
+          }
+        }}
+      />
+      <div id="label-options" role="listbox" aria-label="Labels" className="flex flex-col">
+        {choices.map((label, index) => (
+          <button
+            key={label.name}
+            type="button"
+            role="option"
+            aria-selected={index === current}
+            className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-soft aria-selected:bg-soft"
+            onMouseEnter={() => setActive(index)}
+            onClick={() => add(label)}
+          >
+            <Tag label={label} />
+          </button>
+        ))}
+        {creatable && (
+          <button
+            type="button"
+            role="option"
+            aria-selected={current === choices.length}
+            className="flex min-h-9 items-center gap-2 rounded-lg px-2 text-left text-[13px] hover:bg-soft aria-selected:bg-soft"
+            onClick={create}
+          >
+            <Tag label={{ name: query.trim(), color }} />
+            <span className="truncate text-muted">Create</span>
+          </button>
+        )}
+        {!rows && <p className="px-2 py-2 text-[13px] text-muted">No labels yet.</p>}
+      </div>
+      {creatable && (
+        <div className="border-t border-line/70 p-1.5">
+          <Swatches value={color} onSelect={setColor} />
         </div>
       )}
-      <div className="flex items-center gap-2">
-        <input
-          placeholder="New label"
-          aria-label="New label"
-          value={name}
-          maxLength={32}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-              e.preventDefault()
-              if (valid) add({ name: name.trim(), color })
-            }
-          }}
-        />
-        <Button
-          variant="secondary"
-          disabled={!valid}
-          onClick={() => add({ name: name.trim(), color })}
-        >
-          Add
-        </Button>
-      </div>
-      <Swatches value={color} onSelect={setColor} />
-    </fieldset>
+    </div>
   )
 }
