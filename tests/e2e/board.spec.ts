@@ -403,3 +403,25 @@ test('board design applies from settings and paints every viewer', async ({
   await expect(page.getByRole('button', { name: 'To do', exact: true })).toBeVisible()
   await peer.close()
 })
+
+test('a focused card teaches the keyboard move and performs it', async ({
+  page,
+  initial,
+  snapshot,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await addCard(page, 'Teach me')
+  const card = button(page, 'Teach me')
+  await card.focus()
+  const hint = card.getByText('moves this card')
+  await expect(hint).toBeVisible()
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect
+    .poll(async () => (await snapshot()).cards.find((c) => c.title === 'Teach me')?.listId)
+    .toBe(initial.lists[1]?.id)
+  await expect(
+    page.getByRole('region', { name: 'In progress' }).getByText('Teach me'),
+  ).toBeVisible()
+  await card.blur()
+  await expect(hint).toHaveCount(0)
+})

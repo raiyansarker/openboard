@@ -407,7 +407,11 @@ function Column({
             aria-describedby={attributes['aria-describedby']}
             aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight N"
             aria-label={list.title}
-            title={sortable ? `${list.title} · Drag to reorder, click to edit` : 'Edit list'}
+            title={
+              sortable
+                ? `${list.title} · Drag or Shift + arrows to reorder, click to edit`
+                : 'Edit list'
+            }
             className={twMerge(
               'flex h-8 w-full items-center gap-2 rounded-lg px-1 text-left text-[15px] font-bold tracking-tight select-none hover:bg-ink/5 [-webkit-touch-callout:none]',
               sortable && 'cursor-grab active:cursor-grabbing',
@@ -496,6 +500,9 @@ function CardTile({
   navigate: Navigate
 }) {
   const { show, submit, notify } = useWorkspace()
+  // Keyboard users get the shortcut on the card they are actually on, which is
+  // the moment it is worth showing; pointer users never see it.
+  const [focused, setFocused] = useState(false)
   const { isDragging, setNodeRef, listeners } = useDraggable({
     id: card.id,
     disabled,
@@ -551,9 +558,11 @@ function CardTile({
           aria-label={card.title}
           title={`${card.title} · Shift + Arrows move it`}
           onKeyDown={(event) => navigate(event, list, card)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onClick={() => show({ kind: 'card', id: card.id })}
         >
-          <CardContents card={card} />
+          <CardContents card={card} hint={focused} />
         </button>
         <button
           type="button"
@@ -598,7 +607,7 @@ function hasCardDetails(card: Card) {
   )
 }
 
-function CardContents({ card }: { card: Card }) {
+function CardContents({ card, hint = false }: { card: Card; hint?: boolean }) {
   const { labels, description, title, cover, dueDate, checklist, completed } = card
   const checked = checklist.filter((item) => item.done).length
   const photos = photosIn(card.descriptionDoc).length
@@ -661,6 +670,14 @@ function CardContents({ card }: { card: Card }) {
                 {card.commentCount}
               </span>
             )}
+          </span>
+        )}
+        {hint && (
+          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] font-medium text-muted">
+            <kbd className="px-1.5 py-0.5 text-[10px]">Shift</kbd>
+            <kbd className="px-1.5 py-0.5 text-[10px]">←</kbd>
+            <kbd className="px-1.5 py-0.5 text-[10px]">→</kbd>
+            <span>moves this card</span>
           </span>
         )}
       </span>
