@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
 import {
+  avatarColors,
   type BoardEvent,
-  listColors,
   type Participant,
   type RoomMessage,
   type Snapshot,
@@ -37,7 +37,7 @@ export function localProfile(): Participant {
   const profile: Participant = {
     id: crypto.randomUUID(),
     name: names[Math.floor(Math.random() * names.length)] ?? 'Guest',
-    color: listColors[Math.floor(Math.random() * listColors.length)] ?? 'gray',
+    color: avatarColors[Math.floor(Math.random() * avatarColors.length)] ?? 'plum',
   }
   try {
     localStorage.setItem('openboard:profile', JSON.stringify(profile))

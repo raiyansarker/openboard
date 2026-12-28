@@ -61,6 +61,19 @@ export const listPalette = {
 export type ListColor = keyof typeof listPalette
 export const listColors = Object.keys(listPalette) as [ListColor, ...ListColor[]]
 
+// Deep entries only, so white initials stay legible on an avatar chip. Kept
+// separate from the list palette, which also holds pale tints for surfaces.
+export const avatarColors = [
+  'purple',
+  'cobalt',
+  'ocean',
+  'navy',
+  'plum',
+  'berry',
+  'brick',
+  'red',
+] as const satisfies readonly ListColor[]
+
 export const listIcons = [
   'none',
   'inbox',

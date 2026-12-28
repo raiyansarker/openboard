@@ -1,7 +1,8 @@
 // Renders docs/how-it-works.pdf: a mostly-pictures explainer of the board.
 // Usage: node scripts/how-it-works.mjs [--pngs]
-import { chromium } from '@playwright/test'
+
 import { mkdir } from 'node:fs/promises'
+import { chromium } from '@playwright/test'
 
 const pngs = process.argv.includes('--pngs')
 
@@ -88,7 +89,7 @@ const pages = [
      ${card(664, 90, 250, 100, 'BoardRoom', ['one per board', 'gate · log · sockets'], c.accentSoft, c.accent)}
      ${arrow(789, 194, 789, 250, 'aa')}
      ${card(664, 254, 250, 96, 'D1', ['boards · lists · cards', 'comments · photos'])}
-     ${label(505, 388, 'D1 is the source of truth. The room is the ordering authority in front of it.', 's')}`
+     ${label(505, 388, 'D1 is the source of truth. The room is the ordering authority in front of it.', 's')}`,
   ),
   page(
     2,
@@ -111,7 +112,7 @@ const pages = [
      ${card(652, 248, 230, 68, 'replay log', ['newest 100 events'])}
      ${arrow(652, 282, 612, 282, 'aa', 'wire')}
      ${label(505, 344, 'the same change arrives twice — anything ≤ the local revision is ignored', 's')}
-     ${label(505, 368, 'a failed batch never consumes a revision', 's')}`
+     ${label(505, 368, 'a failed batch never consumes a revision', 's')}`,
   ),
   page(
     3,
@@ -132,7 +133,7 @@ const pages = [
      ${card(40, 176, 290, 110, 'gap ≤ 100', ['contiguous rows only', 'replay, then ready'], c.accentSoft, c.accent)}
      ${card(360, 176, 290, 110, 'gap > 100, or unknown', ['no safe history', 'refresh: read a snapshot'], c.amberSoft, c.amber)}
      ${card(680, 176, 290, 110, 'deleted', ['close the socket', 'status turns deleted'])}
-     ${label(505, 336, 'a snapshot is one D1 batch: revision, lists and cards always agree', 's')}`
+     ${label(505, 336, 'a snapshot is one D1 batch: revision, lists and cards always agree', 's')}`,
   ),
   page(
     4,
@@ -150,7 +151,7 @@ const pages = [
      ${card(500, 74, 470, 84, 'ping every 20 s', ['auto-response keeps the room asleep, no wake per beat'], c.soft, c.line)}
      ${card(500, 176, 470, 84, 'silence > 50 s', ['drop the socket, reconnect from the held revision'], c.soft, c.line)}
      ${card(500, 278, 470, 84, 'every 3rd failure', ['re-read over HTTP: tells a deleted board from a bad network'], c.soft, c.line)}
-     ${label(240, 360, 'an event at or below the local revision is ignored', 's')}`
+     ${label(240, 360, 'an event at or below the local revision is ignored', 's')}`,
   ),
   page(
     5,
@@ -160,7 +161,7 @@ const pages = [
     `${card(40, 90, 300, 200, 'cards.version', ['content lock', 'an edit sends the version it read', 'a mismatch returns 409', 'nothing is overwritten'], c.accentSoft, c.accent)}
      ${card(360, 90, 300, 200, 'cards.commentsRevision', ['discussion lock', 'commenting bumps only this', 'open editors stay valid', 'the thread moves freely'], c.soft, c.line)}
      ${card(680, 90, 300, 200, 'card.move', ['position only', 'writes listId + position', 'version is untouched', 'a drag never discards', 'unsaved edits'])}
-     ${label(505, 344, 'two counters, three kinds of edit, zero surprise overwrites', 's')}`
+     ${label(505, 344, 'two counters, three kinds of edit, zero surprise overwrites', 's')}`,
   ),
   page(
     6,
@@ -175,8 +176,8 @@ const pages = [
      ${arrow(636, 125, 662, 125, 'aa')}
      ${card(666, 80, 230, 90, 'Cache API', ['key = photo id + upload revision'], c.accentSoft, c.accent)}
      ${card(24, 230, 440, 110, 'GET verifies ownership first', ['membership and revision are read from D1', 'then a cache hit, or a 304 on the ETag'])}
-     ${card(494, 230, 402, 110, 'X-Photo-Cache', ['HIT skips the blob read', 'MISS fills the named cache']) }
-     ${label(505, 366, 'deletion makes the old key unreachable, even in another data centre', 's')}`
+     ${card(494, 230, 402, 110, 'X-Photo-Cache', ['HIT skips the blob read', 'MISS fills the named cache'])}
+     ${label(505, 366, 'deletion makes the old key unreachable, even in another data centre', 's')}`,
   ),
 ]
 
@@ -217,6 +218,12 @@ if (pngs) {
     await section.screenshot({ path: `preview-${i + 1}.png` })
   }
 }
-await tab.pdf({ path: 'docs/how-it-works.pdf', format: 'A4', landscape: true, printBackground: true, margin: { top: '0', bottom: '0', left: '0', right: '0' } })
+await tab.pdf({
+  path: 'docs/how-it-works.pdf',
+  format: 'A4',
+  landscape: true,
+  printBackground: true,
+  margin: { top: '0', bottom: '0', left: '0', right: '0' },
+})
 await browser.close()
 console.log('docs/how-it-works.pdf written')

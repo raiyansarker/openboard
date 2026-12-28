@@ -22,7 +22,6 @@ import {
   Sliders,
 } from './icons'
 import { Panels } from './panels'
-import { paletteInk } from './primitives'
 import { buttonStyle, CenterPage } from './ui'
 
 export function BoardPage({ initial }: { initial: Snapshot }) {
@@ -175,7 +174,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
             <i
               className={twMerge(
                 'size-2 rounded-full bg-amber-500',
-                status === 'live' && 'bg-[#479e75] ring-3 ring-emerald-700/10',
+                status === 'live' && 'bg-accent ring-3 ring-accent/10',
               )}
             />
             {status === 'live' ? (
@@ -282,8 +281,8 @@ function People({ people }: { people: Participant[] }) {
           <span
             key={person.id}
             title={person.id === self ? `${person.name} (you)` : person.name}
-            className="grid size-6 place-items-center rounded-full text-[10px] font-semibold ring-2 ring-white"
-            style={{ backgroundColor: listPalette[person.color], color: paletteInk(person.color) }}
+            className="grid size-6 place-items-center rounded-full text-[10px]/none font-semibold tracking-tight text-white ring-2 ring-white"
+            style={{ backgroundColor: listPalette[person.color] }}
           >
             {initials(person.name)}
           </span>
