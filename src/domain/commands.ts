@@ -1,0 +1,67 @@
+import { z } from 'zod'
+import { colors, covers } from './model'
+import { plainText } from './rich-text'
+import { documentInput } from './validate-document'
+
+export const id = z.uuid()
+const title = z.string().trim().min(1, 'Enter a title.').max(100)
+const color = z.enum(colors)
+const cardTitle = z.string().trim().min(1, 'Enter a card title.').max(240)
+const beforeId = id.nullable()
+const label = z.strictObject({ name: z.string().trim().min(1).max(32), color })
+const item = z.strictObject({ id, text: z.string().trim().min(1).max(240), done: z.boolean() })
+
+export const createBoardInput = z.strictObject({
+  title,
+  template: z.enum(['kanban', 'blank']).default('kanban'),
+})
+
+const cardFields = z.strictObject({
+  title: cardTitle,
+  description: z.union([z.string().max(8000), documentInput]),
+  labels: z
+    .array(label)
+    .max(6)
+    .refine(
+      (labels) => new Set(labels.map((v) => v.name.toLowerCase())).size === labels.length,
+      'Label names must be unique.',
+    ),
+  cover: z.enum(covers).nullable(),
+  dueDate: z.iso.date().nullable(),
+  completed: z.boolean(),
+  checklist: z
+    .array(item)
+    .max(50)
+    .refine(
+      (items) => new Set(items.map((i) => i.id)).size === items.length,
+      'Checklist item IDs must be unique.',
+    ),
+})
+
+export const boardCommand = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('board.rename'), title }),
+  z.strictObject({ type: z.literal('board.delete') }),
+  z.strictObject({ type: z.literal('list.create'), title, color }),
+  z.strictObject({ type: z.literal('list.update'), id, title, color }),
+  z.strictObject({ type: z.literal('list.move'), id, beforeId }),
+  z.strictObject({ type: z.literal('list.delete'), id }),
+  z.strictObject({ type: z.literal('card.create'), listId: id, title: cardTitle }),
+  z.strictObject({
+    type: z.literal('card.update'),
+    id,
+    version: z.int().positive(),
+    fields: cardFields.partial().refine((patch) => Object.keys(patch).length > 0),
+  }),
+  z.strictObject({ type: z.literal('card.move'), id, listId: id, beforeId }),
+  z.strictObject({ type: z.literal('card.delete'), id }),
+  z.strictObject({
+    type: z.literal('comment.create'),
+    cardId: id,
+    author: z.string().trim().min(1).max(36),
+    body: documentInput.refine((doc) => plainText(doc).trim().length > 0, 'Write a comment first.'),
+  }),
+  z.strictObject({ type: z.literal('comment.delete'), cardId: id, id }),
+])
+
+export type CreateBoardInput = z.input<typeof createBoardInput>
+export type Command = z.infer<typeof boardCommand>
