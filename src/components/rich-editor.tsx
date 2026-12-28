@@ -1,11 +1,12 @@
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { Bold, Italic, List, ListOrdered, Strikethrough } from 'lucide-react'
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, type ReactNode, useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { RichDocument, RichNode } from '../domain/rich-text'
+import { photoNode } from './photo-node'
 
-const extensions = [
+const baseExtensions = [
   StarterKit.configure({
     heading: false,
     blockquote: false,
@@ -37,13 +38,26 @@ type EditorProps = {
   label: string
   placeholder: string
   compact?: boolean
+  /** Turns a stored photo id into the URL that serves its bytes. */
+  photoUrl?: (id: string) => string
 }
 
-export function RichEditor({ initial, onChange, label, placeholder, compact }: EditorProps) {
+export function RichEditor({
+  initial,
+  onChange,
+  label,
+  placeholder,
+  compact,
+  photoUrl,
+}: EditorProps) {
   const empty =
     initial.content.length === 1 &&
     initial.content[0]?.type === 'paragraph' &&
     !initial.content[0].content?.length
+  const extensions = useMemo(
+    () => (photoUrl ? [...baseExtensions, photoNode(photoUrl)] : baseExtensions),
+    [photoUrl],
+  )
   const editor = useEditor({
     extensions,
     content: initial,

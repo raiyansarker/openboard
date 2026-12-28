@@ -10,7 +10,7 @@ import {
 import { useState } from 'react'
 import { useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
-import { fromPlainText, plainText } from '../domain/rich-text'
+import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
 import { Checklist, CoverPicker, LabelPicker } from './card-fields'
 import { Discussion } from './discussion'
 import { ListMark, Tag, useOperation } from './primitives'
@@ -37,7 +37,7 @@ const tools = [
 ] as const
 
 export default function CardEditor({ card }: { card: Card }) {
-  const { show, submit, lists } = useWorkspace()
+  const { board, show, submit, lists } = useWorkspace()
   const { busy, error, run } = useOperation()
   const [draft, setDraft] = useState(card)
   const [section, setSection] = useState<'cover' | 'labels' | 'checklist' | null>(null)
@@ -211,6 +211,7 @@ export default function CardEditor({ card }: { card: Card }) {
                 key={draft.version}
                 label="Description"
                 placeholder="Add a description…"
+                photoUrl={(id) => photoPath(board.id, draft.id, id)}
                 initial={draft.descriptionDoc ?? fromPlainText(draft.description)}
                 onChange={(descriptionDoc) =>
                   setDraft((old) => ({
