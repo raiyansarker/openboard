@@ -54,13 +54,22 @@ export function Modal({
       }}
     >
       <DialogBackdrop className="bg-ink/25 backdrop-blur-[2px]" />
-      <DialogViewport className="fixed inset-0 grid place-items-center overflow-y-auto p-3 md:p-6">
+      <DialogViewport
+        className={twMerge(
+          'fixed inset-0 overflow-y-auto p-3 md:p-6',
+          // A wide dialog is a working sheet, not an alert: anchoring it near
+          // the top keeps the person's place on the board and stops the panel
+          // from jumping as its content grows.
+          wide ? 'flex justify-center pt-[6dvh] md:pt-[8vh]' : 'grid place-items-center',
+        )}
+      >
         <DialogContent
           ref={ref}
           initialFocus="[data-focus]"
           className={twMerge(
             'relative max-h-[92dvh] w-full max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border-0 bg-white p-0 text-ink shadow-panel ring-1 ring-ink/5 outline-none',
-            wide && 'h-[min(46rem,94dvh)] max-w-[64rem] overflow-hidden md:h-[min(43rem,89dvh)]',
+            wide &&
+              'h-[min(46rem,calc(100dvh-4rem))] max-w-[68rem] overflow-hidden md:h-[min(48rem,calc(100dvh-8rem))]',
           )}
         >
           <header
