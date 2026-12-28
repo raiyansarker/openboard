@@ -229,6 +229,15 @@ export function Columns() {
   }
 
   const navigate: Navigate = (event, list, card) => {
+    // Alt and a side arrow hops between lists at heading level, so reaching the
+    // far column does not mean walking every card in between.
+    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      event.preventDefault()
+      const index = lists.findIndex((entry) => entry.id === list.id)
+      const next = lists[index + (event.key === 'ArrowLeft' ? -1 : 1)]
+      if (next) focusItem({ type: 'list', id: next.id }, 'smooth')
+      return
+    }
     if (dragging || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
       return
     if (card && event.key === 'm') {
@@ -405,7 +414,7 @@ function Column({
             {...listeners}
             data-list-handle
             aria-describedby={attributes['aria-describedby']}
-            aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight N"
+            aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight Alt+ArrowLeft Alt+ArrowRight N"
             aria-label={list.title}
             title={
               sortable
@@ -553,7 +562,7 @@ function CardTile({
           className="block w-full cursor-grab rounded-[inherit] text-left select-none active:cursor-grabbing [-webkit-touch-callout:none]"
           {...listeners}
           data-open-card
-          aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight M N"
+          aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Alt+ArrowLeft Alt+ArrowRight M N"
           aria-label={card.title}
           title={`${card.title} · Shift + Arrows move it`}
           onKeyDown={(event) => navigate(event, list, card)}

@@ -484,3 +484,16 @@ test('a board picture can be uploaded and swapped for a preset', async ({
   await expect.poll(async () => (await snapshot()).board.coverVersion).toBeNull()
   await expect(page.getByRole('button', { name: 'Use a preset' })).toHaveCount(0)
 })
+
+test('alt and a side arrow hops between lists without walking cards', async ({ page, initial }) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await addCard(page, 'First stop')
+  await addCard(page, 'Second stop', 'In progress')
+  await button(page, 'First stop').focus()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(button(page, 'In progress')).toBeFocused()
+  await page.keyboard.press('Alt+ArrowRight')
+  await expect(button(page, 'In review')).toBeFocused()
+  await page.keyboard.press('Alt+ArrowLeft')
+  await expect(button(page, 'In progress')).toBeFocused()
+})

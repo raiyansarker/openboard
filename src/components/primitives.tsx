@@ -69,7 +69,7 @@ export function Modal({
           className={twMerge(
             'relative max-h-[92dvh] w-full max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border-0 bg-white p-0 text-ink shadow-panel ring-1 ring-ink/5 outline-none',
             wide &&
-              'h-[min(46rem,calc(100dvh-4rem))] max-w-[68rem] overflow-hidden md:h-[min(48rem,calc(100dvh-8rem))]',
+              'h-[min(46rem,calc(100dvh-4rem))] max-w-[80rem] overflow-hidden md:h-[min(48rem,calc(100dvh-8rem))]',
           )}
         >
           <header

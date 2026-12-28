@@ -525,6 +525,7 @@ function Share() {
 const shortcuts = [
   ['Navigate lists and cards', '← ↑ ↓ →'],
   ['Jump to first or last', 'Home / End'],
+  ['Jump to the next or previous list', 'Alt + ← →'],
   ['Move a list or card', 'Shift + arrows'],
   ['Open a card or edit a list', 'Enter'],
   ['Move card to a position', 'M'],
