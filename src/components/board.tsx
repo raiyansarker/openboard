@@ -168,15 +168,9 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
         <div className="flex items-center gap-4 justify-self-end">
           <span
             role="status"
-            className="hidden items-center gap-2 text-xs font-medium text-stone-600 lg:flex"
+            className="hidden items-center text-xs font-medium text-stone-600 lg:flex"
             data-status={status}
           >
-            <i
-              className={twMerge(
-                'size-2 rounded-full bg-amber-500',
-                status === 'live' && 'bg-accent ring-3 ring-accent/10',
-              )}
-            />
             {status === 'live' ? (
               <People people={people} />
             ) : status === 'connecting' ? (
@@ -269,6 +263,8 @@ function initials(name: string) {
 // image because there are no accounts or uploaded portraits yet. The readable
 // count lives in an sr-only line; the stack itself is decorative.
 function People({ people }: { people: Participant[] }) {
+  // Nobody else here: presence stays invisible until someone joins.
+  if (people.length <= 1) return null
   const self = localProfile().id
   const shown = people.slice(0, 4)
   const names = shown.map((person) => (person.id === self ? `${person.name} (you)` : person.name))

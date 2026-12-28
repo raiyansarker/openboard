@@ -55,7 +55,7 @@ A client opens `GET /api/boards/:boardId/live?since=<revision>` and the room upg
 2. If the client is behind and the gap is covered by contiguous log rows — `canReplay` checks `current - since === rows.length` and that the revisions are consecutive — the room replays those events and then sends `{ type: 'ready', revision }`.
 3. Otherwise it sends `{ type: 'refresh' }`, and the client re-reads the board over HTTP and reconnects from the new revision.
 
-Joining happens under the gate as well, so no event can slip between the revision check and socket registration. The upgrade carries an `id`, `name` and `color` per browser; the room stores them on the socket's attachment, so presence survives hibernation and merges a person's tabs by id.
+Joining happens under the gate as well, so no event can slip between the revision check and socket registration. The upgrade carries an `id`, `name` and `color` per browser; the room stores them on the socket's attachment, so presence survives hibernation and merges a person's tabs by id. Presence counts every socket the runtime still reports open, so a client that vanished without a close frame can inflate the count until the platform reaps it.
 
 `loadBoard` (`src/db/boards.ts`) reads board, lists and cards in a single D1 batch, so a snapshot is always internally consistent.
 
