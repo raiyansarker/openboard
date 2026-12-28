@@ -1,0 +1,102 @@
+# Architecture
+
+OpenBoard is a single Cloudflare Worker. TanStack Start renders the UI and serves the HTTP API, and one Durable Object per board owns that board's writes. D1 is the source of truth; the Durable Object is the ordering authority in front of it.
+
+```
+browser ──► Worker (TanStack Start) ──► Durable Object "BoardRoom" ──► D1
+              SSR + HTTP API              one instance per board      boards, lists,
+              WebSocket upgrade ────────► serialized writes           cards, comments
+                                          + event log
+```
+
+## Why a Durable Object
+
+A board is a small domain with a strict invariant: every accepted mutation advances the board's `revision` by exactly one, and every connected tab must see those revisions in order. D1 alone cannot give that. Two concurrent requests could each read the same neighbours, compute the same insertion point and both commit.
+
+So writes are funnelled through `BoardRoom` (`src/server/board-room.ts`), addressed by `BOARD_ROOMS.getByName(boardId)`. The object:
+
+- runs each mutation inside `ctx.blockConcurrencyWhile`, making writes to one board sequential;
+- validates that it really is the room for the requested board, rejecting mismatched ids;
+- broadcasts the resulting event to every connected socket;
+- keeps a bounded replay log so reconnecting clients can catch up.
+
+Reads do not need the object. They go straight to D1 through a batched snapshot query.
+
+## The write path
+
+1. The client posts a command to `POST /api/boards/:boardId`.
+2. `parse` in `src/server/api.ts` checks the origin, the `Content-Type`, a 128 KiB body cap and the Zod schema in `src/domain/commands.ts`. A rejected payload never reaches the room.
+3. `changeBoard` forwards the command to the board's Durable Object.
+4. `BoardRoom.apply` enters `blockConcurrencyWhile` and calls `mutate` (`src/db/mutate.ts`).
+5. `mutate` reads the current board, computes positions, and commits with `db.batch([...])` — the board revision bump plus the affected rows in one transactional batch. A failed batch never consumes a revision.
+6. `mutate` returns a `BoardEvent`: the new board state and a single `change` describing what happened.
+7. The room serializes that event, appends it to the replay log, and sends it to every socket. On a board delete it clears the log and closes each socket with code `1000`.
+8. The requesting client receives the same event as its HTTP response, which it applies locally. The socket copy that follows is recognised as already applied.
+
+Because the HTTP response and the socket frame can arrive in either order, applying an event is idempotent: anything at or below the current revision is ignored (`src/domain/sync.ts`).
+
+## Revisions and the event log
+
+`boards.revision` starts at `0` and increments by one per accepted mutation. It is the board's logical clock and the only ordering the client trusts.
+
+The room stores recent events in its own SQLite storage:
+
+```sql
+CREATE TABLE events (revision INTEGER PRIMARY KEY, message TEXT NOT NULL)
+```
+
+Only the newest `historySize` (100) rows are kept, so the log is a replay cache, not a history. Every successful write deletes rows older than `revision - 100`.
+
+## The read and catch-up path
+
+A client opens `GET /api/boards/:boardId/live?since=<revision>` and the room upgrades it:
+
+1. Under the same concurrency gate, it loads the board to read the current revision.
+2. If the client is behind and the gap is covered by contiguous log rows — `canReplay` checks `current - since === rows.length` and that the revisions are consecutive — the room replays those events and then sends `{ type: 'ready', revision }`.
+3. Otherwise it sends `{ type: 'refresh' }`, and the client re-reads the board over HTTP and reconnects from the new revision.
+
+Joining happens under the gate as well, so no event can slip between the revision check and socket registration.
+
+`loadBoard` (`src/db/boards.ts`) reads board, lists and cards in a single D1 batch, so a snapshot is always internally consistent.
+
+## Client sync loop
+
+`useBoard` (`src/client/use-board.ts`) owns the socket lifecycle:
+
+- On connect it sends `?since=` the revision it holds, so a short disconnect costs a replay, not a reload.
+- A `gap` from `applyEvent` triggers an immediate reconnect, which will fall back to a snapshot read.
+- Failures back off exponentially: `min(15s, 400ms × 2^attempts)` plus jitter.
+- Every 20s the client sends `ping`; the room's built-in auto-response replies `pong` without waking it. Silence for more than 50s forces a reconnect.
+- Browser `online`/`offline`, `pagehide`/`pageshow` and `visibilitychange` all pause or resume the connection, so a background tab does not hold a dead socket.
+- Every third consecutive failure also re-reads the board over HTTP, because a deleted board cannot be distinguished from a network error at the WebSocket upgrade.
+
+The UI renders the connection state directly: `live` with a viewer count, `offline`, or `deleted`.
+
+## Conflict handling
+
+Two independent counters keep unrelated edits from colliding:
+
+- `cards.version` guards card content. `card.update` must send the version it read; a mismatch returns `409` ("This card was edited elsewhere") instead of overwriting.
+- `cards.commentsRevision` records the revision of the last comment change. Discussion updates bump that, not `version`, so commenting never invalidates someone's open editor.
+- Moving a card changes only `listId` and `position`, leaving `version` untouched, so a drag never discards unsaved edits.
+
+## Drag previews
+
+`groupCards` (`src/domain/placement.ts`) projects a drop onto a copy of the current grouping. It never writes to the store and never invents a rank — the real position is calculated by the server. If a collaborator deletes the destination list mid-drag, the projection is discarded and the canonical order wins.
+
+## Source map
+
+```
+src/
+  server.ts               Worker entry: TanStack handler + BoardRoom export
+  server/board-room.ts    The per-board Durable Object
+  server/api.ts           HTTP handlers, validation, origin checks
+  server/queries.ts       SSR loaders for the board page and index
+  routes/                 TanStack file routes (pages + /api endpoints)
+  db/schema.ts            Drizzle tables, indexes, foreign keys
+  db/boards.ts            Snapshot, directory, comments reads
+  db/mutate.ts            Command → row writes → event
+  domain/                 Shared model, commands, ordering, sync, rich text
+  client/                 Socket loop, API client, workspace context
+  components/             Board, columns, cards, panels, editor
+```
