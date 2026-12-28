@@ -92,8 +92,18 @@ export function RichEditor({
     }),
   })
   return (
-    <div className="overflow-hidden rounded-xl border border-line bg-white transition-shadow focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10">
-      <div className="flex items-center gap-0.5 border-b border-line/70 px-1.5 py-1">
+    <div
+      className={twMerge(
+        'overflow-hidden rounded-xl border border-line transition-shadow focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10',
+        compact ? 'bg-white' : 'bg-[#faf9f6]',
+      )}
+    >
+      <div
+        className={twMerge(
+          'flex items-center gap-0.5 border-b border-line/70 px-1.5 py-1',
+          compact ? 'bg-white' : 'bg-[#faf9f6]',
+        )}
+      >
         <fieldset aria-label={`${label} formatting`} className="flex items-center gap-0.5">
           {formatting.map(({ name, mark, action, icon: Icon }, index) => (
             <button
