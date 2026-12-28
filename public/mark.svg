@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <title>OpenBoard</title>
+  <rect width="48" height="48" rx="13" fill="#343432"/>
+  <path d="M10 14Q10 12 12 12H18V36H12Q10 36 10 34ZM21 12H28V29Q28 31 26 31H21ZM31 12H36Q38 12 38 14V23Q38 25 36 25H31Z" fill="white"/>
+</svg>
