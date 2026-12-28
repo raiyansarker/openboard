@@ -566,6 +566,7 @@ function CardTile({
       data-landed={landed || undefined}
       className={twMerge(
         'group relative shrink-0 rounded-2xl transition-shadow duration-300',
+        enter && 'card-arrive',
         landed && 'ring-2 ring-accent/50 shadow-float',
         isDragging && 'bg-accent/[0.07] ring-1 ring-inset ring-accent/25',
       )}

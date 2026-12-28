@@ -120,7 +120,24 @@
     @apply rounded-md border border-line bg-soft px-2 py-1 text-xs;
   }
 }
+/* A card that arrives from another client gets a short ring so the change is
+   noticeable without moving the page. */
+@keyframes card-arrive {
+  from {
+    box-shadow: 0 0 0 2px rgb(124 58 237 / 0.45);
+  }
+  to {
+    box-shadow: 0 0 0 0 rgb(124 58 237 / 0);
+  }
+}
+.card-arrive {
+  animation: card-arrive 1.1s ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .card-arrive {
+    animation: none;
+  }
   :root {
     --default-transition-duration: 0s;
   }
