@@ -290,6 +290,7 @@ export default function CardEditor({ card }: { card: Card }) {
             </Button>
             <Button
               type="submit"
+              aria-label={busy ? 'Saving' : 'Save changes'}
               aria-keyshortcuts="Meta+Enter Control+Enter"
               disabled={busy || photos.preparing || conflict || !draft.title.trim()}
             >
