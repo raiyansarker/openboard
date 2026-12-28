@@ -1,0 +1,283 @@
+import type { Page } from '@playwright/test'
+import { expect, required, test } from './fixtures'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+
+async function addCard(page: Page, title: string, list = 'To do') {
+  await button(page, `Add card to ${list}`).click()
+  const input = page.getByRole('textbox', { name: 'Card title', exact: true })
+  await input.fill(title)
+  await input.press('Enter')
+  await expect(button(page, title)).toBeVisible()
+}
+
+test('two independent browsers edit, move and resync without refreshing', async ({
+  page,
+  initial,
+  browser,
+  snapshot,
+}) => {
+  const peer = await browser.newPage()
+  const failures: string[] = []
+  for (const viewer of [page, peer]) {
+    viewer.on('pageerror', (error) => failures.push(error.message))
+    viewer.on('console', (message) => {
+      if (message.type() === 'error') failures.push(message.text())
+    })
+  }
+  const path = `/b/${initial.board.id}`
+  await page.goto(path)
+  await expect(page.getByText('1 online')).toBeVisible()
+  await peer.goto(page.url())
+  await expect(page.getByText('2 online')).toBeVisible()
+
+  await addCard(page, 'Build the prototype')
+  await expect(button(peer, 'Build the prototype')).toBeVisible()
+  await button(peer, 'Build the prototype').click()
+  await peer
+    .getByRole('textbox', { name: 'Description', exact: true })
+    .fill('Uncommitted collaborator notes')
+
+  await button(page, 'Build the prototype').click()
+  await page.getByLabel('Title', { exact: true }).fill('Test prototype')
+  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Check small screens')
+  await page.getByLabel('Due date').fill('2031-05-08')
+  await button(page, 'Labels').click()
+  await page.getByLabel('New label').fill('Design')
+  await button(page, 'Add').click()
+  await button(page, 'Cover').click()
+  await button(page, 'Choose tide cover').click()
+  await button(page, 'Checklist').click()
+  await page.getByLabel('New checklist item').fill('Mobile')
+  await button(page, 'Add item').click()
+  await page.getByLabel('Complete Mobile').check()
+  await button(page, 'Save changes').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button(peer, 'Save changes')).toBeDisabled()
+  await expect(peer.getByRole('textbox', { name: 'Description', exact: true })).toHaveText(
+    'Uncommitted collaborator notes',
+  )
+  await button(peer, 'Reload latest card').click()
+  await expect(peer.getByRole('textbox', { name: 'Description', exact: true })).toHaveText(
+    'Check small screens',
+  )
+  await button(peer, 'Move card').click()
+  await peer.getByLabel('Destination list').selectOption({ label: 'In progress' })
+  await button(peer, 'Move card').click()
+  const doing = page.getByRole('region', { name: 'In progress' })
+  await expect(doing.getByText('Test prototype')).toBeVisible()
+  await expect(doing.getByText('1/1')).toBeVisible()
+  await expect(doing.getByText('May 8')).toBeVisible()
+  await expect(doing.getByText('Design')).toBeVisible()
+
+  await peer.context().setOffline(true)
+  await expect(page.getByText('1 online')).toBeVisible()
+  await addCard(page, 'Missed while disconnected')
+  await button(page, 'Mark Test prototype complete').click()
+  await peer.context().setOffline(false)
+  await expect(button(peer, 'Missed while disconnected')).toBeVisible()
+  await expect(button(peer, 'Mark Test prototype incomplete')).toBeVisible()
+  await peer.close()
+  await expect(page.getByText('1 online')).toBeVisible()
+  const { cards } = await snapshot()
+  expect(cards.find((card) => card.title === 'Test prototype')).toMatchObject({
+    description: 'Check small screens',
+    cover: 'tide',
+    completed: true,
+    listId: initial.lists[1]?.id,
+  })
+  await page.reload()
+  await expect(button(page, 'Mark Test prototype incomplete')).toBeVisible()
+  expect(failures).toEqual([])
+})
+
+test('pointer drops are constrained to the requested slot, including an empty list', async ({
+  initial,
+  page,
+  snapshot,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await expect(page.getByText('1 online')).toBeVisible()
+  await addCard(page, 'Alpha')
+  await addCard(page, 'Charlie')
+  await addCard(page, 'Bravo', 'In progress')
+  await button(page, 'Bravo').dragTo(button(page, 'Charlie'), {
+    targetPosition: { x: 70, y: 14 },
+    steps: 12,
+  })
+  await expect
+    .poll(async () => (await snapshot()).cards.map((c) => c.title))
+    .toEqual(['Alpha', 'Bravo', 'Charlie'])
+  const done = page.getByRole('region', { name: 'Done' })
+  await button(page, 'Alpha').dragTo(done.getByRole('button', { name: 'Add a card' }), {
+    steps: 18,
+  })
+  await expect(done.getByText('Alpha')).toBeVisible()
+  await expect
+    .poll(async () => (await snapshot()).cards.find((c) => c.title === 'Alpha')?.listId)
+    .toBe(required(initial.lists[3]).id)
+})
+
+test('create a blank board, add lists and cards, reorder, filter and delete', async ({
+  page,
+  initial,
+  request,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'All boards').click()
+  await button(page, 'Create board').click()
+  const title = `Blank ${crypto.randomUUID().slice(0, 8)}`
+  await page.getByLabel('Board name').fill(title)
+  await page.getByLabel('Start with four workflow lists').uncheck()
+  await button(page, 'Create board').click()
+  await expect(page.getByRole('heading', { name: 'Add your first list' })).toBeVisible()
+  const id = new URL(page.url()).pathname.split('/').at(-1)
+  try {
+    await button(page, 'Add a list').click()
+    await page.getByLabel('List name').fill('Inbox')
+    await button(page, 'Add list').click()
+    await addCard(page, 'Look me up', 'Inbox')
+    await button(page, 'New list').click()
+    await page.getByLabel('List name').fill('Waiting')
+    await button(page, 'Add list').click()
+    await button(page, 'Edit list Waiting').click()
+    await page.getByLabel('Position').selectOption({ label: '1' })
+    await button(page, 'Save').click()
+    await expect(page.getByRole('region').first()).toHaveAccessibleName('Waiting')
+    await button(page, 'Filter cards').click()
+    await page.getByLabel('Completion').selectOption({ label: 'Complete' })
+    await button(page, 'Apply filters').click()
+    await expect(button(page, 'Look me up')).toHaveCount(0)
+    await button(page, 'Clear filters').click()
+    await page.keyboard.press('Control+k')
+    await page.getByRole('searchbox').fill('look')
+    await page.getByRole('dialog').getByText('Look me up').click()
+    await button(page, 'Delete card').click()
+    await button(page, 'Delete card').click()
+    await expect(button(page, 'Look me up')).toHaveCount(0)
+    await button(page, 'Board settings').click()
+    await page.getByLabel('Board name').fill('Renamed')
+    await button(page, 'Save').click()
+    await expect(page).toHaveTitle('Renamed · OpenBoard')
+    await button(page, 'Board settings').click()
+    await button(page, 'delete board').click()
+    await button(page, 'Delete board').click()
+    await expect.poll(async () => (await request.get(`/api/boards/${id}`)).status()).toBe(404)
+  } finally {
+    await request.post(`/api/boards/${id}`, { data: { type: 'board.delete' } })
+  }
+})
+
+test('phone layout has a collapsible rail, usable editor and list-position controls', async ({
+  page,
+  initial,
+  snapshot,
+}) => {
+  await page.setViewportSize({ width: 375, height: 730 })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Board tools').click()
+  await button(page, 'New card').click()
+  await page.getByLabel('Card title').fill('Mobile task')
+  await button(page, 'Add card').click()
+  await button(page, 'Mobile task').click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  )
+  await button(page, 'Move card').click()
+  await page.getByLabel('Destination list').selectOption({ label: 'Done' })
+  await button(page, 'Move card').click()
+  await expect.poll(async () => (await snapshot()).cards[0]?.listId).toBe(initial.lists[3]?.id)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  )
+  await button(page, 'Share board').click()
+  await expect(page.getByLabel('Board link')).toHaveValue(page.url())
+})
+
+test('rich descriptions and live formatted comments are independent', async ({
+  page,
+  initial,
+  browser,
+  snapshot,
+}) => {
+  const other = await browser.newPage()
+  await page.goto(`/b/${initial.board.id}`)
+  await addCard(page, 'Test discussion')
+  await other.goto(page.url())
+  await expect(page.getByText('2 online')).toBeVisible()
+  await button(page, 'Test discussion').click()
+  await button(other, 'Test discussion').click()
+  const dialog = page.getByRole('dialog')
+  const description = page.getByRole('textbox', { name: 'Description', exact: true })
+  const toolbar = page.getByRole('group', { name: 'Description formatting' })
+  await expect(toolbar.getByRole('button')).toHaveCount(5)
+  const bounds = required((await dialog.boundingBox()) ?? undefined)
+  expect(bounds.width).toBeGreaterThan(bounds.height)
+  const right = required(
+    (await page.getByRole('complementary', { name: 'Comments' }).boundingBox()) ?? undefined,
+  )
+  expect(right.x).toBeGreaterThan(bounds.x + bounds.width / 2)
+
+  await description.click()
+  await toolbar.getByRole('button', { name: 'Bold' }).click()
+  await page.keyboard.type('Bold text')
+  await toolbar.getByRole('button', { name: 'Bold' }).click()
+  await page.keyboard.press('Enter')
+  await toolbar.getByRole('button', { name: 'Numbered list' }).click()
+  await page.keyboard.type('First step')
+  await expect(description.locator('strong')).toHaveText('Bold text')
+  await expect(description.locator('li')).toHaveText('First step')
+
+  const composer = other.getByRole('textbox', { name: 'Comment', exact: true })
+  await composer.click()
+  await other
+    .getByRole('group', { name: 'Comment formatting' })
+    .getByRole('button', { name: 'Italic' })
+    .click()
+  await other.keyboard.type('One more idea')
+  await other.getByRole('textbox', { name: 'Comment name' }).fill('Alex')
+  await button(other, 'Post').click()
+  await expect(dialog.locator('article em')).toHaveText('One more idea')
+  await expect(button(page, 'Save changes')).toBeEnabled()
+  await expect(description.locator('strong')).toHaveText('Bold text')
+  await button(page, 'Save changes').click()
+  await expect(dialog).toHaveCount(0)
+  const saved = required((await snapshot()).cards[0])
+  expect(saved).toMatchObject({ commentCount: 1, version: 2, description: 'Bold text\nFirst step' })
+  await page.reload()
+  await button(page, 'Test discussion').click()
+  await expect(description.locator('strong')).toHaveText('Bold text')
+  await expect(description.locator('li')).toHaveText('First step')
+  await expect(page.getByText('Add a description…')).toHaveCount(0)
+  await expect(dialog.locator('article em')).toHaveText('One more idea')
+  await button(page, 'Delete comment').click()
+  await button(page, 'Delete for everyone').click()
+  await expect(other.getByText('No comments yet.')).toBeVisible()
+  await other.close()
+})
+
+test('other cards make room while the pointer is down and cancel restores the original order', async ({
+  page,
+  initial,
+  snapshot,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await addCard(page, 'Pick me up')
+  await addCard(page, 'Moves aside', 'In progress')
+  const origin = required((await button(page, 'Pick me up').boundingBox()) ?? undefined)
+  const sibling = button(page, 'Moves aside')
+  const start = required((await sibling.boundingBox()) ?? undefined)
+  await page.mouse.move(origin.x + 50, origin.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(start.x + 80, start.y + 14, { steps: 24 })
+  await expect.poll(async () => (await sibling.boundingBox())?.y ?? 0).toBeGreaterThan(start.y + 40)
+  await expect(
+    page.getByRole('region', { name: 'In progress' }).locator('[data-card-id]'),
+  ).toHaveCount(2)
+  expect((await snapshot()).board.revision).toBe(2)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect.poll(async () => (await sibling.boundingBox())?.y ?? 0).toBeCloseTo(start.y, 0)
+  expect((await snapshot()).board.revision).toBe(2)
+})
