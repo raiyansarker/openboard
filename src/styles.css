@@ -14,15 +14,40 @@
   --color-accent: #6850ba;
   --color-danger: #b73444;
   --color-success: #27744f;
-  --shadow-card: 0 1px 2px #29291a0b, 0 3px 7px #29291a06;
+  --shadow-card: 0 1px 2px #29291a0d, 0 3px 9px #29291a07;
   --shadow-float: 0 2px 4px #22221e0d, 0 8px 25px #27271d10, inset 0 1px #ffffff21;
+  --shadow-panel: 0 2px 5px #2525230a, 0 8px 20px #25252310, 0 24px 55px #2525231a;
   --breakpoint-board: 76rem;
+}
+
+@layer components {
+  .card-surface {
+    @apply relative rounded-2xl border border-line bg-white shadow-card;
+  }
+  .lifted-card {
+    box-shadow:
+      0 4px 8px #2525230d,
+      0 16px 35px #25252325;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .lifted-card {
+      transform: scale(1.016) rotate(-0.65deg);
+      transition:
+        transform 150ms ease-out,
+        box-shadow 150ms ease-out;
+
+      @starting-style {
+        transform: none;
+        box-shadow: var(--shadow-card);
+      }
+    }
+  }
 }
 
 @layer base {
   body {
     @apply min-h-dvh bg-ground font-sans text-sm text-ink antialiased;
-    background-image: radial-gradient(circle, #d2d2cc 1px, transparent 1.2px);
+    background-image: radial-gradient(circle, #d7d7d1 0.9px, transparent 1.2px);
     background-size: 21px 21px;
   }
 
@@ -46,17 +71,28 @@
   input:not([type="checkbox"]),
   textarea,
   select {
-    @apply min-h-10 w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2 text-base font-normal text-ink outline-none transition-shadow placeholder:text-stone-400 focus:border-accent focus:ring-3 focus:ring-accent/10 md:text-sm;
+    @apply min-h-10 w-full min-w-0 rounded-[10px] border border-line bg-white px-3 py-2 text-base font-normal text-ink outline-none transition-shadow placeholder:text-stone-500 focus:border-accent/70 focus:ring-3 focus:ring-accent/10 md:text-sm;
   }
   textarea {
     @apply resize-y leading-relaxed;
   }
   input[type="checkbox"] {
-    @apply size-4 shrink-0 cursor-pointer accent-accent;
+    @apply grid size-4 shrink-0 cursor-pointer appearance-none place-items-center rounded-[5px] border-[1.5px] border-stone-300 bg-white transition-colors hover:border-accent checked:border-accent checked:bg-accent;
+    &:checked::before {
+      content: "";
+      width: 0.32rem;
+      height: 0.56rem;
+      transform: translateY(-1px) rotate(45deg);
+      border: solid white;
+      border-width: 0 2px 2px 0;
+    }
+    @media (forced-colors: active) {
+      appearance: auto;
+    }
   }
   label,
   legend {
-    @apply text-sm font-semibold;
+    @apply text-[13px] font-semibold;
   }
   label {
     @apply flex min-w-0 flex-col gap-1.5;
