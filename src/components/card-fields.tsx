@@ -13,6 +13,7 @@ import {
   DatePickerPreset,
   DatePickerTrigger,
 } from '@ui-sdk/react/date-picker'
+import { Progress, ProgressIndicator, ProgressTrack } from '@ui-sdk/react/progress'
 import { useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { useWorkspace } from '../client/workspace'
@@ -78,7 +79,6 @@ export function Checklist({
   add: () => void
 }) {
   const done = items.filter((item) => item.done).length
-  const percent = items.length ? (done / items.length) * 100 : 0
 
   function move(index: number, step: number) {
     const next = index + step
@@ -101,19 +101,16 @@ export function Checklist({
           {done}/{items.length}
         </span>
       </div>
-      <div
-        role="progressbar"
+      <Progress
+        value={done}
+        max={Math.max(1, items.length)}
         aria-label="Checklist progress"
-        aria-valuemin={0}
-        aria-valuemax={items.length}
-        aria-valuenow={done}
-        className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white"
+        className="mb-2.5"
       >
-        <div
-          className="h-full rounded-full bg-accent transition-[width]"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+        <ProgressTrack className="h-1.5 w-full overflow-hidden rounded-full bg-white">
+          <ProgressIndicator className="h-full rounded-full bg-accent transition-[width]" />
+        </ProgressTrack>
+      </Progress>
       <div className="flex flex-col">
         {items.map((entry, index) => (
           <div
