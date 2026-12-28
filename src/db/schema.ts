@@ -92,6 +92,8 @@ export const comments = sqliteTable(
     createdAt: integer('created_at').notNull(),
     revision: integer('revision').notNull(),
     reactions: text('reactions', { mode: 'json' }).$type<Reaction[]>().notNull().default([]),
+    // Threads stay one level deep: a reply to a reply points at the root.
+    parentId: text('parent_id'),
   },
   (t) => [uniqueIndex('comment_order').on(t.cardId, t.revision)],
 )

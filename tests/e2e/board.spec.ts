@@ -578,3 +578,40 @@ test('a comment takes a reaction and toggles it off again', async ({
   await chip.click()
   await expect(sheet.getByRole('button', { name: /^👍/ })).toHaveCount(0)
 })
+
+test('a reply threads under its comment and leaves with the thread', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+}) => {
+  const card = await change({
+    type: 'card.create',
+    title: 'Thread here',
+    listId: required(initial.lists[0]).id,
+  })
+  const cardId = card.change.kind === 'card.put' ? card.change.card.id : ''
+  await change({
+    type: 'comment.create',
+    cardId,
+    author: 'Ada',
+    body: {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nice work' }] }],
+    },
+  })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Thread here').click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Reply to Ada' }).click()
+  await sheet.getByRole('textbox', { name: 'Reply' }).click()
+  await page.keyboard.type('On it')
+  await sheet.getByRole('button', { name: 'Reply', exact: true }).click()
+  await expect(sheet.getByText('On it')).toBeVisible()
+  const count = async () =>
+    (await snapshot()).cards.find((c) => c.title === 'Thread here')?.commentCount
+  await expect.poll(count).toBe(2)
+  await sheet.getByRole('button', { name: 'Delete comment' }).first().click()
+  await sheet.getByRole('button', { name: 'Delete the thread' }).click()
+  await expect.poll(count).toBe(0)
+})

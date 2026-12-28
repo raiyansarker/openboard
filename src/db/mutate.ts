@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, ne, notInArray, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne, notInArray, or, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { Command } from '../domain/commands'
 import type { Board, BoardEvent, BoardList, Card, Change } from '../domain/model'
@@ -299,8 +299,27 @@ export async function mutate(
     case 'comment.delete': {
       const existing = await getCard(command.cardId)
       const creating = command.type === 'comment.create'
+      let parentId: string | null = null
+      if (creating && command.parentId) {
+        const parent = await db
+          .select({ id: comments.id, parentId: comments.parentId })
+          .from(comments)
+          .where(and(eq(comments.id, command.parentId), eq(comments.cardId, existing.id)))
+          .get()
+        if (!parent) throw new BoardError(404, 'That comment is not on this card.')
+        // Threads stay one level deep, so a reply to a reply joins the root thread.
+        parentId = parent.parentId ?? parent.id
+      }
+      let removed = 1
+      if (!creating) {
+        const replies = await db
+          .select({ id: comments.id })
+          .from(comments)
+          .where(eq(comments.parentId, command.id))
+        removed += replies.length
+      }
       const patch = {
-        commentCount: existing.commentCount + (creating ? 1 : -1),
+        commentCount: Math.max(0, existing.commentCount + (creating ? 1 : -removed)),
         commentsRevision: board.revision,
       }
       let write: BatchItem<'sqlite'>
@@ -315,12 +334,17 @@ export async function mutate(
           body: command.body,
           createdAt: board.updatedAt,
           revision: board.revision,
+          parentId,
         })
       } else {
         const match = and(eq(comments.id, command.id), eq(comments.cardId, existing.id))
         const comment = await db.select({ id: comments.id }).from(comments).where(match).get()
         if (!comment) throw new BoardError(404, 'Comment not found on this card.')
-        write = db.delete(comments).where(match)
+        write = db
+          .delete(comments)
+          .where(
+            and(eq(comments.cardId, existing.id), or(match, eq(comments.parentId, command.id))),
+          )
       }
       // Keep the discussion cursor separate from the card editor's content version.
       return commit(

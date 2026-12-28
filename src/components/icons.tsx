@@ -592,3 +592,10 @@ export const Full = (props: IconProps) => (
     <circle cx="8" cy="8" r="5.5" fill="currentColor" />
   </Icon>
 )
+
+export const Reply = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M6 3.5 L2.5 7 L6 10.5" />
+    <path d="M2.5 7 L9.5 7 C11.571 7 13.25 8.679 13.25 10.75 L13.25 12.5" />
+  </Icon>
+)

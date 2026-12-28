@@ -6,14 +6,22 @@ import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
 import { reactions } from '../domain/model'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
-import { Message, Send, Trash } from './icons'
+import { Message, Reply as ReplyIcon, Send, Trash } from './icons'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
 import { Button } from './ui'
 
 const displayName = 'openboard:comment-name'
 
-function CommentForm({ cardId }: { cardId: string }) {
+function CommentForm({
+  cardId,
+  parentId,
+  onDone,
+}: {
+  cardId: string
+  parentId?: string
+  onDone?: () => void
+}) {
   const { submit, board } = useWorkspace()
   const photos = usePhotos(board.id, cardId)
   const { busy, error, run } = useOperation()
@@ -35,7 +43,10 @@ function CommentForm({ cardId }: { cardId: string }) {
         if (empty || busy || photos.preparing) return
         void run(async () => {
           const author = name.trim() || 'Guest'
-          await submit({ type: 'comment.create', cardId, body, author }, photos.uploads(body))
+          await submit(
+            { type: 'comment.create', cardId, body, author, parentId },
+            photos.uploads(body),
+          )
           try {
             localStorage.setItem(displayName, name.trim())
           } catch {
@@ -44,6 +55,7 @@ function CommentForm({ cardId }: { cardId: string }) {
           setBody(fromPlainText(''))
           photos.reset()
           setKey((k) => k + 1)
+          onDone?.()
         })
       }}
     >
@@ -53,26 +65,33 @@ function CommentForm({ cardId }: { cardId: string }) {
         photos={photos}
         initial={body}
         onChange={setBody}
-        label="Comment"
-        placeholder="Write a comment…"
+        label={parentId ? 'Reply' : 'Comment'}
+        placeholder={parentId ? 'Write a reply…' : 'Write a comment…'}
       />
       <div className="flex items-center gap-2">
-        <input
-          className="min-h-8 rounded-lg bg-transparent py-1.5 text-xs md:text-xs"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={36}
-          aria-label="Comment name"
-          placeholder="Guest"
-          title="Name shown on your comment"
-        />
+        {!parentId && (
+          <input
+            className="min-h-8 rounded-lg bg-transparent py-1.5 text-xs md:text-xs"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={36}
+            aria-label="Comment name"
+            placeholder="Guest"
+            title="Name shown on your comment"
+          />
+        )}
         <Button
           className="min-h-8 px-3 py-1 text-xs"
           disabled={busy || photos.preparing || empty}
           type="submit"
         >
-          <Send size={13} /> Post
+          <Send size={13} /> {parentId ? 'Reply' : 'Post'}
         </Button>
+        {parentId && (
+          <Button variant="text" className="min-h-8 px-2 py-1 text-xs" onClick={onDone}>
+            Cancel
+          </Button>
+        )}
       </div>
       {error}
     </form>
@@ -86,10 +105,12 @@ const timestamp = new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
 })
 
-function Comment({ comment }: { comment: CardComment }) {
+function Comment({ comment, replies = [] }: { comment: CardComment; replies?: CardComment[] }) {
   const { submit, board } = useWorkspace()
   const { busy, run, error } = useOperation()
   const [confirm, setConfirm] = useState(false)
+  const [replying, setReplying] = useState(false)
+  const thread = replies.length > 0
   return (
     <article className="group flex items-start gap-2.5">
       <span
@@ -124,7 +145,36 @@ function Comment({ comment }: { comment: CardComment }) {
             photoUrl={(id) => photoPath(board.id, comment.cardId, id)}
           />
         </div>
-        <Reactions comment={comment} />
+        <div className="mt-1.5 flex items-center gap-2">
+          <Reactions comment={comment} />
+          {!comment.parentId && (
+            <Button
+              variant="text"
+              className="h-6 gap-1 px-1.5 text-[11px] text-muted hover:text-ink"
+              aria-label={`Reply to ${comment.author}`}
+              aria-expanded={replying}
+              onClick={() => setReplying(!replying)}
+            >
+              <ReplyIcon size={12} /> Reply
+            </Button>
+          )}
+        </div>
+        {replying && (
+          <div className="mt-2 rounded-xl border border-line/80 bg-white p-2.5">
+            <CommentForm
+              cardId={comment.cardId}
+              parentId={comment.id}
+              onDone={() => setReplying(false)}
+            />
+          </div>
+        )}
+        {replies.length > 0 && (
+          <div className="mt-3 space-y-3 border-l border-line pl-3">
+            {replies.map((reply) => (
+              <Comment comment={reply} key={reply.id} />
+            ))}
+          </div>
+        )}
         {confirm && (
           <div className="mt-2 flex items-center gap-3 text-xs">
             <button
@@ -137,7 +187,7 @@ function Comment({ comment }: { comment: CardComment }) {
                 })
               }
             >
-              Delete for everyone
+              {thread ? 'Delete the thread' : 'Delete for everyone'}
             </button>
             <button type="button" onClick={() => setConfirm(false)}>
               Cancel
@@ -252,6 +302,25 @@ export function Discussion({ card }: { card: Card }) {
     }
   }, [boardId, id, commentsRevision, retry])
 
+  // One level of threading: replies collect under their root and read oldest
+  // first, while roots stay newest first. A reply whose root has scrolled onto
+  // an earlier page stands on its own rather than disappearing.
+  const items = page?.items ?? []
+  const present = new Set(items.map((comment) => comment.id))
+  const roots: CardComment[] = []
+  const threads = new Map<string, CardComment[]>()
+  for (const comment of items) {
+    const parent = comment.parentId && present.has(comment.parentId) ? comment.parentId : null
+    if (!parent) {
+      roots.push(comment)
+      continue
+    }
+    const list = threads.get(parent) ?? []
+    list.push(comment)
+    threads.set(parent, list)
+  }
+  for (const list of threads.values()) list.sort((a, b) => a.revision - b.revision)
+
   async function loadMore() {
     if (!page) return
     const previous = await api.comments(boardId, id, page.items.at(-1)?.revision)
@@ -290,8 +359,8 @@ export function Discussion({ card }: { card: Card }) {
         ) : !page ? (
           <p className="text-xs text-muted">Loading comments…</p>
         ) : null}
-        {page?.items.map((comment) => (
-          <Comment comment={comment} key={comment.id} />
+        {roots.map((comment) => (
+          <Comment comment={comment} key={comment.id} replies={threads.get(comment.id) ?? []} />
         ))}
         {page?.more && (
           <Button variant="text" disabled={busy} onClick={() => run(loadMore)}>

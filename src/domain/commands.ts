@@ -97,6 +97,7 @@ export const boardCommand = z.discriminatedUnion('type', [
     cardId: id,
     author: z.string().trim().min(1).max(36),
     body: documentInput.refine(hasContent, 'Write a comment or add a photo first.'),
+    parentId: id.optional(),
   }),
   z.strictObject({ type: z.literal('comment.delete'), cardId: id, id }),
   z.strictObject({

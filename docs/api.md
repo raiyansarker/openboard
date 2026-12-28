@@ -99,7 +99,9 @@ Returns the newest comments first, 30 per page:
       "author": "Noor",
       "body": { "type": "doc", "content": [] },
       "createdAt": 0,
-      "revision": 4
+      "revision": 4,
+      "reactions": [{ "emoji": "👍", "author": "Noor" }],
+      "parentId": null
     }
   ],
   "more": true
@@ -107,6 +109,8 @@ Returns the newest comments first, 30 per page:
 ```
 
 Pass the `revision` of the oldest item you hold as `before` to fetch the previous page. An invalid cursor is `400`.
+
+`parentId` names the root comment a reply belongs to. Threads stay one level deep: sending a reply's id as `parentId` files the new comment under the same root. A reply whose root is on an earlier page stands on its own until that page loads.
 
 ### Attaching photos
 
@@ -148,7 +152,7 @@ All commands are discriminated on `type` and validated with strict Zod objects, 
 | `card.update`        | `id`, `version`, `fields`                         |
 | `card.move`          | `id`, `listId`, `beforeId`                        |
 | `card.delete`        | `id`                                              |
-| `comment.create`     | `cardId`, `author`, `body`                        |
+| `comment.create`     | `cardId`, `author`, `body`, optional `parentId`   |
 | `comment.delete`     | `cardId`, `id`                                    |
 
 Notes:
@@ -158,6 +162,8 @@ Notes:
 - `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
 - `author` is a free-form display name, 1–36 characters. There is no authentication.
 - `comment.create.body` must contain visible text or an image.
+- `comment.create.parentId` must name a comment on the same card; anything else is `404`.
+- `comment.delete` on a root takes its replies with it and lowers `commentCount` by the whole thread.
 
 Example:
 

@@ -211,5 +211,6 @@ export type CardComment = {
   createdAt: number
   revision: number
   reactions: Reaction[]
+  parentId: string | null
 }
 export type CommentPage = { items: CardComment[]; more: boolean }

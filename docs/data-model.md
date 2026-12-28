@@ -79,6 +79,8 @@ Composite foreign key `(board_id, list_id)` → `lists(board_id, id)` with `ON D
 | `body`       | json    | Rich document                              |
 | `created_at` | integer | Unix milliseconds                          |
 | `revision`   | integer | Board revision at creation                 |
+| `reactions`  | json    | `{ emoji, author }` pairs, emoji allowlist |
+| `parent_id`  | text    | Root comment for a reply, null for a root  |
 
 Unique index `comment_order` on `(card_id, revision)` gives a stable cursor: pages are fetched by `revision < before`, newest first, 30 at a time.
 
@@ -128,4 +130,5 @@ Each document can reference up to six images. The server accepts an image UUID a
 3. `(board_id, position)` and `(board_id, list_id, position)` are unique — two items can never occupy the same slot.
 4. A card's list always belongs to the same board, enforced by the composite foreign key rather than by application checks.
 5. `comments_revision` changes on comment traffic only; `version` changes on content edits only, so the two features never invalidate each other.
-6. Deleting a board cascades to its lists, cards, comments and photos.
+6. Replies are one level deep: a reply to a reply stores the root's id. Deleting a root deletes its replies in the same batch and lowers `comment_count` by the whole thread.
+7. Deleting a board cascades to its lists, cards, comments and photos.
