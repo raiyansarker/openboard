@@ -26,32 +26,32 @@ Local state lives in `.wrangler/state` and is gitignored. To start from an empty
 
 ## Scripts
 
-| Script | What it does |
-| --- | --- |
-| `dev` | Vite dev server with the Cloudflare plugin, serving the Worker locally |
-| `build` | Production build into `dist/` |
-| `preview` | Preview the built output |
-| `check` | `lint` → `typecheck` → `test` → `build`; the gate to run before pushing |
-| `lint` / `format` | Biome check / Biome check with `--write` |
-| `typecheck` | Regenerates Worker types, then `tsc --noEmit` |
-| `test` | Vitest unit tests |
-| `test:e2e` | Playwright end-to-end tests |
-| `cf:types` | Regenerate `worker-configuration.d.ts` |
-| `db:generate` | Diff the schema and write a new migration |
-| `db:migrate` / `db:migrate:remote` | Apply migrations locally / to the deployed database |
-| `db:seed` | Load the local demo data |
-| `deploy` | Build and `wrangler deploy` |
-| `deploy:check` | Build and `wrangler deploy --dry-run` |
+| Script                             | What it does                                                            |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `dev`                              | Vite dev server with the Cloudflare plugin, serving the Worker locally  |
+| `build`                            | Production build into `dist/`                                           |
+| `preview`                          | Preview the built output                                                |
+| `check`                            | `lint` → `typecheck` → `test` → `build`; the gate to run before pushing |
+| `lint` / `format`                  | Biome check / Biome check with `--write`                                |
+| `typecheck`                        | Regenerates Worker types, then `tsc --noEmit`                           |
+| `test`                             | Vitest unit tests                                                       |
+| `test:e2e`                         | Playwright end-to-end tests                                             |
+| `cf:types`                         | Regenerate `worker-configuration.d.ts`                                  |
+| `db:generate`                      | Diff the schema and write a new migration                               |
+| `db:migrate` / `db:migrate:remote` | Apply migrations locally / to the deployed database                     |
+| `db:seed`                          | Load the local demo data                                                |
+| `deploy`                           | Build and `wrangler deploy`                                             |
+| `deploy:check`                     | Build and `wrangler deploy --dry-run`                                   |
 
 ## Testing
 
 **Unit tests** cover the pure domain logic, which is where the tricky invariants live:
 
-| File | Covers |
-| --- | --- |
-| `tests/order.test.ts` | Fractional index insertion and rejection of unordered input |
-| `tests/rich-text.test.ts` | Document validation, depth limits, plain-text projection |
-| `tests/sync.test.ts` | Event application, staleness, gaps, deletions, replay feasibility |
+| File                      | Covers                                                            |
+| ------------------------- | ----------------------------------------------------------------- |
+| `tests/order.test.ts`     | Fractional index insertion and rejection of unordered input       |
+| `tests/rich-text.test.ts` | Document validation, depth limits, plain-text projection          |
+| `tests/sync.test.ts`      | Event application, staleness, gaps, deletions, replay feasibility |
 
 **End-to-end tests** run against a real Worker:
 

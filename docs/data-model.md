@@ -6,25 +6,25 @@ Four tables live in Cloudflare D1 and are defined with Drizzle in `src/db/schema
 
 ### `boards`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | text | Primary key, UUID |
-| `title` | text | 1–100 characters |
-| `revision` | integer | Logical clock, starts at `0` |
-| `created_at` | integer | Unix milliseconds |
+| Column       | Type    | Notes                                             |
+| ------------ | ------- | ------------------------------------------------- |
+| `id`         | text    | Primary key, UUID                                 |
+| `title`      | text    | 1–100 characters                                  |
+| `revision`   | integer | Logical clock, starts at `0`                      |
+| `created_at` | integer | Unix milliseconds                                 |
 | `updated_at` | integer | Unix milliseconds, set on every accepted mutation |
 
 Index `board_recency` on `(updated_at, id)` supports the board directory both ascending and descending.
 
 ### `lists`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | text | Primary key |
+| Column     | Type | Notes                                       |
+| ---------- | ---- | ------------------------------------------- |
+| `id`       | text | Primary key                                 |
 | `board_id` | text | References `boards.id`, `ON DELETE CASCADE` |
-| `title` | text | 1–100 characters |
-| `color` | text | One of the six palette names |
-| `position` | text | Fractional index |
+| `title`    | text | 1–100 characters                            |
+| `color`    | text | One of the six palette names                |
+| `position` | text | Fractional index                            |
 
 Indexes: `list_order` unique on `(board_id, position)`, and `list_board_id` unique on `(board_id, id)`.
 
@@ -32,23 +32,23 @@ The second index exists so that `cards` can declare a composite foreign key on `
 
 ### `cards`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | text | Primary key |
-| `board_id` | text | Denormalised board reference |
-| `list_id` | text | List containing the card |
-| `position` | text | Fractional index, scoped to the list |
-| `version` | integer | Optimistic lock for content edits |
-| `title` | text | 1–240 characters |
-| `description` | text | Plain-text projection of `description_doc` |
-| `description_doc` | json | Rich document, or `null` |
-| `comment_count` | integer | Cached count |
-| `comments_revision` | integer | Board revision of the last comment change |
-| `labels` | json | Up to 6 `{ name, color }`, names unique case-insensitively |
-| `cover` | text | One of the six cover names, or `null` |
-| `due_date` | text | ISO `YYYY-MM-DD`, or `null` |
-| `completed` | integer | Boolean |
-| `checklist` | json | Up to 50 `{ id, text, done }`, ids unique |
+| Column              | Type    | Notes                                                      |
+| ------------------- | ------- | ---------------------------------------------------------- |
+| `id`                | text    | Primary key                                                |
+| `board_id`          | text    | Denormalised board reference                               |
+| `list_id`           | text    | List containing the card                                   |
+| `position`          | text    | Fractional index, scoped to the list                       |
+| `version`           | integer | Optimistic lock for content edits                          |
+| `title`             | text    | 1–240 characters                                           |
+| `description`       | text    | Plain-text projection of `description_doc`                 |
+| `description_doc`   | json    | Rich document, or `null`                                   |
+| `comment_count`     | integer | Cached count                                               |
+| `comments_revision` | integer | Board revision of the last comment change                  |
+| `labels`            | json    | Up to 6 `{ name, color }`, names unique case-insensitively |
+| `cover`             | text    | One of the six cover names, or `null`                      |
+| `due_date`          | text    | ISO `YYYY-MM-DD`, or `null`                                |
+| `completed`         | integer | Boolean                                                    |
+| `checklist`         | json    | Up to 50 `{ id, text, done }`, ids unique                  |
 
 Composite foreign key `(board_id, list_id)` → `lists(board_id, id)` with `ON DELETE CASCADE`, plus unique index `card_order` on `(board_id, list_id, position)`.
 
@@ -56,14 +56,14 @@ Composite foreign key `(board_id, list_id)` → `lists(board_id, id)` with `ON D
 
 ### `comments`
 
-| Column | Type | Notes |
-| --- | --- | --- |
-| `id` | text | Primary key |
-| `card_id` | text | References `cards.id`, `ON DELETE CASCADE` |
-| `author` | text | Display name, 1–36 characters |
-| `body` | json | Rich document |
-| `created_at` | integer | Unix milliseconds |
-| `revision` | integer | Board revision at creation |
+| Column       | Type    | Notes                                      |
+| ------------ | ------- | ------------------------------------------ |
+| `id`         | text    | Primary key                                |
+| `card_id`    | text    | References `cards.id`, `ON DELETE CASCADE` |
+| `author`     | text    | Display name, 1–36 characters              |
+| `body`       | json    | Rich document                              |
+| `created_at` | integer | Unix milliseconds                          |
+| `revision`   | integer | Board revision at creation                 |
 
 Unique index `comment_order` on `(card_id, revision)` gives a stable cursor: pages are fetched by `revision < before`, newest first, 30 at a time.
 

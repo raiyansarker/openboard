@@ -12,14 +12,14 @@ The API is served by the same Worker as the UI. Every response carries `Cache-Co
 
 ## Endpoints
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/boards` | Board directory, most recently updated first |
-| `POST` | `/api/boards` | Create a board |
-| `GET` | `/api/boards/:boardId` | Board snapshot |
-| `POST` | `/api/boards/:boardId` | Apply one command |
-| `GET` | `/api/boards/:boardId/live` | WebSocket upgrade |
-| `GET` | `/api/boards/:boardId/cards/:cardId/comments` | Paginated discussion |
+| Method | Path                                          | Purpose                                      |
+| ------ | --------------------------------------------- | -------------------------------------------- |
+| `GET`  | `/api/boards`                                 | Board directory, most recently updated first |
+| `POST` | `/api/boards`                                 | Create a board                               |
+| `GET`  | `/api/boards/:boardId`                        | Board snapshot                               |
+| `POST` | `/api/boards/:boardId`                        | Apply one command                            |
+| `GET`  | `/api/boards/:boardId/live`                   | WebSocket upgrade                            |
+| `GET`  | `/api/boards/:boardId/cards/:cardId/comments` | Paginated discussion                         |
 
 ### `GET /api/boards`
 
@@ -61,14 +61,14 @@ Body is one command (below). Responds with the resulting `BoardEvent`:
 
 The `change` is the smallest delta that brings a client up to date:
 
-| Kind | Payload |
-| --- | --- |
-| `board.rename` | — |
-| `board.delete` | — |
-| `list.put` | `list` |
-| `list.delete` | `id` |
-| `card.put` | `card` |
-| `card.delete` | `id` |
+| Kind           | Payload |
+| -------------- | ------- |
+| `board.rename` | —       |
+| `board.delete` | —       |
+| `list.put`     | `list`  |
+| `list.delete`  | `id`    |
+| `card.put`     | `card`  |
+| `card.delete`  | `id`    |
 
 Comment commands are reported as `card.put`, because the only card-level effect is a new `commentCount` and `commentsRevision`.
 
@@ -81,7 +81,18 @@ Requires `Upgrade: websocket`, otherwise `426`. See the protocol below.
 Returns the newest comments first, 30 per page:
 
 ```json
-{ "items": [{ "id": "…", "author": "Noor", "body": { "type": "doc", "content": [] }, "createdAt": 0, "revision": 4 }], "more": true }
+{
+  "items": [
+    {
+      "id": "…",
+      "author": "Noor",
+      "body": { "type": "doc", "content": [] },
+      "createdAt": 0,
+      "revision": 4
+    }
+  ],
+  "more": true
+}
 ```
 
 Pass the `revision` of the oldest item you hold as `before` to fetch the previous page. An invalid cursor is `400`.
@@ -90,20 +101,20 @@ Pass the `revision` of the oldest item you hold as `before` to fetch the previou
 
 All commands are discriminated on `type` and validated with strict Zod objects, so unknown keys are rejected.
 
-| Command | Fields |
-| --- | --- |
-| `board.rename` | `title` |
-| `board.delete` | — |
-| `list.create` | `title`, `color` |
-| `list.update` | `id`, `title`, `color` |
-| `list.move` | `id`, `beforeId` |
-| `list.delete` | `id` |
-| `card.create` | `listId`, `title` |
-| `card.update` | `id`, `version`, `fields` |
-| `card.move` | `id`, `listId`, `beforeId` |
-| `card.delete` | `id` |
+| Command          | Fields                     |
+| ---------------- | -------------------------- |
+| `board.rename`   | `title`                    |
+| `board.delete`   | —                          |
+| `list.create`    | `title`, `color`           |
+| `list.update`    | `id`, `title`, `color`     |
+| `list.move`      | `id`, `beforeId`           |
+| `list.delete`    | `id`                       |
+| `card.create`    | `listId`, `title`          |
+| `card.update`    | `id`, `version`, `fields`  |
+| `card.move`      | `id`, `listId`, `beforeId` |
+| `card.delete`    | `id`                       |
 | `comment.create` | `cardId`, `author`, `body` |
-| `comment.delete` | `cardId`, `id` |
+| `comment.delete` | `cardId`, `id`             |
 
 Notes:
 
@@ -133,38 +144,38 @@ wss://<host>/api/boards/<boardId>/live?since=<revision>
 
 ### Server to client
 
-| Message | Meaning |
-| --- | --- |
-| `{ "type": "change", "board": …, "change": … }` | A committed mutation. Apply by revision. |
-| `{ "type": "ready", "revision": n }` | You are caught up at revision `n`. |
-| `{ "type": "refresh" }` | Replay was impossible. Re-read the board over HTTP and reconnect. |
-| `{ "type": "presence", "count": n }` | Number of open sockets in this room. |
+| Message                                         | Meaning                                                           |
+| ----------------------------------------------- | ----------------------------------------------------------------- |
+| `{ "type": "change", "board": …, "change": … }` | A committed mutation. Apply by revision.                          |
+| `{ "type": "ready", "revision": n }`            | You are caught up at revision `n`.                                |
+| `{ "type": "refresh" }`                         | Replay was impossible. Re-read the board over HTTP and reconnect. |
+| `{ "type": "presence", "count": n }`            | Number of open sockets in this room.                              |
 
 ### Client to server
 
-| Frame | Meaning |
-| --- | --- |
+| Frame  | Meaning                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------- |
 | `ping` | Heartbeat. Answered with `pong` by the runtime's auto-response, without waking the room. |
 
 Any other inbound frame closes the socket with code `1008`. Writes always go through the HTTP API, so the socket stays a pure broadcast channel and can hibernate.
 
 ### Close codes
 
-| Code | Reason |
-| --- | --- |
-| `1000` | Board deleted. |
-| `1008` | Unexpected client message. |
+| Code   | Reason                                     |
+| ------ | ------------------------------------------ |
+| `1000` | Board deleted.                             |
+| `1008` | Unexpected client message.                 |
 | `1011` | Delivery to that socket failed; reconnect. |
 
 ## Status codes
 
-| Code | When |
-| --- | --- |
-| `400` | Malformed JSON, failed validation, bad comment cursor |
-| `403` | Cross-origin write |
-| `404` | Unknown board, list or card, or a malformed id |
+| Code  | When                                                         |
+| ----- | ------------------------------------------------------------ |
+| `400` | Malformed JSON, failed validation, bad comment cursor        |
+| `403` | Cross-origin write                                           |
+| `404` | Unknown board, list or card, or a malformed id               |
 | `409` | Stale card version, or the destination of a move disappeared |
-| `413` | Body over 128 KiB |
-| `415` | Missing or wrong `Content-Type` |
-| `426` | Not a WebSocket upgrade |
-| `500` | Unexpected failure; the message is deliberately generic |
+| `413` | Body over 128 KiB                                            |
+| `415` | Missing or wrong `Content-Type`                              |
+| `426` | Not a WebSocket upgrade                                      |
+| `500` | Unexpected failure; the message is deliberately generic      |

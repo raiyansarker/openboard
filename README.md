@@ -22,15 +22,15 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 
 ## Stack
 
-| Layer | Choice |
-| --- | --- |
-| Runtime | Cloudflare Workers + Durable Objects |
-| Framework | TanStack Start + React 19 |
-| Database | Cloudflare D1 + Drizzle ORM |
-| Styling | Tailwind CSS v4 |
-| Editor | Tiptap |
-| UI primitives | UI SDK |
-| Tooling | Bun, Vite, Biome, Vitest, Playwright, Zod |
+| Layer         | Choice                                    |
+| ------------- | ----------------------------------------- |
+| Runtime       | Cloudflare Workers + Durable Objects      |
+| Framework     | TanStack Start + React 19                 |
+| Database      | Cloudflare D1 + Drizzle ORM               |
+| Styling       | Tailwind CSS v4                           |
+| Editor        | Tiptap                                    |
+| UI primitives | UI SDK                                    |
+| Tooling       | Bun, Vite, Biome, Vitest, Playwright, Zod |
 
 ## Quick start
 
@@ -46,17 +46,17 @@ Open the printed URL. `bun run setup` applies migrations to the local D1 databas
 
 ## Scripts
 
-| Command | Description |
-| --- | --- |
-| `bun run dev` | Local development server |
-| `bun run build` | Production build |
-| `bun run check` | Lint, typecheck, unit tests and build |
-| `bun run test` | Unit tests (Vitest) |
-| `bun run test:e2e` | End-to-end tests (Playwright) |
-| `bun run lint` / `bun run format` | Biome check / apply fixes |
-| `bun run db:generate` | Generate a migration after changing the schema |
-| `bun run db:migrate` | Apply migrations to the local database |
-| `bun run deploy` | Build and deploy to Cloudflare |
+| Command                           | Description                                    |
+| --------------------------------- | ---------------------------------------------- |
+| `bun run dev`                     | Local development server                       |
+| `bun run build`                   | Production build                               |
+| `bun run check`                   | Lint, typecheck, unit tests and build          |
+| `bun run test`                    | Unit tests (Vitest)                            |
+| `bun run test:e2e`                | End-to-end tests (Playwright)                  |
+| `bun run lint` / `bun run format` | Biome check / apply fixes                      |
+| `bun run db:generate`             | Generate a migration after changing the schema |
+| `bun run db:migrate`              | Apply migrations to the local database         |
+| `bun run deploy`                  | Build and deploy to Cloudflare                 |
 
 ## Documentation
 
