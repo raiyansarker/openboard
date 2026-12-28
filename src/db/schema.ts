@@ -1,6 +1,14 @@
-import { foreignKey, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import {
+  blob,
+  foreignKey,
+  index,
+  integer,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core'
 import { type CheckItem, colors, covers, type Label } from '../domain/model'
-import type { RichDocument } from '../domain/rich-text'
+import { photoTypes, type RichDocument } from '../domain/rich-text'
 
 export const boards = sqliteTable(
   'boards',
@@ -72,4 +80,18 @@ export const comments = sqliteTable(
     revision: integer('revision').notNull(),
   },
   (t) => [uniqueIndex('comment_order').on(t.cardId, t.revision)],
+)
+
+export const photos = sqliteTable(
+  'photos',
+  {
+    id: text('id').primaryKey(),
+    cardId: text('card_id')
+      .notNull()
+      .references(() => cards.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
+    mime: text('mime', { enum: photoTypes }).notNull(),
+    data: blob('data').notNull(),
+  },
+  (t) => [index('photo_card').on(t.cardId), index('photo_comment').on(t.commentId)],
 )
