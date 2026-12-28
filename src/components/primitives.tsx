@@ -171,11 +171,13 @@ export function Tag({ label, removable }: { label: Label; removable?: boolean })
 export function ListMark({ color, icon = 'none' }: { color: ListColor; icon?: ListIcon }) {
   const tint = listPalette[color]
   if (icon !== 'none') {
+    // The list colour strokes the glyph itself. A chip background would bury
+    // the thin hand-drawn lines at 16px and fight the header text.
     return (
       <span
         aria-hidden="true"
-        className="grid size-5 shrink-0 place-items-center rounded-md"
-        style={{ backgroundColor: tint, color: paletteInk(color) }}
+        className="grid size-5 shrink-0 place-items-center"
+        style={{ color: tint }}
       >
         <ListIconGlyph icon={icon} size={16} />
       </span>
