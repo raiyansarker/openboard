@@ -125,7 +125,7 @@ test('quick entry, navigation and keyboard moves keep focus on the active item',
   const input = page.getByRole('textbox', { name: 'Card title', exact: true })
   await expect(input).toBeFocused()
   const form = input.locator('..').locator('..')
-  expect((await form.boundingBox())?.height).toBeLessThan(60)
+  expect((await form.boundingBox())?.height).toBeLessThan(100)
   await expect(button(page, 'Add card')).toBeDisabled()
   await input.fill('Alpha')
   await input.press('Enter')

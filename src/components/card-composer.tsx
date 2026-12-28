@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { focusItem } from '../client/board-navigation'
 import { noFilter, useWorkspace } from '../client/workspace'
+import { listPalette } from '../domain/model'
 import { Close, Enter } from './icons'
 import { useOperation } from './primitives'
 import { Button } from './ui'
 
 export function CardComposer({ listId, close }: { listId: string; close: () => void }) {
-  const { submit, setFilter } = useWorkspace()
+  const { submit, setFilter, lists } = useWorkspace()
   const { run, busy, error } = useOperation()
   const input = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
   const opener = useRef<HTMLElement | null>(null)
+  const list = lists.find((entry) => entry.id === listId)
 
   useEffect(() => {
     if (!opener.current && document.activeElement instanceof HTMLElement)
@@ -53,7 +55,8 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
 
   return (
     <form
-      className="shrink-0 rounded-xl border border-line bg-white p-1.5 shadow-card focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/10"
+      className="shrink-0 rounded-xl border border-line border-l-3 bg-white p-2 shadow-card focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/10"
+      style={{ borderLeftColor: list ? listPalette[list.color] : undefined }}
       onSubmit={(event) => {
         event.preventDefault()
         save(false)
@@ -102,6 +105,11 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
           Add <Enter size={13} />
         </Button>
       </div>
+      <p className="mt-1 hidden flex-wrap items-center gap-x-3 px-1 text-[11px] text-muted md:flex">
+        <span>Enter adds and keeps the field ready</span>
+        <span>Shift + Enter starts a line</span>
+        <span>Esc closes</span>
+      </p>
       {error}
     </form>
   )

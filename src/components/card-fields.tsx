@@ -29,21 +29,34 @@ export function CoverPicker({
   choose: (cover: Cover | null) => void
 }) {
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {covers.map((cover) => (
-        <button
-          key={cover}
-          type="button"
-          aria-pressed={cover === current}
-          className="overflow-hidden rounded-lg aria-pressed:ring-2 aria-pressed:ring-accent aria-pressed:ring-offset-2"
-          aria-label={`Choose ${cover} cover`}
-          onClick={() => choose(cover)}
-        >
-          <img src={`/covers/${cover}.svg`} alt="" />
-        </button>
-      ))}
+    <div className="rounded-xl border border-line bg-white p-2">
       {current && (
-        <Button variant="text" className="col-span-3 mt-1" onClick={() => choose(null)}>
+        <img
+          src={`/covers/${current}.svg`}
+          alt=""
+          className="mb-2 aspect-[2.55] w-full rounded-lg object-cover"
+        />
+      )}
+      <div className="grid grid-cols-3 gap-2">
+        {covers.map((cover) => (
+          <button
+            key={cover}
+            type="button"
+            aria-pressed={cover === current}
+            className="overflow-hidden rounded-lg opacity-90 ring-offset-2 transition-opacity hover:opacity-100 aria-pressed:opacity-100 aria-pressed:ring-2 aria-pressed:ring-accent"
+            aria-label={`Choose ${cover} cover`}
+            onClick={() => choose(cover)}
+          >
+            <img
+              src={`/covers/${cover}.svg`}
+              alt=""
+              className="aspect-[2.55] w-full object-cover"
+            />
+          </button>
+        ))}
+      </div>
+      {current && (
+        <Button variant="text" className="mt-2 px-1" onClick={() => choose(null)}>
           Remove cover
         </Button>
       )}
