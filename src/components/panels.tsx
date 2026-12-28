@@ -1,9 +1,20 @@
 import {
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import {
   ArrowRightLeft,
   Check,
   CircleHelp,
   Copy,
   Globe2,
+  GripVertical,
   Link2,
   ListFilter,
   ListPlus,
@@ -167,16 +178,15 @@ function EditList({ list }: { list?: BoardList }) {
           <Swatches value={color} onSelect={setColor} />
         </fieldset>
         {list && lists.length > 1 && (
-          <label>
-            Position
-            <select value={position} onChange={(e) => setPosition(Number(e.target.value))}>
-              {lists.map((item, i) => (
-                <option key={item.id} value={i}>
-                  {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
+          <fieldset>
+            <legend>Position</legend>
+            <PositionPicker
+              lists={lists}
+              currentId={list.id}
+              value={position}
+              onChange={setPosition}
+            />
+          </fieldset>
         )}
         {error}
         <div className="flex items-center justify-between gap-2">
@@ -599,5 +609,94 @@ function Help() {
         </dl>
       </div>
     </Modal>
+  )
+}
+
+function PositionPicker({
+  lists,
+  currentId,
+  value,
+  onChange,
+}: {
+  lists: BoardList[]
+  currentId: string
+  value: number
+  onChange: (index: number) => void
+}) {
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
+  function drop(event: DragEndEvent) {
+    const over = event.over?.id
+    if (typeof over !== 'string') return
+    const index = lists.findIndex((item) => item.id === over)
+    if (index >= 0) onChange(index)
+  }
+  return (
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
+      <ul className="flex flex-col gap-1">
+        {lists.map((item, index) => (
+          <PositionSlot
+            key={item.id}
+            id={item.id}
+            label={item.title}
+            index={index}
+            draggable={item.id === currentId}
+            target={value === index}
+          />
+        ))}
+      </ul>
+    </DndContext>
+  )
+}
+
+function PositionSlot({
+  id,
+  label,
+  index,
+  draggable,
+  target,
+}: {
+  id: string
+  label: string
+  index: number
+  draggable: boolean
+  target: boolean
+}) {
+  const { setNodeRef: dropRef, isOver } = useDroppable({ id })
+  const {
+    attributes,
+    listeners,
+    setNodeRef: dragRef,
+    transform,
+    isDragging,
+  } = useDraggable({ id: `move-${id}`, disabled: !draggable })
+  return (
+    <li
+      ref={dropRef}
+      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[13px] ${
+        isOver ? 'border-accent/60 bg-accent/5' : 'border-line/70'
+      } ${isDragging ? 'z-10 shadow-md' : ''}`}
+    >
+      <span className="w-4 text-center text-xs text-muted">{index + 1}</span>
+      <span className={`min-w-0 flex-1 truncate ${target ? 'font-semibold text-accent' : ''}`}>
+        {label}
+      </span>
+      {draggable && (
+        <button
+          type="button"
+          ref={dragRef}
+          style={
+            transform
+              ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
+              : undefined
+          }
+          className="cursor-grab touch-none rounded p-1 text-muted hover:bg-soft active:cursor-grabbing"
+          aria-label="Drag to reorder"
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical size={15} />
+        </button>
+      )}
+    </li>
   )
 }
