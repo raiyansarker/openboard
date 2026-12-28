@@ -553,7 +553,8 @@ export const Backlog = (props: IconProps) => (
 
 export const Progress = (props: IconProps) => (
   <Icon {...props}>
-    <path d="M8 2.5 A5.5 5.5 0 1 0 13.5 8" />
+    <circle cx="8" cy="8" r="5.5" opacity=".28" />
+    <path d="M8 2.5 A5.5 5.5 0 1 1 2.5 8" />
   </Icon>
 )
 

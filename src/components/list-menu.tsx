@@ -34,7 +34,7 @@ import {
   Shapes,
   Trash,
 } from './icons'
-import { ListIconGlyph } from './list-icons'
+import { ListIconGlyph, listIconLabels } from './list-icons'
 import { paletteInk } from './primitives'
 import { buttonStyle } from './ui'
 
@@ -56,14 +56,18 @@ function navigateGrid(event: KeyboardEvent, columns: number) {
   items[index + step]?.focus()
 }
 
+const colorColumns = 8
+const iconColumns = 6
+
 function ColorChoices({ color, change }: Options) {
   return (
     <MenuRadioGroup<ListColor>
       aria-label="List color"
       value={color}
       onValueChange={(color) => change({ color })}
-      className="grid grid-cols-8 gap-[3px]"
-      onKeyDownCapture={(event) => navigateGrid(event, 8)}
+      className="grid gap-[3px]"
+      style={{ gridTemplateColumns: `repeat(${colorColumns}, minmax(0, 1fr))` }}
+      onKeyDownCapture={(event) => navigateGrid(event, colorColumns)}
     >
       {listColors.map((value) => (
         <MenuRadioItem
@@ -89,16 +93,17 @@ function IconChoices({ icon, change }: Options) {
       aria-label="List icon"
       value={icon}
       onValueChange={(icon) => change({ icon })}
-      className="grid grid-cols-6 gap-1"
-      onKeyDownCapture={(event) => navigateGrid(event, 6)}
+      className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${iconColumns}, minmax(0, 1fr))` }}
+      onKeyDownCapture={(event) => navigateGrid(event, iconColumns)}
     >
       {listIcons.map((value) => (
         <MenuRadioItem
           key={value}
           value={value}
           label={value}
-          aria-label={value === 'none' ? 'No icon' : `Icon ${value}`}
-          title={value === 'none' ? 'No icon' : value}
+          aria-label={listIconLabels[value]}
+          title={listIconLabels[value]}
           closeOnSelect
           className="grid aspect-square cursor-pointer place-items-center rounded-lg text-muted data-highlighted:bg-soft data-highlighted:text-ink data-checked:bg-accent/10 data-checked:text-accent data-checked:ring-1 data-checked:ring-accent/40"
         >
