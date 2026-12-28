@@ -16,7 +16,7 @@ import {
   type ListIcon,
   listPalette,
 } from '../domain/model'
-import { Check, Close, type IconComponent } from './icons'
+import { Check, Close, Empty, Half, type IconComponent, Quarter, ThreeQuarter } from './icons'
 import { ListIconGlyph } from './list-icons'
 import { Button } from './ui'
 
@@ -168,35 +168,51 @@ export function Tag({ label, removable }: { label: Label; removable?: boolean })
   )
 }
 
-export function ListMark({ color, icon = 'none' }: { color: ListColor; icon?: ListIcon }) {
+export type ListStage = { index: number; count: number }
+
+const stageMarks = {
+  empty: Empty,
+  quarter: Quarter,
+  half: Half,
+  threequarter: ThreeQuarter,
+  check: Check,
+}
+
+// A board whose lists have no icon still needs to hint how far each list sits
+// along the flow. The mark follows the list's position, not its colour, so a
+// board recoloured to plum still reads empty, quarter, half, three quarters,
+// done instead of five identical rings.
+function stageMark({ index, count }: ListStage): keyof typeof stageMarks {
+  if (count < 2 || index === 0) return 'empty'
+  const ratio = index / (count - 1)
+  if (ratio >= 0.99) return 'check'
+  if (ratio < 0.4) return 'quarter'
+  if (ratio < 0.75) return 'half'
+  return 'threequarter'
+}
+
+export function ListMark({
+  color,
+  icon = 'none',
+  stage,
+}: {
+  color: ListColor
+  icon?: ListIcon
+  stage?: ListStage
+}) {
   const tint = listPalette[color]
-  if (icon !== 'none') {
-    // The list colour strokes the glyph itself. A chip background would bury
-    // the thin hand-drawn lines at 16px and fight the header text.
-    return (
-      <span
-        aria-hidden="true"
-        className="grid size-5 shrink-0 place-items-center"
-        style={{ color: tint }}
-      >
-        <ListIconGlyph icon={icon} size={16} />
-      </span>
-    )
-  }
-  // Preserve the familiar progress marks on boards that use the starter colors.
+  const mark = icon === 'none' ? stageMark(stage ?? { index: 0, count: 1 }) : icon
+  const Mark = icon === 'none' ? stageMarks[mark as keyof typeof stageMarks] : undefined
+  // The list colour strokes the glyph itself. A chip background would bury the
+  // thin hand-drawn lines at 16px and fight the header text.
   return (
     <span
       aria-hidden="true"
+      data-mark={mark}
+      className="grid size-5 shrink-0 place-items-center"
       style={{ color: tint }}
-      className={twMerge(
-        'grid size-3.5 shrink-0 place-items-center rounded-full border-2 border-current bg-current',
-        color === 'gray' && 'border-dashed bg-transparent',
-        color === 'violet' && 'bg-transparent bg-conic from-current from-75% to-transparent to-75%',
-        color === 'orange' &&
-          'bg-transparent bg-linear-to-r from-transparent from-50% to-current to-50%',
-      )}
     >
-      {color === 'green' && <Check className="text-white" size={10} strokeWidth={2} />}
+      {Mark ? <Mark size={16} /> : <ListIconGlyph icon={icon} size={16} />}
     </span>
   )
 }

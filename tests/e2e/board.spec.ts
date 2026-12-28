@@ -301,3 +301,19 @@ test('other cards make room while the pointer is down and cancel restores the or
   await expect.poll(async () => (await sibling.boundingBox())?.y ?? 0).toBeCloseTo(start.y, 0)
   expect((await snapshot()).board.revision).toBe(2)
 })
+
+test('lists without an icon fall back to a stage mark, not a colour chip', async ({
+  page,
+  initial,
+  change,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  for (const list of initial.lists) {
+    await change({ type: 'list.update', id: list.id, icon: 'none', color: 'plum' })
+  }
+  const marks = page.locator('[data-list-id] header [data-mark]')
+  await expect(marks).toHaveCount(initial.lists.length)
+  await expect
+    .poll(async () => marks.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-mark'))))
+    .toEqual(['empty', 'quarter', 'half', 'check'])
+})

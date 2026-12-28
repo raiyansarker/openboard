@@ -415,7 +415,11 @@ function Column({
             onClick={() => show({ kind: 'list', id: list.id })}
             onKeyDown={(event) => navigate(event, list)}
           >
-            <ListMark color={list.color} icon={list.icon} />
+            <ListMark
+              color={list.color}
+              icon={list.icon}
+              stage={{ index: lists.indexOf(list), count: lists.length }}
+            />
             <span className="truncate">{list.title}</span>
             <span className="min-w-4.5 shrink-0 rounded-md bg-[#e6e6e1] px-1 text-center text-[11px]/4.5 font-semibold text-muted">
               {items.length}
