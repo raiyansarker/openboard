@@ -15,7 +15,14 @@ import {
 } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { twMerge } from 'tailwind-merge'
 import { errorText } from '../client/api'
 import { type BoardTarget, boardStep, focusItem } from '../client/board-navigation'
@@ -336,6 +343,13 @@ function Column({
   const { lists, show } = useWorkspace()
   const [composing, setComposing] = useState(false)
   const reduceMotion = useReducedMotion()
+  // Cards already on the board must not fly in on first paint; anything that
+  // mounts afterwards (a local add or a collaborator's card) rises instead.
+  const settled = useRef(false)
+  const enterCards = settled.current
+  useEffect(() => {
+    settled.current = true
+  }, [])
   const sortable = lists.length > 1
   const {
     listeners,
@@ -374,10 +388,13 @@ function Column({
       data-list-id={list.id}
       aria-label={list.title}
       data-lifted={isDragging}
-      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-75 sm:flex-[1_0_15rem] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing"
+      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-75 sm:flex-[1_0_15rem] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing data-[lifted=true]:rounded-2xl data-[lifted=true]:shadow-[0_28px_60px_-26px_rgba(37,37,35,0.55)] data-[lifted=true]:ring-1 data-[lifted=true]:ring-ink/10"
       style={{
-        transform: transform ? `translate3d(${offset},0,0)` : undefined,
+        transform: transform
+          ? `translate3d(${offset},0,0)${isDragging ? ' scale(1.02)' : ''}`
+          : undefined,
         transition,
+        willChange: transform ? 'transform' : undefined,
       }}
     >
       <header className="mb-2 flex h-8 shrink-0 items-center [&>button]:size-7 pointer-coarse:[&>button]:size-9">
@@ -418,7 +435,14 @@ function Column({
       </header>
       <CardStack list={list}>
         {items.map((card) => (
-          <CardTile key={card.id} card={card} list={list} disabled={disabled} navigate={navigate} />
+          <CardTile
+            key={card.id}
+            card={card}
+            list={list}
+            disabled={disabled}
+            enter={enterCards}
+            navigate={navigate}
+          />
         ))}
         {composing ? (
           <CardComposer listId={list.id} close={() => setComposing(false)} />
@@ -458,11 +482,13 @@ function CardTile({
   card,
   list,
   disabled,
+  enter,
   navigate,
 }: {
   card: Card
   list: BoardList
   disabled: boolean
+  enter: boolean
   navigate: Navigate
 }) {
   const { show, submit, notify } = useWorkspace()
@@ -497,6 +523,9 @@ function CardTile({
     <motion.div
       layout={isDragging ? false : 'position'}
       layoutId={isDragging ? undefined : card.id}
+      initial={enter ? { opacity: 0, y: 10 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: glide.ease }}
       ref={dropRef}
       data-card-id={card.id}
       className={twMerge(
@@ -516,6 +545,7 @@ function CardTile({
           data-open-card
           aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight M N"
           aria-label={card.title}
+          title={`${card.title} · Shift + Arrows move it`}
           onKeyDown={(event) => navigate(event, list, card)}
           onClick={() => show({ kind: 'card', id: card.id })}
         >
