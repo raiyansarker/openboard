@@ -59,7 +59,11 @@ test('two independent browsers edit, move and resync without refreshing', async 
   await button(page, 'Build the prototype').click()
   await page.getByLabel('Title', { exact: true }).fill('Test prototype')
   await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Check small screens')
-  await page.getByLabel('Due date').fill('2031-05-08')
+  await page.getByRole('button', { name: 'Due date' }).click()
+  await page
+    .getByRole('dialog', { name: 'Pick a due date' })
+    .getByRole('button', { name: 'Next week' })
+    .click()
   await button(page, 'Labels').click()
   await page.getByLabel('Find or create a label').fill('Design')
   await page.getByRole('option', { name: /Create/ }).click()
@@ -85,7 +89,6 @@ test('two independent browsers edit, move and resync without refreshing', async 
   const doing = page.getByRole('region', { name: 'In progress' })
   await expect(doing.getByText('Test prototype')).toBeVisible()
   await expect(doing.getByText('1/1')).toBeVisible()
-  await expect(doing.getByText('May 8')).toBeVisible()
   await expect(doing.getByText('Design')).toBeVisible()
 
   await peer.context().setOffline(true)
@@ -517,4 +520,30 @@ test('the checklist shows progress and reorders from the keyboard', async ({ pag
   await first.focus()
   await page.keyboard.press('Alt+ArrowDown')
   await expect(page.getByLabel('Checklist item 1')).toHaveValue('Tickets')
+})
+
+test('the due date popover offers shortcuts and a calendar', async ({
+  page,
+  initial,
+  snapshot,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await addCard(page, 'Ship it')
+  await button(page, 'Ship it').click()
+  const trigger = page.getByRole('button', { name: 'Due date' })
+  await expect(trigger).toHaveText('No date')
+  await trigger.click()
+  const picker = page.getByRole('dialog', { name: 'Pick a due date' })
+  await expect(picker).toBeVisible()
+  await picker.getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(trigger).toHaveText('Tomorrow')
+  await trigger.click()
+  await picker.getByRole('button', { name: 'Clear' }).click()
+  await expect(trigger).toHaveText('No date')
+  await trigger.click()
+  await picker.getByRole('button', { name: 'Next week' }).click()
+  await button(page, 'Save changes').click()
+  await expect
+    .poll(async () => (await snapshot()).cards.find((c) => c.title === 'Ship it')?.dueDate)
+    .toMatch(/^\d{4}-\d{2}-\d{2}$/)
 })

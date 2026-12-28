@@ -3,17 +3,9 @@ import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
 import { fromPlainText, plainText } from '../domain/rich-text'
-import { Checklist, CoverPicker, LabelPicker } from './card-fields'
+import { Checklist, CoverPicker, DueDate, LabelPicker } from './card-fields'
 import { Discussion } from './discussion'
-import {
-  AlignLeft,
-  Calendar,
-  CheckboxChecked,
-  Image,
-  MoveHorizontal,
-  Tag as TagIcon,
-  Trash,
-} from './icons'
+import { AlignLeft, CheckboxChecked, Image, MoveHorizontal, Tag as TagIcon, Trash } from './icons'
 import { ListMark, Tag, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -175,17 +167,10 @@ export default function CardEditor({ card }: { card: Card }) {
                   {label}
                 </Button>
               ))}
-              <label className="relative flex-row items-center rounded-lg border border-line">
-                <Calendar size={14} className="pointer-events-none absolute left-2.5" />
-                <input
-                  type="date"
-                  max="9999-12-31"
-                  aria-label="Due date"
-                  className="min-h-7.5 w-auto rounded-lg border-0 bg-transparent py-1 pr-2 pl-7 text-xs font-semibold md:text-xs"
-                  value={draft.dueDate ?? ''}
-                  onChange={(e) => setDraft({ ...draft, dueDate: e.target.value || null })}
-                />
-              </label>
+              <DueDate
+                value={draft.dueDate}
+                setValue={(dueDate) => setDraft({ ...draft, dueDate })}
+              />
             </div>
             {draft.labels.length > 0 && (
               <div className="flex flex-wrap gap-1.5">

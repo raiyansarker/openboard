@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { twMerge } from 'tailwind-merge'
 import { useWorkspace } from '../client/workspace'
 import { type CheckItem, type Color, type Cover, covers, type Label } from '../domain/model'
-import { CheckboxChecked, Close, Plus } from './icons'
+import { Calendar, CheckboxChecked, Close, Plus } from './icons'
 import { Swatches, Tag } from './primitives'
 import { Button } from './ui'
 
@@ -256,6 +257,162 @@ export function LabelPicker({
       {creatable && (
         <div className="border-t border-line/70 p-1.5">
           <Swatches value={color} onSelect={setColor} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+const dayMs = 86_400_000
+const monthNames = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
+const dayLabel = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+})
+
+function iso(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function midnight(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
+}
+
+function summary(value: string | null) {
+  if (!value) return { text: 'No date', tone: 'muted' as const }
+  const days = Math.round(
+    (midnight(new Date(value)).getTime() - midnight(new Date()).getTime()) / dayMs,
+  )
+  if (days === 0) return { text: 'Today', tone: 'soon' as const }
+  if (days === 1) return { text: 'Tomorrow', tone: 'soon' as const }
+  if (days === -1) return { text: 'Yesterday', tone: 'late' as const }
+  if (days < 0) return { text: `${-days} days ago`, tone: 'late' as const }
+  if (days < 7) return { text: `In ${days} days`, tone: 'soon' as const }
+  return { text: dayLabel.format(new Date(value)), tone: 'muted' as const }
+}
+
+// A due date needs a small amount of calendar and a lot of shortcuts: most
+// dates people pick are today, tomorrow or next week.
+export function DueDate({
+  value,
+  setValue,
+}: {
+  value: string | null
+  setValue: (value: string | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [month, setMonth] = useState(() => midnight(value ? new Date(value) : new Date()))
+  const state = summary(value)
+  const today = iso(new Date())
+  const pick = (date: string) => {
+    setValue(date)
+    setOpen(false)
+  }
+
+  const first = new Date(month.getFullYear(), month.getMonth(), 1)
+  const lead = (first.getDay() + 6) % 7
+  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label="Due date"
+        aria-expanded={open}
+        className={twMerge(
+          'relative flex min-h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold',
+          state.tone === 'late' ? 'bg-rose-50 text-danger' : 'bg-white text-ink',
+        )}
+        onClick={() => setOpen(!open)}
+      >
+        <Calendar size={14} />
+        {state.text}
+      </button>
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Pick a due date"
+          className="absolute top-10 left-0 z-20 w-64 rounded-xl border border-line bg-white p-2.5 shadow-panel"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              setOpen(false)
+            }
+          }}
+        >
+          <div className="mb-2 flex flex-wrap gap-1">
+            {[
+              ['Today', today],
+              ['Tomorrow', iso(new Date(Date.now() + dayMs))],
+              ['Next week', iso(new Date(Date.now() + 7 * dayMs))],
+            ].map(([label, date]) => (
+              <button
+                key={label}
+                type="button"
+                className="rounded-md bg-soft px-2 py-1 text-[11px] font-semibold hover:bg-ink/10"
+                onClick={() => pick(date as string)}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="rounded-md px-2 py-1 text-[11px] font-semibold text-muted hover:bg-soft"
+              onClick={() => {
+                setValue(null)
+                setOpen(false)
+              }}
+            >
+              Clear
+            </button>
+          </div>
+          <div className="mb-1 flex items-center justify-between">
+            <Button
+              variant="icon"
+              aria-label="Previous month"
+              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
+            >
+              ‹
+            </Button>
+            <span className="text-xs font-semibold">{monthNames.format(month)}</span>
+            <Button
+              variant="icon"
+              aria-label="Next month"
+              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
+            >
+              ›
+            </Button>
+          </div>
+          <div className="grid grid-cols-7 gap-0.5 text-center">
+            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
+              <span key={day} className="text-[10px] font-semibold text-muted">
+                {day.slice(0, 1)}
+              </span>
+            ))}
+            {Array.from({ length: lead }, (_, i) => `pad-${i}`).map((slot) => (
+              <span key={slot} />
+            ))}
+            {Array.from({ length: days }, (_, i) => i + 1).map((day) => {
+              const date = iso(new Date(month.getFullYear(), month.getMonth(), day))
+              return (
+                <button
+                  key={date}
+                  type="button"
+                  aria-label={dayLabel.format(new Date(date))}
+                  aria-current={date === today ? 'date' : undefined}
+                  className={twMerge(
+                    'grid size-7 place-items-center rounded-md text-[11px] font-medium hover:bg-soft',
+                    date === value && 'bg-accent text-white hover:bg-accent',
+                    date === today && date !== value && 'ring-1 ring-accent/40',
+                  )}
+                  onClick={() => pick(date)}
+                >
+                  {day}
+                </button>
+              )
+            })}
+          </div>
         </div>
       )}
     </div>
