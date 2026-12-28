@@ -1,5 +1,12 @@
+import {
+  Dialog,
+  DialogBackdrop,
+  DialogContent,
+  DialogTitle,
+  DialogViewport,
+} from '@ui-sdk/react/dialog'
 import { Check, type LucideIcon, X } from 'lucide-react'
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { errorText } from '../client/api'
 import { type Color, colors, type Label } from '../domain/model'
@@ -18,74 +25,62 @@ export function Modal({
   onDismiss: () => void
   wide?: boolean
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const titleId = useId()
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const dialog = ref.current
-    if (!dialog) return
-    dialog.showModal()
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      dialog.animate(
-        [
-          { opacity: 0, transform: 'translateY(8px) scale(.985)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        { duration: 170, easing: 'cubic-bezier(.2,.82,.2,1)' },
-      )
-    }
-    dialog.querySelector<HTMLElement>('[data-focus]')?.focus()
-    return () => dialog.close()
+    const box = ref.current
+    if (!box || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    box.animate(
+      [
+        { opacity: 0, transform: 'translateY(8px) scale(.985)' },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 170, easing: 'cubic-bezier(.2,.82,.2,1)' },
+    )
   }, [])
   return (
-    <dialog
-      ref={ref}
-      className={twMerge(
-        'm-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] bg-white text-ink shadow-panel ring-1 ring-ink/5 backdrop:bg-ink/25 backdrop:backdrop-blur-[2px]',
-        wide &&
-          'relative h-[min(46rem,94dvh)] max-w-[64rem] overflow-hidden md:h-[min(43rem,89dvh)] md:w-[calc(100%-3rem)]',
-      )}
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault()
-        onDismiss()
-      }}
-      onPointerDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        const box = event.currentTarget.getBoundingClientRect()
-        if (
-          event.clientX < box.left ||
-          event.clientX > box.right ||
-          event.clientY < box.top ||
-          event.clientY > box.bottom
-        )
-          onDismiss()
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        // Escape, an outside press and a close part all land here.
+        if (!open) onDismiss()
       }}
     >
-      <header
-        className={
-          wide
-            ? 'absolute top-2 right-2 z-10 md:top-4 md:right-4'
-            : 'flex items-center gap-2.5 border-b border-line/75 py-3 pr-3.5 pl-5 sm:py-4 sm:pr-4 sm:pl-6'
-        }
-      >
-        {Icon && <Icon size={18} className="text-muted" strokeWidth={1.8} />}
-        <h2
-          className={wide ? 'sr-only' : 'font-display text-lg font-bold tracking-tight'}
-          id={titleId}
+      <DialogBackdrop className="bg-ink/25 backdrop-blur-[2px]" />
+      <DialogViewport className="fixed inset-0 grid place-items-center overflow-y-auto p-3 md:p-6">
+        <DialogContent
+          ref={ref}
+          initialFocus="[data-focus]"
+          className={twMerge(
+            'relative max-h-[92dvh] w-full max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border-0 bg-white p-0 text-ink shadow-panel ring-1 ring-ink/5 outline-none',
+            wide && 'h-[min(46rem,94dvh)] max-w-[64rem] overflow-hidden md:h-[min(43rem,89dvh)]',
+          )}
         >
-          {title}
-        </h2>
-        <Button
-          variant="icon"
-          className="ml-auto rounded-full bg-soft/80 hover:bg-stone-200"
-          onClick={onDismiss}
-          aria-label="Close"
-        >
-          <X size={17} />
-        </Button>
-      </header>
-      {wide ? children : <div className="p-5 sm:p-6">{children}</div>}
-    </dialog>
+          <header
+            className={
+              wide
+                ? 'absolute top-2 right-2 z-10 md:top-4 md:right-4'
+                : 'flex items-center gap-2.5 border-b border-line/75 py-3 pr-3.5 pl-5 sm:py-4 sm:pr-4 sm:pl-6'
+            }
+          >
+            {Icon && <Icon size={18} className="text-muted" strokeWidth={1.8} />}
+            <DialogTitle
+              className={wide ? 'sr-only' : 'font-display text-lg font-bold tracking-tight'}
+            >
+              {title}
+            </DialogTitle>
+            <Button
+              variant="icon"
+              className="ml-auto rounded-full bg-soft/80 hover:bg-stone-200"
+              onClick={onDismiss}
+              aria-label="Close"
+            >
+              <X size={17} />
+            </Button>
+          </header>
+          {wide ? children : <div className="p-5 sm:p-6">{children}</div>}
+        </DialogContent>
+      </DialogViewport>
+    </Dialog>
   )
 }
 
