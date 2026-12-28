@@ -139,6 +139,14 @@ export function Columns() {
   const [preview, setPreview] = useState<Placement>()
   const [pending, setPending] = useState<Move>()
   const [focus, setFocus] = useState<BoardTarget>()
+  // A keyboard move has no pointer to follow, so the card that lands keeps a
+  // short accent ring and its new list brightens for a moment.
+  const [landed, setLanded] = useState<string>()
+  useEffect(() => {
+    if (!landed) return
+    const timer = setTimeout(() => setLanded(undefined), 900)
+    return () => clearTimeout(timer)
+  }, [landed])
   const [announcement, announce] = useState('')
   const reduceMotion = useReducedMotion()
   const sensors = useSensors(
@@ -190,6 +198,7 @@ export function Columns() {
       id: command.id,
     }
     if (reveal) setFocus(target)
+    if (reveal && command.type === 'card.move') setLanded(command.id)
     setPending(command)
     try {
       const { change } = await submit(command)
@@ -204,6 +213,7 @@ export function Columns() {
     } catch (error) {
       notify(errorText(error))
       if (reveal) setFocus(target)
+      if (reveal && command.type === 'card.move') setLanded(command.id)
     } finally {
       setPending(undefined)
     }
@@ -299,6 +309,7 @@ export function Columns() {
                 list={list}
                 items={groups.get(list.id) ?? []}
                 disabled={!!pending}
+                landed={landed}
                 move={(index) => void move(listMove(lists, list.id, index), true)}
                 navigate={navigate}
               />
@@ -340,12 +351,14 @@ function Column({
   list,
   items,
   disabled,
+  landed,
   move,
   navigate,
 }: {
   list: BoardList
   items: Card[]
   disabled: boolean
+  landed?: string
   move: (index: number) => void
   navigate: Navigate
 }) {
@@ -458,6 +471,7 @@ function Column({
             list={list}
             disabled={disabled}
             enter={enterCards}
+            landed={landed === card.id}
             navigate={navigate}
           />
         ))}
@@ -500,12 +514,14 @@ function CardTile({
   list,
   disabled,
   enter,
+  landed,
   navigate,
 }: {
   card: Card
   list: BoardList
   disabled: boolean
   enter: boolean
+  landed: boolean
   navigate: Navigate
 }) {
   const { show, submit, notify } = useWorkspace()
@@ -547,8 +563,10 @@ function CardTile({
       transition={{ duration: 0.22, ease: glide.ease }}
       ref={dropRef}
       data-card-id={card.id}
+      data-landed={landed || undefined}
       className={twMerge(
-        'group relative shrink-0 rounded-2xl',
+        'group relative shrink-0 rounded-2xl transition-shadow duration-300',
+        landed && 'ring-2 ring-accent/50 shadow-float',
         isDragging && 'bg-accent/[0.07] ring-1 ring-inset ring-accent/25',
       )}
     >
