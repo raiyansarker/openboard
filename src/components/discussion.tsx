@@ -25,11 +25,13 @@ function CommentForm({
   const { submit, board } = useWorkspace()
   const photos = usePhotos(board.id, cardId)
   const { busy, error, run } = useOperation()
+  // Comments and replies sign with the same person the avatars show, so a
+  // reply does not quietly become "Guest" while the thread reads otherwise.
   const [name, setName] = useState(() => {
     try {
-      return localStorage.getItem(displayName) ?? ''
+      return localStorage.getItem(displayName) || localProfile().name
     } catch {
-      return ''
+      return localProfile().name
     }
   })
   const [body, setBody] = useState(() => fromPlainText(''))
