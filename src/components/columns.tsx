@@ -4,6 +4,7 @@ import {
   type DragEndEvent,
   type DragOverEvent,
   DragOverlay,
+  type DropAnimation,
   MouseSensor,
   TouchSensor,
   useDraggable,
@@ -16,8 +17,8 @@ import {
   ArrowRightLeft,
   CalendarDays,
   Check,
-  CheckCheck,
   Ellipsis,
+  Image as ImageIcon,
   ListPlus,
   MessageSquare,
   Plus,
@@ -31,12 +32,46 @@ import { errorText } from '../client/api'
 import { matches, noFilter, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
 import { groupCards, type Placement } from '../domain/placement'
+import { photosIn } from '../domain/rich-text'
 import { ListMark, Tag, useOperation } from './primitives'
 import { Button } from './ui'
 
 type Target = { listId: string; beforeId: string | null }
 
-const spring = { type: 'spring', stiffness: 540, damping: 41, mass: 0.85 } as const
+const glide = { duration: 0.21, ease: [0.22, 0.72, 0.18, 1] } as const
+
+// The overlay's child is lifted and tilted. Measure its untransformed wrapper
+// so the last frame lines up with the real card, including its width and shadow.
+const landCard: DropAnimation = async ({ active, dragOverlay }) => {
+  const tile = dragOverlay.node.firstElementChild
+  if (!(tile instanceof HTMLElement)) return
+  const from = dragOverlay.node.getBoundingClientRect()
+  const to = active.rect
+  if (!from.width || !from.height) return
+  const x = to.left - from.left + (to.width - from.width) / 2
+  const y = to.top - from.top + (to.height - from.height) / 2
+  const duration = Math.min(310, 190 + Math.hypot(x, y) * 0.22)
+  const lifted = getComputedStyle(tile)
+  const animation = tile.animate(
+    [
+      { transform: lifted.transform, boxShadow: lifted.boxShadow },
+      {
+        transform: `translate(${x}px, ${y}px) scale(${to.width / from.width}, ${to.height / from.height})`,
+        boxShadow: getComputedStyle(active.node).boxShadow,
+      },
+    ],
+    { duration, easing: `cubic-bezier(${glide.ease})`, fill: 'forwards' },
+  )
+  active.node.style.visibility = 'hidden'
+  try {
+    await animation.finished
+  } catch {
+    // Removing a card or leaving the board can cancel a drop in flight.
+  } finally {
+    active.node.style.visibility = ''
+    tile.style.visibility = 'hidden'
+  }
+}
 
 // Measure logical slots, not animated card rectangles. The dragged card is
 // skipped so its own placeholder can't change the target under the pointer.
@@ -116,7 +151,7 @@ export function Columns() {
     )
 
   return (
-    <MotionConfig reducedMotion="user" transition={{ layout: spring }}>
+    <MotionConfig reducedMotion="user" transition={{ layout: glide }}>
       <DndContext
         id="board"
         sensors={sensors}
@@ -176,7 +211,7 @@ export function Columns() {
                   {composer === list.id ? (
                     <Composer list={list} close={() => setComposer(undefined)} />
                   ) : (
-                    <div className="relative min-h-12 flex-1">
+                    <motion.div layout="position" className="relative min-h-12 flex-1">
                       <button
                         type="button"
                         className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
@@ -184,7 +219,7 @@ export function Columns() {
                       >
                         <Plus size={16} /> Add a card
                       </button>
-                    </div>
+                    </motion.div>
                   )}
                 </CardStack>
               </motion.section>
@@ -198,20 +233,14 @@ export function Columns() {
             <Plus size={17} /> Add a list
           </button>
         </motion.main>
-        <DragOverlay
-          dropAnimation={
-            reduceMotion ? null : { duration: 190, easing: 'cubic-bezier(.2,.85,.25,1)' }
-          }
-        >
+        <DragOverlay className="pointer-events-none" dropAnimation={reduceMotion ? null : landCard}>
           {active && (
-            <motion.div
-              initial={{ scale: 1, rotate: 0 }}
-              animate={{ scale: 1.035, rotate: -1.6 }}
-              transition={spring}
-              className="relative cursor-grabbing rounded-xl border border-line bg-white shadow-xl"
-            >
+            <div aria-hidden="true" className="card-surface lifted-card">
               <CardContents card={active} />
-            </motion.div>
+              <span className="absolute right-1.5 bottom-1 size-9">
+                <CompletionMark done={active.completed} />
+              </span>
+            </div>
           )}
         </DragOverlay>
       </DndContext>
@@ -263,12 +292,12 @@ function CardTile({ card, list, disabled }: { card: Card; list: BoardList; disab
       ref={dropRef}
       data-card-id={card.id}
       className={twMerge(
-        'relative shrink-0 rounded-xl',
-        isDragging && 'bg-accent/10 ring-1 ring-inset ring-accent/25',
+        'relative shrink-0 rounded-2xl',
+        isDragging && 'bg-accent/[0.07] ring-1 ring-inset ring-accent/25',
       )}
     >
       <article
-        className="group relative rounded-xl border border-line bg-white shadow-card transition-shadow hover:border-stone-300 hover:shadow-md data-[dragging=true]:opacity-0"
+        className="card-surface group transition-[box-shadow,border-color] hover:border-stone-300 hover:shadow-float data-[dragging=true]:opacity-0"
         data-dragging={isDragging}
         ref={setNodeRef}
       >
@@ -282,7 +311,10 @@ function CardTile({ card, list, disabled }: { card: Card; list: BoardList; disab
           <CardContents card={card} />
         </button>
         <button
-          className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-lg bg-white text-charcoal opacity-0 shadow-sm group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-soft"
+          className={twMerge(
+            'absolute top-2 right-2 grid size-7 place-items-center rounded-lg border border-line/60 bg-white text-charcoal opacity-0 shadow-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-soft',
+            !card.cover && !card.labels.length && !hasCardDetails(card) && 'right-10',
+          )}
           type="button"
           title="Move card"
           aria-label={`Move ${card.title}`}
@@ -292,16 +324,28 @@ function CardTile({ card, list, disabled }: { card: Card; list: BoardList; disab
         </button>
         <button
           type="button"
-          className="absolute right-1 bottom-0.5 grid size-9 place-items-center rounded-full [&_svg]:size-4 [&_svg]:rounded-full [&_svg]:border-[1.5px] [&_svg]:border-stone-300 [&_svg]:p-0.5 [&_svg]:text-transparent hover:[&_svg]:border-emerald-600 hover:[&_svg]:text-emerald-600 aria-pressed:[&_svg]:border-transparent aria-pressed:[&_svg]:bg-[#379773] aria-pressed:[&_svg]:text-white"
+          className="absolute right-1.5 bottom-1 size-9 rounded-full aria-[pressed=false]:hover:[&_svg]:border-success aria-[pressed=false]:hover:[&_svg]:text-success"
           aria-pressed={card.completed}
           title={card.completed ? 'Mark incomplete' : 'Mark complete'}
           aria-label={`Mark ${card.title} ${card.completed ? 'incomplete' : 'complete'}`}
           onClick={toggle}
         >
-          <Check size={12} strokeWidth={3} />
+          <CompletionMark done={card.completed} />
         </button>
       </article>
     </motion.div>
+  )
+}
+
+function CompletionMark({ done }: { done: boolean }) {
+  return (
+    <Check
+      strokeWidth={3}
+      className={twMerge(
+        'absolute right-2.5 bottom-2.5 size-4 rounded-full border-[1.5px] border-stone-300 p-0.5 text-transparent transition-colors',
+        done && 'border-transparent bg-[#379773] text-white',
+      )}
+    />
   )
 }
 
@@ -311,62 +355,82 @@ const dateFormat = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
+function hasCardDetails(card: Card) {
+  return !!(
+    card.dueDate ||
+    card.checklist.length ||
+    card.description.trim() ||
+    card.commentCount ||
+    photosIn(card.descriptionDoc).length
+  )
+}
+
 function CardContents({ card }: { card: Card }) {
   const { labels, description, title, cover, dueDate, checklist, completed } = card
   const checked = checklist.filter((item) => item.done).length
+  const photos = photosIn(card.descriptionDoc).length
+  const hasDetails = hasCardDetails(card)
   return (
     <>
       {cover && (
         <img
-          className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.6] w-[calc(100%-0.75rem)] rounded-lg object-cover"
+          className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[11px] object-cover"
           draggable={false}
           src={`/covers/${cover}.svg`}
           alt=""
         />
       )}
-      <span className="flex flex-col items-start px-3.5 py-3">
+      <span className="flex flex-col items-start gap-2 px-3.5 py-3">
         {labels.length > 0 && (
-          <span className="flex flex-wrap items-center gap-1.5">
+          <span className="flex flex-wrap items-center gap-1.5 pr-5">
             {labels.map((label) => (
               <Tag label={label} key={label.name} />
             ))}
           </span>
         )}
-        <span className="max-w-full text-[14px]/5 font-semibold tracking-[-0.015em] wrap-anywhere not-first:mt-1.5">
+        <span
+          className={twMerge(
+            'max-w-full text-[15px]/5.5 font-semibold tracking-[-0.02em] wrap-anywhere',
+            (!hasDetails || (!cover && !labels.length)) && 'pr-7',
+            !hasDetails && !cover && !labels.length && 'pr-14',
+          )}
+        >
           {title}
         </span>
 
-        <span className="mt-2.5 flex min-h-4 flex-wrap items-center gap-x-3 gap-y-1 pr-5 text-[11.5px]/4 font-medium text-muted [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&>[data-done=true]]:text-success">
-          {dueDate && (
-            <span className="tabular-nums" data-done={completed}>
-              <CalendarDays size={14} />
-              <time dateTime={dueDate}>{dateFormat.format(new Date(dueDate))}</time>
-            </span>
-          )}
-          {!!checklist.length && (
-            <span data-done={checked === checklist.length}>
-              <SquareCheckBig size={14} />
-              {checked}/{checklist.length}
-            </span>
-          )}
-          {description && (
-            <span title="Has a description">
-              <AlignLeft size={15} />
-            </span>
-          )}
-          {card.commentCount > 0 && (
-            <span title="Comments">
-              <MessageSquare size={13} />
-              {card.commentCount}
-            </span>
-          )}
-          {completed && !dueDate && !checklist.length && (
-            <span data-done="true">
-              <CheckCheck size={15} />
-              Completed
-            </span>
-          )}
-        </span>
+        {!!hasDetails && (
+          <span className="mt-0.5 flex w-full min-h-5 flex-wrap items-center gap-x-3.5 gap-y-1 pr-6 text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&>[data-done=true]]:text-success">
+            {dueDate && (
+              <span className="tabular-nums" data-done={completed}>
+                <CalendarDays size={14} />
+                <time dateTime={dueDate}>{dateFormat.format(new Date(dueDate))}</time>
+              </span>
+            )}
+            {!!checklist.length && (
+              <span data-done={checked === checklist.length}>
+                <SquareCheckBig size={14} />
+                {checked}/{checklist.length}
+              </span>
+            )}
+            {description.trim() && (
+              <span title="Has a description">
+                <AlignLeft size={15} />
+              </span>
+            )}
+            {photos > 0 && (
+              <span title="Photos">
+                <ImageIcon size={14} />
+                {photos}
+              </span>
+            )}
+            {card.commentCount > 0 && (
+              <span title="Comments">
+                <MessageSquare size={13} />
+                {card.commentCount}
+              </span>
+            )}
+          </span>
+        )}
       </span>
     </>
   )
