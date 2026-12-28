@@ -1,3 +1,18 @@
+import {
+  CalendarDay,
+  CalendarGrid,
+  CalendarHeading,
+  CalendarNext,
+  CalendarPrevious,
+  CalendarWeekday,
+  CalendarWeekdays,
+  CalendarWeeks,
+  DatePicker,
+  DatePickerClear,
+  DatePickerContent,
+  DatePickerPreset,
+  DatePickerTrigger,
+} from '@ui-sdk/react/date-picker'
 import { useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { useWorkspace } from '../client/workspace'
@@ -264,7 +279,6 @@ export function LabelPicker({
 }
 
 const dayMs = 86_400_000
-const monthNames = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const dayLabel = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
   day: 'numeric',
@@ -301,120 +315,85 @@ export function DueDate({
   value: string | null
   setValue: (value: string | null) => void
 }) {
-  const [open, setOpen] = useState(false)
-  const [month, setMonth] = useState(() => midnight(value ? new Date(value) : new Date()))
   const state = summary(value)
-  const today = iso(new Date())
-  const pick = (date: string) => {
-    setValue(date)
-    setOpen(false)
-  }
-
-  const first = new Date(month.getFullYear(), month.getMonth(), 1)
-  const lead = (first.getDay() + 6) % 7
-  const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
-
   return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-label="Due date"
-        aria-expanded={open}
-        className={twMerge(
-          'relative flex min-h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold',
-          state.tone === 'late' ? 'bg-rose-50 text-danger' : 'bg-white text-ink',
-        )}
-        onClick={() => setOpen(!open)}
-      >
-        <Calendar size={14} />
-        {state.text}
-      </button>
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Pick a due date"
-          className="absolute top-10 left-0 z-20 w-64 rounded-xl border border-line bg-white p-2.5 shadow-panel"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              setOpen(false)
-            }
-          }}
+    <DatePicker
+      value={value ?? undefined}
+      onValueChange={(next) => setValue(next ? String(next) : null)}
+      closeOnSelect
+    >
+      <div className="flex items-center gap-1">
+        <DatePickerTrigger
+          aria-label="Due date"
+          className={twMerge(
+            'relative flex min-h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-xs font-semibold',
+            state.tone === 'late' ? 'bg-rose-50 text-danger' : 'bg-white text-ink',
+          )}
         >
-          <div className="mb-2 flex flex-wrap gap-1">
-            {[
-              ['Today', today],
-              ['Tomorrow', iso(new Date(Date.now() + dayMs))],
-              ['Next week', iso(new Date(Date.now() + 7 * dayMs))],
-            ].map(([label, date]) => (
-              <button
-                key={label}
-                type="button"
-                className="rounded-md bg-soft px-2 py-1 text-[11px] font-semibold hover:bg-ink/10"
-                onClick={() => pick(date as string)}
-              >
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="rounded-md px-2 py-1 text-[11px] font-semibold text-muted hover:bg-soft"
-              onClick={() => {
-                setValue(null)
-                setOpen(false)
-              }}
+          <Calendar size={14} />
+          {state.text}
+        </DatePickerTrigger>
+        {value && (
+          <DatePickerClear
+            aria-label="Clear due date"
+            className="min-h-8 rounded-lg px-1.5 text-[11px] font-semibold text-muted hover:bg-soft"
+          >
+            Clear
+          </DatePickerClear>
+        )}
+      </div>
+      <DatePickerContent className="z-30 rounded-xl border border-line bg-white p-2.5 shadow-panel">
+        <div className="mb-1 flex items-center gap-1">
+          {[
+            ['Today', iso(new Date())],
+            ['Tomorrow', iso(new Date(Date.now() + dayMs))],
+            ['Next week', iso(new Date(Date.now() + 7 * dayMs))],
+          ].map(([label, date]) => (
+            <DatePickerPreset
+              key={label}
+              value={date as string}
+              className="rounded-md bg-soft px-2 py-1 text-[11px] font-semibold hover:bg-ink/10"
             >
-              Clear
-            </button>
-          </div>
-          <div className="mb-1 flex items-center justify-between">
-            <Button
-              variant="icon"
-              aria-label="Previous month"
-              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}
-            >
-              ‹
-            </Button>
-            <span className="text-xs font-semibold">{monthNames.format(month)}</span>
-            <Button
-              variant="icon"
-              aria-label="Next month"
-              onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}
-            >
-              ›
-            </Button>
-          </div>
-          <div className="grid grid-cols-7 gap-0.5 text-center">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((day) => (
-              <span key={day} className="text-[10px] font-semibold text-muted">
-                {day.slice(0, 1)}
-              </span>
-            ))}
-            {Array.from({ length: lead }, (_, i) => `pad-${i}`).map((slot) => (
-              <span key={slot} />
-            ))}
-            {Array.from({ length: days }, (_, i) => i + 1).map((day) => {
-              const date = iso(new Date(month.getFullYear(), month.getMonth(), day))
-              return (
-                <button
-                  key={date}
-                  type="button"
-                  aria-label={dayLabel.format(new Date(date))}
-                  aria-current={date === today ? 'date' : undefined}
-                  className={twMerge(
-                    'grid size-7 place-items-center rounded-md text-[11px] font-medium hover:bg-soft',
-                    date === value && 'bg-accent text-white hover:bg-accent',
-                    date === today && date !== value && 'ring-1 ring-accent/40',
-                  )}
-                  onClick={() => pick(date)}
-                >
-                  {day}
-                </button>
-              )
-            })}
-          </div>
+              {label}
+            </DatePickerPreset>
+          ))}
         </div>
-      )}
-    </div>
+        <div className="mb-1 flex items-center justify-between">
+          <CalendarPrevious
+            aria-label="Previous month"
+            className="grid size-7 place-items-center rounded-md text-sm hover:bg-soft"
+          >
+            ‹
+          </CalendarPrevious>
+          <CalendarHeading className="text-xs font-semibold" />
+          <CalendarNext
+            aria-label="Next month"
+            className="grid size-7 place-items-center rounded-md text-sm hover:bg-soft"
+          >
+            ›
+          </CalendarNext>
+        </div>
+        <CalendarGrid className="text-center">
+          <CalendarWeekdays className="grid grid-cols-7">
+            {(index: number) => (
+              <CalendarWeekday
+                key={index}
+                index={index}
+                className="text-[10px] font-semibold text-muted"
+              />
+            )}
+          </CalendarWeekdays>
+          <CalendarWeeks className="grid grid-cols-7 gap-0.5">
+            {(cell) => (
+              <CalendarDay
+                key={cell.date}
+                value={cell.date}
+                className="grid size-7 place-items-center rounded-md text-[11px] font-medium hover:bg-soft data-[selected]:bg-accent data-[selected]:text-white data-[today]:ring-1 data-[today]:ring-accent/40"
+              />
+            )}
+          </CalendarWeeks>
+        </CalendarGrid>
+      </DatePickerContent>
+    </DatePicker>
   )
 }
