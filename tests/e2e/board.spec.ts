@@ -417,7 +417,7 @@ test('board design applies from settings and paints every viewer', async ({
   await peer.close()
 })
 
-test('a focused card teaches the keyboard move and performs it', async ({
+test('the shortcuts button opens the sheet and a card still moves by keyboard', async ({
   page,
   initial,
   snapshot,
@@ -426,8 +426,11 @@ test('a focused card teaches the keyboard move and performs it', async ({
   await addCard(page, 'Teach me')
   const card = button(page, 'Teach me')
   await card.focus()
-  const hint = card.getByText('moves this card')
-  await expect(hint).toBeVisible()
+  await button(page, 'Keyboard shortcuts').click()
+  await expect(page.getByRole('dialog', { name: 'Using OpenBoard' })).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('Save a card or comment')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await card.focus()
   await page.keyboard.press('Shift+ArrowRight')
   await expect
     .poll(async () => (await snapshot()).cards.find((c) => c.title === 'Teach me')?.listId)
@@ -435,8 +438,19 @@ test('a focused card teaches the keyboard move and performs it', async ({
   await expect(
     page.getByRole('region', { name: 'In progress' }).getByText('Teach me'),
   ).toBeVisible()
-  await card.blur()
-  await expect(hint).toHaveCount(0)
+})
+
+test('the card editor saves with the keyboard shortcut', async ({ page, initial, snapshot }) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await addCard(page, 'Shortcut card')
+  await button(page, 'Shortcut card').click()
+  const title = page.getByLabel('Title', { exact: true })
+  await title.fill('Saved without a click')
+  await page.keyboard.press('Meta+Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect
+    .poll(async () => (await snapshot()).cards.some((c) => c.title === 'Saved without a click'))
+    .toBe(true)
 })
 
 const pixel = {

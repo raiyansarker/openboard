@@ -528,6 +528,7 @@ const shortcuts = [
   ['Move a list or card', 'Shift + arrows'],
   ['Open a card or edit a list', 'Enter'],
   ['Move card to a position', 'M'],
+  ['Save a card or comment', '⌘ / Ctrl + ↵'],
   ['Add a card', 'N'],
   ['Search cards', '⌘ / Ctrl + K'],
   ['Switch boards', 'B'],

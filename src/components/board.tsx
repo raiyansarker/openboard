@@ -203,6 +203,15 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
           </span>
           <button
             type="button"
+            aria-label="Keyboard shortcuts"
+            title="Keyboard shortcuts"
+            className="grid size-9 place-items-center rounded-full bg-white/70 text-muted ring-1 ring-ink/10 backdrop-blur hover:bg-white hover:text-ink"
+            onClick={() => show({ kind: 'help' })}
+          >
+            <HelpIcon size={17} />
+          </button>
+          <button
+            type="button"
             className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink"
             onClick={() => show({ kind: 'share' })}
             aria-label="Share board"

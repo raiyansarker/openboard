@@ -500,9 +500,6 @@ function CardTile({
   navigate: Navigate
 }) {
   const { show, submit, notify } = useWorkspace()
-  // Keyboard users get the shortcut on the card they are actually on, which is
-  // the moment it is worth showing; pointer users never see it.
-  const [focused, setFocused] = useState(false)
   const { isDragging, setNodeRef, listeners } = useDraggable({
     id: card.id,
     disabled,
@@ -532,15 +529,17 @@ function CardTile({
 
   return (
     <motion.div
+      // No shared layout id: a card that changes list should land where it
+      // belongs instead of stretching across the board. Reordering inside a
+      // list still animates because the element stays mounted.
       layout={isDragging ? false : 'position'}
-      layoutId={isDragging ? undefined : card.id}
       initial={enter ? { opacity: 0, y: 10 } : false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: glide.ease }}
       ref={dropRef}
       data-card-id={card.id}
       className={twMerge(
-        'relative shrink-0 rounded-2xl',
+        'group relative shrink-0 rounded-2xl',
         isDragging && 'bg-accent/[0.07] ring-1 ring-inset ring-accent/25',
       )}
     >
@@ -558,11 +557,9 @@ function CardTile({
           aria-label={card.title}
           title={`${card.title} · Shift + Arrows move it`}
           onKeyDown={(event) => navigate(event, list, card)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
           onClick={() => show({ kind: 'card', id: card.id })}
         >
-          <CardContents card={card} hint={focused} />
+          <CardContents card={card} />
         </button>
         <button
           type="button"
@@ -607,7 +604,7 @@ function hasCardDetails(card: Card) {
   )
 }
 
-function CardContents({ card, hint = false }: { card: Card; hint?: boolean }) {
+function CardContents({ card }: { card: Card }) {
   const { labels, description, title, cover, dueDate, checklist, completed } = card
   const checked = checklist.filter((item) => item.done).length
   const photos = photosIn(card.descriptionDoc).length
@@ -670,14 +667,6 @@ function CardContents({ card, hint = false }: { card: Card; hint?: boolean }) {
                 {card.commentCount}
               </span>
             )}
-          </span>
-        )}
-        {hint && (
-          <span className="mt-0.5 flex flex-wrap items-center gap-1 text-[11px] font-medium text-muted">
-            <kbd className="px-1.5 py-0.5 text-[10px]">Shift</kbd>
-            <kbd className="px-1.5 py-0.5 text-[10px]">←</kbd>
-            <kbd className="px-1.5 py-0.5 text-[10px]">→</kbd>
-            <span>moves this card</span>
           </span>
         )}
       </span>

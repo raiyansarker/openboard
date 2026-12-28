@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
@@ -49,6 +49,24 @@ export default function CardEditor({ card }: { card: Card }) {
   const close = () => show(null)
   const changed = JSON.stringify(content(draft)) !== JSON.stringify(content(card)) || !!item.trim()
   const conflict = draft.version !== card.version
+  // The pill in the Save button teaches the shortcut. Render the common case
+  // first and correct it on the client, so the server markup never guesses.
+  const [shortcutHint, setShortcutHint] = useState('⌘ ↵')
+  useEffect(() => {
+    if (!/Mac|iPhone|iPad/.test(navigator.platform)) setShortcutHint('Ctrl ↵')
+  }, [])
+
+  // Command+Enter on a Mac, Control+Enter elsewhere: the shortcut people expect
+  // from every editor, and it works from the description, a comment or a field.
+  useEffect(() => {
+    function shortcut(event: globalThis.KeyboardEvent) {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
+      event.preventDefault()
+      save()
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  })
 
   function withNewItem() {
     if (!item.trim() || draft.checklist.length >= 50) return draft.checklist
@@ -272,9 +290,13 @@ export default function CardEditor({ card }: { card: Card }) {
             </Button>
             <Button
               type="submit"
+              aria-keyshortcuts="Meta+Enter Control+Enter"
               disabled={busy || photos.preparing || conflict || !draft.title.trim()}
             >
               {busy ? 'Saving…' : 'Save changes'}
+              <kbd className="ml-1 rounded-[5px] bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/85">
+                {shortcutHint}
+              </kbd>
             </Button>
           </footer>
         </form>
