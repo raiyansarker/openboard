@@ -556,3 +556,32 @@ export const Progress = (props: IconProps) => (
     <path d="M8 2.5 A5.5 5.5 0 1 0 13.5 8" />
   </Icon>
 )
+
+// Filled wedges read as progress stages: empty, quarter, half, three
+// quarters and done. The fill uses currentColor so they stay monochrome.
+export const Quarter = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 8 L8 2.5 A5.5 5.5 0 0 1 13.5 8 Z" fill="currentColor" stroke="none" />
+  </Icon>
+)
+
+export const Half = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 8 L8 2.5 A5.5 5.5 0 0 1 8 13.5 Z" fill="currentColor" stroke="none" />
+  </Icon>
+)
+
+export const ThreeQuarter = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="5.5" />
+    <path d="M8 8 L8 2.5 A5.5 5.5 0 1 1 2.5 8 Z" fill="currentColor" stroke="none" />
+  </Icon>
+)
+
+export const Full = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="5.5" fill="currentColor" />
+  </Icon>
+)
