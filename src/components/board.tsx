@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import {
-  ChevronDown,
   CircleHelp,
   House,
   Link2,
@@ -18,6 +17,7 @@ import { useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import type { Snapshot } from '../domain/model'
+import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
 import { Panels } from './panels'
 import { buttonStyle, CenterPage } from './ui'
@@ -106,9 +106,9 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   return (
     <BoardContext value={{ ...live, submit, show, notify, filter, setFilter }}>
       <div className="isolate flex h-dvh flex-col overflow-hidden">
-        <Toolbar />
+        <Toolbar boardsOpen={panel?.kind === 'boards'} />
         <Columns />
-        {panel && <Panels panel={panel} key={panel.kind} />}
+        {panel && panel.kind !== 'boards' && <Panels panel={panel} key={panel.kind} />}
         <div
           role="status"
           className={twMerge(
@@ -123,8 +123,8 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   )
 }
 
-function Toolbar() {
-  const { board, status, online, show, filter, setFilter } = useWorkspace()
+function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
+  const { status, online, show, filter, setFilter } = useWorkspace()
   const [mobileOpen, setMobileOpen] = useState(false)
   const filtering = filter.done !== 'all' || !!filter.label || filter.dated
   const actions = [
@@ -148,23 +148,7 @@ function Toolbar() {
         >
           {mobileOpen ? <X /> : <Menu />}
         </button>
-        <h1 className="col-start-2 min-w-0">
-          <button
-            type="button"
-            className="flex h-9.5 max-w-[60vw] items-center gap-2.5 rounded-full bg-charcoal px-4 text-[13px] tracking-tight text-white shadow-float hover:bg-ink sm:max-w-[min(52vw,620px)]"
-            onClick={() => show({ kind: 'boards' })}
-            aria-label={`Switch boards, current board: ${board.title}`}
-          >
-            <span className="hidden font-display font-medium text-white/85 sm:inline">
-              OpenBoard
-            </span>
-            <span aria-hidden="true" className="hidden text-white/50 sm:inline">
-              /
-            </span>
-            <span className="truncate font-semibold">{board.title}</span>
-            <ChevronDown className="text-white/80" size={16} />
-          </button>
-        </h1>
+        <BoardSwitcher open={boardsOpen} />
         <div className="flex items-center gap-4 justify-self-end">
           <span
             role="status"
@@ -218,10 +202,12 @@ function Toolbar() {
               type="button"
               aria-label={label}
               className="group relative grid size-10 place-items-center rounded-xl text-stone-300 md:size-9 hover:bg-white/15 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white"
-              data-active={panel === 'filter' && filtering}
+              data-active={(panel === 'filter' && filtering) || (panel === 'boards' && boardsOpen)}
+              data-board-toggle={panel === 'boards' || undefined}
+              aria-expanded={panel === 'boards' ? boardsOpen : undefined}
               onClick={() => {
                 setMobileOpen(false)
-                show({ kind: panel })
+                show(panel === 'boards' && boardsOpen ? null : { kind: panel })
               }}
             >
               <Icon size={18} strokeWidth={1.8} />
