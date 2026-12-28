@@ -15,6 +15,7 @@ import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api.boards.$boardId'
 import { Route as ApiBoardsBoardIdLiveRouteImport } from './routes/api.boards.$boardId.live'
 import { Route as ApiBoardsBoardIdCardsCardIdCommentsRouteImport } from './routes/api.boards.$boardId.cards.$cardId.comments'
+import { Route as ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport } from './routes/api.boards.$boardId.cards.$cardId.photos.$photoId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -47,6 +48,12 @@ const ApiBoardsBoardIdCardsCardIdCommentsRoute =
     path: '/cards/$cardId/comments',
     getParentRoute: () => ApiBoardsBoardIdRoute,
   } as any)
+const ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute =
+  ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport.update({
+    id: '/cards/$cardId/photos/$photoId',
+    path: '/cards/$cardId/photos/$photoId',
+    getParentRoute: () => ApiBoardsBoardIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -55,6 +62,7 @@ export interface FileRoutesByFullPath {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
+  '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -63,6 +71,7 @@ export interface FileRoutesByTo {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
+  '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -72,6 +81,7 @@ export interface FileRoutesById {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
+  '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -82,6 +92,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
+    | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -90,6 +101,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
+    | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
   id:
     | '__root__'
     | '/'
@@ -98,6 +110,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
+    | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -150,18 +163,28 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiBoardsBoardIdCardsCardIdCommentsRouteImport
       parentRoute: typeof ApiBoardsBoardIdRoute
     }
+    '/api/boards/$boardId/cards/$cardId/photos/$photoId': {
+      id: '/api/boards/$boardId/cards/$cardId/photos/$photoId'
+      path: '/cards/$cardId/photos/$photoId'
+      fullPath: '/api/boards/$boardId/cards/$cardId/photos/$photoId'
+      preLoaderRoute: typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport
+      parentRoute: typeof ApiBoardsBoardIdRoute
+    }
   }
 }
 
 interface ApiBoardsBoardIdRouteChildren {
   ApiBoardsBoardIdLiveRoute: typeof ApiBoardsBoardIdLiveRoute
   ApiBoardsBoardIdCardsCardIdCommentsRoute: typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
+  ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute: typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 
 const ApiBoardsBoardIdRouteChildren: ApiBoardsBoardIdRouteChildren = {
   ApiBoardsBoardIdLiveRoute: ApiBoardsBoardIdLiveRoute,
   ApiBoardsBoardIdCardsCardIdCommentsRoute:
     ApiBoardsBoardIdCardsCardIdCommentsRoute,
+  ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute:
+    ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute,
 }
 
 const ApiBoardsBoardIdRouteWithChildren =
