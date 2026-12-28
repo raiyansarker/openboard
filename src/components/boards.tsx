@@ -116,6 +116,17 @@ export function BoardSwitcher({ open }: { open: boolean }) {
     }
   }, [open, show])
 
+  // Warm the directory while the menu is closed, so even the first open has no loading state.
+  useEffect(() => {
+    if (boardDirectory) return
+    api
+      .boards()
+      .then((list) => {
+        boardDirectory = list
+      })
+      .catch(() => {})
+  }, [])
+
   return (
     <div className="relative z-30 col-start-2 min-w-0 justify-self-center" ref={anchor}>
       <h1>
@@ -144,11 +155,11 @@ export function BoardSwitcher({ open }: { open: boolean }) {
           <motion.nav
             id={id}
             aria-label="All boards"
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4, scale: 0.99, transition: { duration: reduced ? 0 : 0.12 } }}
-            transition={{ duration: reduced ? 0 : 0.2, ease: [0.22, 0.72, 0.18, 1] }}
-            className="absolute top-full left-1/2 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(23rem,calc(100vw-1.5rem))] origin-top -translate-x-1/2 flex-col overflow-y-auto overscroll-contain rounded-[20px] border border-line/80 bg-white shadow-panel"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4, transition: { duration: reduced ? 0 : 0.12 } }}
+            transition={{ duration: reduced ? 0 : 0.18, ease: [0.22, 0.72, 0.18, 1] }}
+            className="absolute top-full left-1/2 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(23rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-y-auto overscroll-contain rounded-[20px] border border-line/80 bg-white shadow-panel"
           >
             <BoardPicker />
           </motion.nav>
@@ -158,9 +169,13 @@ export function BoardSwitcher({ open }: { open: boolean }) {
   )
 }
 
+// The picker unmounts whenever the menu closes. Keeping the last result here means
+// a reopen paints the list immediately instead of flashing "Loading boards…".
+let boardDirectory: Board[] | undefined
+
 function BoardPicker() {
   const { board, show } = useWorkspace()
-  const [boards, setBoards] = useState<Board[]>()
+  const [boards, setBoards] = useState<Board[] | undefined>(boardDirectory)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
@@ -173,6 +188,7 @@ function BoardPicker() {
     api
       .boards()
       .then((list) => {
+        boardDirectory = list
         if (active) setBoards(list)
       })
       .catch((error) => {
