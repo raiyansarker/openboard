@@ -1,0 +1,73 @@
+<div align="center">
+
+<img src="public/mark.svg" alt="" width="72" height="72">
+
+# OpenBoard
+
+**A real-time Kanban board that runs entirely on Cloudflare.**
+
+</div>
+
+OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Objects and D1. Every board is a durable room: writes are serialized, revisions are ordered, and open tabs converge over a WebSocket stream that replays what they missed instead of reloading.
+
+## Features
+
+- **Live collaboration** — changes fan out through a hibernating Durable Object WebSocket, and the header shows how many people are viewing.
+- **No lost updates** — the server stamps each board with a monotonic revision, and card edits carry a version, so a stale editor gets a clear conflict instead of silently overwriting a teammate.
+- **Reconnecting resumes** — a bounded event log replays the gap; if the gap is too large, one snapshot read catches up.
+- **Rich cards** — descriptions in a Tiptap editor, labels, covers, due dates, checklists and threaded comments.
+- **Cheap ordering** — fractional indexes mean a drag rewrites a single row, not a whole column.
+- **Keyboard first** — `⌘K` / `Ctrl K` to search, `N` for a new card, `B` for boards, `?` for help.
+- **Edge native** — SSR, API and WebSockets served by one Worker. No origin server, no polling.
+
+## Stack
+
+| Layer | Choice |
+| --- | --- |
+| Runtime | Cloudflare Workers + Durable Objects |
+| Framework | TanStack Start + React 19 |
+| Database | Cloudflare D1 + Drizzle ORM |
+| Styling | Tailwind CSS v4 |
+| Editor | Tiptap |
+| Tooling | Vite, Biome, Vitest, Playwright, Zod |
+
+## Quick start
+
+Requires **Node 24+**.
+
+```bash
+npm install
+npm run setup   # generate Worker types, apply migrations, seed a demo board
+npm run dev
+```
+
+Open the printed URL. `npm run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Local development server |
+| `npm run build` | Production build |
+| `npm run check` | Lint, typecheck, unit tests and build |
+| `npm test` | Unit tests (Vitest) |
+| `npm run test:e2e` | End-to-end tests (Playwright) |
+| `npm run lint` / `npm run format` | Biome check / apply fixes |
+| `npm run db:generate` | Generate a migration after changing the schema |
+| `npm run db:migrate` | Apply migrations to the local database |
+| `npm run deploy` | Build and deploy to Cloudflare |
+
+## Documentation
+
+- [Architecture](docs/architecture.md) — how a write travels from the UI to D1 and back out to every tab
+- [HTTP and WebSocket API](docs/api.md) — endpoints, commands, event stream
+- [Data model](docs/data-model.md) — schema, invariants, ordering
+- [Development](docs/development.md) — setup, tests, deployment, troubleshooting
+
+## Access model
+
+OpenBoard has no accounts and no permissions. A board is public to anyone holding its link, and anything you can open you can also edit. That is deliberate for a demo board — do not keep anything sensitive in it.
+
+## License
+
+[MIT](LICENSE)
