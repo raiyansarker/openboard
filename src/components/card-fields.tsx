@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useWorkspace } from '../client/workspace'
 import { type CheckItem, type Color, type Cover, covers, type Label } from '../domain/model'
-import { Close, Plus } from './icons'
+import { CheckboxChecked, Close, Plus } from './icons'
 import { Swatches, Tag } from './primitives'
 import { Button } from './ui'
 
@@ -49,58 +49,92 @@ export function Checklist({
   add: () => void
 }) {
   const done = items.filter((item) => item.done).length
+  const percent = items.length ? (done / items.length) * 100 : 0
+
+  function move(index: number, step: number) {
+    const next = index + step
+    if (next < 0 || next >= items.length) return
+    const copy = [...items]
+    const [item] = copy.splice(index, 1)
+    if (item) copy.splice(next, 0, item)
+    setItems(copy)
+  }
+
   return (
-    <fieldset className="min-w-0">
-      <legend className="flex w-full items-center justify-between">
-        Checklist{' '}
-        <span className="text-xs font-medium text-muted">
+    <fieldset className="min-w-0 rounded-2xl bg-soft p-3.5">
+      <legend className="sr-only">Checklist</legend>
+      <div className="mb-2 flex items-center justify-between text-[13px] font-semibold">
+        <span className="flex items-center gap-1.5">
+          <CheckboxChecked size={15} className="text-muted" />
+          Checklist
+        </span>
+        <span className="text-xs font-medium text-muted tabular-nums">
           {done}/{items.length}
         </span>
-      </legend>
-      <div className="mb-2 h-1 w-full overflow-hidden rounded-full bg-stone-100">
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Checklist progress"
+        aria-valuemin={0}
+        aria-valuemax={items.length}
+        aria-valuenow={done}
+        className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-white"
+      >
         <div
-          className="h-full bg-emerald-600 transition-[width]"
-          style={{ width: `${items.length ? (done / items.length) * 100 : 0}%` }}
+          className="h-full rounded-full bg-accent transition-[width]"
+          style={{ width: `${percent}%` }}
         />
       </div>
-      {items.map((entry, i) => (
-        <div key={entry.id} className="group flex items-center gap-2">
-          <input
-            type="checkbox"
-            aria-label={`Complete ${entry.text}`}
-            checked={entry.done}
-            onChange={() =>
-              setItems(items.map((x) => (x.id === entry.id ? { ...x, done: !x.done } : x)))
-            }
-            className="peer"
-          />
-          <input
-            required
-            value={entry.text}
-            maxLength={240}
-            aria-label={`Checklist item ${i + 1}`}
-            className="min-h-8 rounded-md border-transparent px-1.5 py-1 hover:bg-soft focus:bg-white peer-checked:text-muted peer-checked:line-through md:text-[13px]"
-            onChange={(e) =>
-              setItems(items.map((x) => (x.id === entry.id ? { ...x, text: e.target.value } : x)))
-            }
-          />
-          <Button
-            variant="icon"
-            className="size-7 opacity-70 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
-            aria-label={`Remove ${entry.text}`}
-            onClick={() => setItems(items.filter((x) => x.id !== entry.id))}
+      <div className="flex flex-col">
+        {items.map((entry, index) => (
+          <div
+            key={entry.id}
+            className="group flex items-center gap-2 rounded-lg hover:bg-white/70 focus-within:bg-white"
           >
-            <Close size={14} />
-          </Button>
-        </div>
-      ))}
+            <input
+              type="checkbox"
+              aria-label={entry.done ? `Reopen ${entry.text}` : `Complete ${entry.text}`}
+              checked={entry.done}
+              onChange={() =>
+                setItems(items.map((x) => (x.id === entry.id ? { ...x, done: !x.done } : x)))
+              }
+              className="peer"
+            />
+            <input
+              required
+              value={entry.text}
+              maxLength={240}
+              aria-label={`Checklist item ${index + 1}`}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+              className="min-h-8 flex-1 rounded-md border-transparent bg-transparent px-1.5 py-1 peer-checked:text-muted peer-checked:line-through md:text-[13px]"
+              onChange={(e) =>
+                setItems(items.map((x) => (x.id === entry.id ? { ...x, text: e.target.value } : x)))
+              }
+              onKeyDown={(event) => {
+                if (!event.altKey || event.nativeEvent.isComposing) return
+                if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+                event.preventDefault()
+                move(index, event.key === 'ArrowUp' ? -1 : 1)
+              }}
+            />
+            <Button
+              variant="icon"
+              className="size-7 text-muted hover:bg-white md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+              aria-label={`Remove ${entry.text}`}
+              onClick={() => setItems(items.filter((x) => x.id !== entry.id))}
+            >
+              <Close size={14} />
+            </Button>
+          </div>
+        ))}
+      </div>
       {items.length < 50 && (
-        <div className="mt-1.5 flex items-center gap-1">
+        <div className="mt-2 flex items-center gap-1">
           <input
             maxLength={240}
             aria-label="New checklist item"
-            placeholder="Add a checklist item"
-            className="min-h-8 rounded-lg px-2.5 py-1.5 md:text-[13px]"
+            placeholder="Add an item, then keep typing"
+            className="min-h-8 flex-1 rounded-lg border-white bg-white px-2.5 py-1.5 md:text-[13px]"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
