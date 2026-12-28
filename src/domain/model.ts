@@ -1,5 +1,18 @@
 import type { RichDocument } from './rich-text'
-export const colors = ['gray', 'blue', 'violet', 'orange', 'green', 'rose'] as const
+export const colors = [
+  'gray',
+  'blue',
+  'sky',
+  'teal',
+  'green',
+  'lime',
+  'amber',
+  'orange',
+  'red',
+  'rose',
+  'pink',
+  'violet',
+] as const
 export const covers = ['fold', 'bloom', 'orbit', 'tide', 'summit', 'weave'] as const
 export type Color = (typeof colors)[number]
 export type Cover = (typeof covers)[number]

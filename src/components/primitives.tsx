@@ -110,7 +110,17 @@ export function useOperation() {
   }
 }
 
+const extraTones = {
+  sky: { dot: 'bg-sky-500', tag: 'bg-sky-50 text-sky-700', mark: 'border-sky-500' },
+  teal: { dot: 'bg-teal-500', tag: 'bg-teal-50 text-teal-700', mark: 'border-teal-500' },
+  lime: { dot: 'bg-lime-500', tag: 'bg-lime-50 text-lime-700', mark: 'border-lime-500' },
+  amber: { dot: 'bg-amber-500', tag: 'bg-amber-50 text-amber-700', mark: 'border-amber-500' },
+  red: { dot: 'bg-red-500', tag: 'bg-red-50 text-red-700', mark: 'border-red-500' },
+  pink: { dot: 'bg-pink-500', tag: 'bg-pink-50 text-pink-700', mark: 'border-pink-500' },
+}
+
 const tones = {
+  ...extraTones,
   gray: {
     dot: 'bg-stone-500',
     tag: 'bg-stone-100 text-stone-700',
