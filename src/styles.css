@@ -1,0 +1,75 @@
+@import "tailwindcss" source('./');
+@import "@fontsource-variable/dm-sans/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
+
+@theme {
+  --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", var(--font-sans);
+  --color-ground: #f3f3f0;
+  --color-ink: #252523;
+  --color-muted: #676862;
+  --color-charcoal: #343432;
+  --color-line: #dfdfda;
+  --color-soft: #f5f5f2;
+  --color-accent: #6850ba;
+  --color-danger: #b73444;
+  --color-success: #27744f;
+  --shadow-card: 0 1px 2px #29291a0b, 0 3px 7px #29291a06;
+  --shadow-float: 0 2px 4px #22221e0d, 0 8px 25px #27271d10, inset 0 1px #ffffff21;
+  --breakpoint-board: 76rem;
+}
+
+@layer base {
+  body {
+    @apply min-h-dvh bg-ground font-sans text-sm text-ink antialiased;
+    background-image: radial-gradient(circle, #d2d2cc 1px, transparent 1.2px);
+    background-size: 21px 21px;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button {
+    @apply cursor-pointer transition-colors disabled:cursor-default disabled:opacity-50;
+  }
+  svg {
+    @apply shrink-0;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+  ::selection {
+    @apply bg-violet-200;
+  }
+
+  input:not([type="checkbox"]),
+  textarea,
+  select {
+    @apply min-h-10 w-full min-w-0 rounded-xl border border-line bg-white px-3 py-2 text-base font-normal text-ink outline-none transition-shadow placeholder:text-stone-400 focus:border-accent focus:ring-3 focus:ring-accent/10 md:text-sm;
+  }
+  textarea {
+    @apply resize-y leading-relaxed;
+  }
+  input[type="checkbox"] {
+    @apply size-4 shrink-0 cursor-pointer accent-accent;
+  }
+  label,
+  legend {
+    @apply text-sm font-semibold;
+  }
+  label {
+    @apply flex min-w-0 flex-col gap-1.5;
+  }
+  legend {
+    @apply mb-2;
+  }
+  kbd {
+    @apply rounded-md border border-line bg-soft px-2 py-1 text-xs;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --default-transition-duration: 0s;
+  }
+}
