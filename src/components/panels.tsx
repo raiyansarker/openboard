@@ -1,16 +1,31 @@
-import { Check, Copy, Search, Trash2 } from 'lucide-react'
-import { lazy, Suspense, useRef, useState } from 'react'
+import {
+  ArrowRightLeft,
+  Check,
+  CircleHelp,
+  Copy,
+  Globe2,
+  Link2,
+  ListFilter,
+  ListPlus,
+  ListTodo,
+  PencilLine,
+  Search,
+  Settings2,
+  Share2,
+  SquarePlus,
+  Trash2,
+} from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
 import { beforeAt } from '../domain/order'
-import { BoardPicker, NewBoard } from './boards'
-
-import { Modal, OperationButtons, Swatches, useOperation } from './primitives'
+import { BoardMark } from './boards'
+import { ListMark, Modal, OperationButtons, Swatches, useOperation } from './primitives'
 import { Button, CheckLine, Hint, PanelForm } from './ui'
 
 const CardEditor = lazy(() => import('./card-editor'))
 
-export function Panels({ panel }: { panel: Panel }) {
+export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> }) {
   const { board, cards, lists, show } = useWorkspace()
   const close = () => show(null)
   const list = 'id' in panel ? lists.find((item) => item.id === panel.id) : undefined
@@ -21,14 +36,6 @@ export function Panels({ panel }: { panel: Panel }) {
     </Modal>
   )
   switch (panel.kind) {
-    case 'boards':
-      return <BoardPicker />
-    case 'new-board':
-      return (
-        <Modal title="New board" onDismiss={close}>
-          <NewBoard cancel={close} />
-        </Modal>
-      )
     case 'settings':
       return <Settings />
     case 'search':
@@ -76,7 +83,7 @@ function Settings() {
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   return (
-    <Modal title="Board settings" onDismiss={close}>
+    <Modal icon={Settings2} title="Board settings" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -118,7 +125,11 @@ function EditList({ list }: { list?: BoardList }) {
   const index = lists.findIndex((other) => other.id === list?.id)
   const [position, setPosition] = useState(index)
   return (
-    <Modal title={list ? 'Edit list' : 'New list'} onDismiss={close}>
+    <Modal
+      icon={list ? ListTodo : ListPlus}
+      title={list ? 'Edit list' : 'New list'}
+      onDismiss={close}
+    >
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -187,7 +198,7 @@ function NewCard({ listId }: { listId?: string }) {
   const close = () => show(null)
   if (!lists.length) return <EditList />
   return (
-    <Modal title="New card" onDismiss={close}>
+    <Modal icon={SquarePlus} title="New card" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -238,7 +249,7 @@ function MoveCard({ card }: { card: Card }) {
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   return (
-    <Modal title="Move card" onDismiss={close}>
+    <Modal icon={ArrowRightLeft} title="Move card" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -318,7 +329,7 @@ function DeleteItem({
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   return (
-    <Modal title={`Delete ${type}?`} onDismiss={close}>
+    <Modal icon={Trash2} title={`Delete ${type}?`} onDismiss={close}>
       <div className="flex flex-col gap-5">
         <p>
           “{title}”{type !== 'card' && ' and all its contents'} will be permanently removed for
@@ -367,7 +378,7 @@ function FindCard() {
       .includes(query.trim().toLowerCase()),
   )
   return (
-    <Modal title="Search cards" onDismiss={() => show(null)}>
+    <Modal icon={Search} title="Search cards" onDismiss={() => show(null)}>
       <div className="flex flex-col gap-5">
         <label className="relative [&>svg]:absolute [&>svg]:top-3 [&>svg]:left-3 [&>svg]:text-muted [&>input]:pl-10">
           <Search size={17} />
@@ -389,6 +400,7 @@ function FindCard() {
               className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-medium hover:bg-soft focus-visible:-outline-offset-2 [&>span]:flex-1 [&>span]:wrap-anywhere [&>small]:max-w-1/3 [&>small]:truncate [&>small]:text-muted"
               onClick={() => show({ kind: 'card', id: card.id })}
             >
+              <ListMark color={lists.find((list) => list.id === card.listId)?.color ?? 'gray'} />
               <span>{card.title}</span>
               <small>{lists.find((list) => list.id === card.listId)?.title}</small>
             </button>
@@ -405,7 +417,7 @@ function Filters() {
   const [options, setOptions] = useState(filter)
   const close = () => show(null)
   return (
-    <Modal title="Filter cards" onDismiss={close}>
+    <Modal icon={ListFilter} title="Filter cards" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -465,45 +477,88 @@ function Filters() {
 }
 
 function Share() {
-  const { show } = useWorkspace()
+  const { board, show } = useWorkspace()
   const input = useRef<HTMLInputElement>(null)
-  const [copied, setCopied] = useState(false)
-  const [manual, setManual] = useState(false)
+  const [feedback, setFeedback] = useState<'copied' | 'manual'>()
+  const url = new URL(`/b/${board.id}`, window.location.origin).href
+
+  useEffect(() => {
+    if (feedback !== 'copied') return
+    const timer = setTimeout(() => setFeedback(undefined), 2500)
+    return () => clearTimeout(timer)
+  }, [feedback])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url)
+      setFeedback('copied')
+    } catch {
+      input.current?.focus()
+      input.current?.select()
+      setFeedback('manual')
+    }
+  }
+
   return (
-    <Modal title="Share board" onDismiss={() => show(null)}>
-      <div className="flex flex-col gap-5">
-        <p>Anyone with the link can view and edit this public board.</p>
-        <input
-          aria-label="Board link"
-          ref={input}
-          readOnly
-          value={window.location.href}
-          onFocus={(e) => e.target.select()}
-        />
-        {manual && <Hint>The link is selected. Copy it to share this board.</Hint>}
-        <Button
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(window.location.href)
-              setCopied(true)
-            } catch {
-              input.current?.select()
-              setManual(true)
-            }
-          }}
-        >
-          {copied ? (
-            <>
-              <Check size={16} />
-              Copied
-            </>
-          ) : (
-            <>
-              <Copy size={16} />
-              Copy link
-            </>
-          )}
-        </Button>
+    <Modal icon={Share2} title="Share board" onDismiss={() => show(null)}>
+      <div className="space-y-5">
+        <div className="flex items-center gap-3">
+          <BoardMark id={board.id} className="h-12 w-17 rounded-xl" />
+          <div className="min-w-0">
+            <h3 className="text-base font-bold tracking-tight wrap-anywhere">{board.title}</h3>
+            <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+              <Globe2 size={14} /> Public board
+            </div>
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold">Anyone with the link</span>
+            <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
+              <PencilLine size={13} /> Can edit
+            </span>
+          </div>
+          <div className="flex items-center gap-1 rounded-xl border border-line bg-soft p-1 focus-within:border-accent/50">
+            <Link2 size={16} className="ml-2 text-muted" />
+            <input
+              aria-label="Board link"
+              ref={input}
+              className="min-h-9 truncate rounded-md border-none bg-transparent px-1 py-1 text-[13px] focus:ring-0 md:text-[13px]"
+              readOnly
+              value={url}
+              onFocus={(e) => e.target.select()}
+              onClick={(e) => e.currentTarget.select()}
+            />
+            <Button
+              onClick={copy}
+              className={
+                feedback === 'copied' ? 'min-h-9 w-26 bg-success hover:bg-success' : 'min-h-9 w-26'
+              }
+            >
+              {feedback === 'copied' ? (
+                <>
+                  <Check size={15} />
+                  Copied
+                </>
+              ) : (
+                <>
+                  <Copy size={15} />
+                  Copy link
+                </>
+              )}
+            </Button>
+          </div>
+          <p
+            role="status"
+            className={feedback === 'manual' ? 'mt-2 text-[13px] text-muted' : 'sr-only'}
+          >
+            {feedback === 'manual'
+              ? 'The link is selected. Copy it to share this board.'
+              : feedback === 'copied'
+                ? 'Board link copied'
+                : ''}
+          </p>
+        </div>
       </div>
     </Modal>
   )
@@ -512,7 +567,7 @@ function Share() {
 function Help() {
   const { show } = useWorkspace()
   return (
-    <Modal title="Using OpenBoard" onDismiss={() => show(null)}>
+    <Modal icon={CircleHelp} title="Using OpenBoard" onDismiss={() => show(null)}>
       <div className="flex flex-col gap-5">
         <p>
           Open a card to edit it, add a checklist or choose a cover. Drag it between lists or use
