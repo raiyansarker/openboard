@@ -1,0 +1,24 @@
+{
+  "name": "@openboard/example-tanstack-db",
+  "private": true,
+  "type": "module",
+  "description": "A typed TanStack DB data layer over a REST API: collections, cross-collection live queries, optimistic mutations with rollback, persistence and on-demand sync.",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/db": "1.0.0-rc.1.10",
+    "@tanstack/offline-transactions": "1.2.1",
+    "@tanstack/query-core": "^5.90.2",
+    "@tanstack/query-db-collection": "1.5.5",
+    "@tanstack/react-db": "1.0.0-rc.1.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
