@@ -542,3 +542,17 @@ export const Trophy = (props: IconProps) => (
     <path d="M8 9.25 V13.25 M5 13.25 H11" />
   </Icon>
 )
+
+export const Backlog = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 2.25 L13.75 5.25 L8 8.25 L2.25 5.25 Z" />
+    <path d="M2.25 8 L8 11 L13.75 8" />
+    <path d="M2.25 10.75 L8 13.75 L13.75 10.75" />
+  </Icon>
+)
+
+export const Progress = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 2.5 A5.5 5.5 0 1 0 13.5 8" />
+  </Icon>
+)

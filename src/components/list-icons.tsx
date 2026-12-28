@@ -2,6 +2,7 @@ import type { ListIcon } from '../domain/model'
 import {
   Alert,
   Archive,
+  Backlog,
   Bolt,
   Bookmark,
   Box,
@@ -28,6 +29,7 @@ import {
   Pause,
   Pin,
   Play,
+  Progress,
   Rocket,
   Send,
   Sparkles,
@@ -41,10 +43,12 @@ import {
 const glyphs: Record<Exclude<ListIcon, 'none'>, IconComponent> = {
   inbox: Inbox,
   list: ListTodo,
+  backlog: Backlog,
   calendar: Calendar,
   clock: Clock,
   flag: Flag,
   play: Play,
+  progress: Progress,
   pause: Pause,
   warning: Alert,
   lock: Lock,
