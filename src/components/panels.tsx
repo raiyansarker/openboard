@@ -532,7 +532,9 @@ function Share() {
             <Button
               onClick={copy}
               className={
-                feedback === 'copied' ? 'min-h-9 w-26 bg-success hover:bg-success' : 'min-h-9 w-26'
+                feedback === 'copied'
+                  ? 'min-h-9 whitespace-nowrap bg-success hover:bg-success'
+                  : 'min-h-9 whitespace-nowrap'
               }
             >
               {feedback === 'copied' ? (

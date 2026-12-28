@@ -460,7 +460,7 @@ function Composer({ list, close }: { list: BoardList; close: () => void }) {
     >
       <textarea
         ref={input}
-        rows={3}
+        rows={2}
         placeholder="Card title"
         aria-label="Card title"
         required
@@ -477,7 +477,7 @@ function Composer({ list, close }: { list: BoardList; close: () => void }) {
       />
       {error}
       <div className="flex items-center gap-2">
-        <Button type="submit" disabled={busy || !title.trim()}>
+        <Button type="submit" disabled={busy}>
           Add card
         </Button>
         <Button variant="icon" onClick={close} aria-label="Cancel">

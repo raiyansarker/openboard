@@ -170,7 +170,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
           </span>
           <button
             type="button"
-            className="flex h-9 items-center justify-center gap-1.5 rounded-full border border-line bg-white px-3 text-[13px] font-semibold shadow-xs hover:border-stone-400"
+            className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink"
             onClick={() => show({ kind: 'share' })}
             aria-label="Share board"
           >
