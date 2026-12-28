@@ -73,11 +73,13 @@ export function useBoard(initial: Snapshot) {
     let socket: WebSocket | undefined
     let retry: ReturnType<typeof setTimeout>
     let pulse: ReturnType<typeof setInterval>
+    let handshake: ReturnType<typeof setTimeout>
     let attempts = 0
     let lastActivity = Date.now()
 
     function disconnect() {
       clearTimeout(retry)
+      clearTimeout(handshake)
       clearInterval(pulse)
       const previous = socket
       socket = undefined
@@ -96,12 +98,16 @@ export function useBoard(initial: Snapshot) {
       try {
         const snapshot = await api.read(boardId)
         if (client !== socket) return
-        if (snapshot.board.revision >= latest.current.board.revision) {
+        const fresh = snapshot.board.revision >= latest.current.board.revision
+        if (fresh) {
           latest.current = snapshot
           setState(snapshot)
         }
         // Connect from the snapshot's revision to catch writes during the read.
-        if (backoff) retryLater()
+        // A snapshot that is not newer means the server is behind (a restored
+        // backup or a recreated board): back off instead of reconnecting in a
+        // tight loop that can never advance.
+        if (backoff || !fresh) retryLater()
         else connect()
       } catch (error) {
         if (client !== socket) return
@@ -129,8 +135,15 @@ export function useBoard(initial: Snapshot) {
       url.searchParams.set('color', profile.color)
       const client = new WebSocket(url)
       socket = client
+      // A stalled upgrade can sit in CONNECTING without ever firing open or
+      // close, so nothing else would retry. Arm a watchdog per handshake.
+      handshake = setTimeout(() => {
+        if (client !== socket || client.readyState !== WebSocket.CONNECTING) return
+        retryLater()
+      }, 10000)
       client.onopen = () => {
         if (client !== socket) return
+        clearTimeout(handshake)
         lastActivity = Date.now()
         pulse = setInterval(() => {
           if (Date.now() - lastActivity > 50000) return retryLater()
@@ -162,6 +175,7 @@ export function useBoard(initial: Snapshot) {
       }
       client.onclose = () => {
         if (socket !== client) return
+        clearTimeout(handshake)
         // A board can be deleted while this tab is offline. A failed upgrade
         // doesn't expose its HTTP status to the browser.
         if (attempts % 3 === 1) void refresh(client, true)
