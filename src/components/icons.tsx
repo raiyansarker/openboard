@@ -559,6 +559,12 @@ export const Progress = (props: IconProps) => (
 
 // Filled wedges read as progress stages: empty, quarter, half, three
 // quarters and done. The fill uses currentColor so they stay monochrome.
+export const Empty = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="5.5" strokeDasharray="2.6 2.2" />
+  </Icon>
+)
+
 export const Quarter = (props: IconProps) => (
   <Icon {...props}>
     <circle cx="8" cy="8" r="5.5" />

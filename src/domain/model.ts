@@ -71,6 +71,7 @@ export const listIcons = [
   'flag',
   'play',
   'progress',
+  'empty',
   'quarter',
   'half',
   'threequarter',
