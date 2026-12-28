@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
@@ -174,15 +175,14 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
         <div className="flex items-center gap-4 justify-self-end">
           <span
             role="status"
+            aria-live="polite"
             className="hidden items-center text-xs font-medium text-stone-600 lg:flex"
             data-status={status}
           >
             {status === 'live' ? (
               <People people={people} />
-            ) : status === 'connecting' ? (
-              'Connecting'
             ) : (
-              'Reconnecting'
+              <Reconnecting connecting={status === 'connecting'} />
             )}
           </span>
           <button
@@ -254,6 +254,29 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
         </div>
       )}
     </>
+  )
+}
+
+// A dropped socket usually comes back within a frame or two, so the word must
+// not flash. Hold the notice back for a moment and only speak up when the board
+// really is waiting, which keeps a healthy session visually silent.
+const reconnectDelay = 1500
+
+function Reconnecting({ connecting }: { connecting: boolean }) {
+  const [waiting, setWaiting] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setWaiting(true), reconnectDelay)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!waiting) return null
+  return (
+    <motion.span
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="rounded-full bg-soft px-2.5 py-1 text-[11px] font-medium text-stone-600"
+    >
+      {connecting ? 'Connecting…' : 'Reconnecting…'}
+    </motion.span>
   )
 }
 

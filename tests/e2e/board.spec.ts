@@ -356,3 +356,17 @@ test('avatars in the stack never repeat a hue', async ({ page, initial, browser 
   expect(new Set(hues).size).toBe(2)
   await guest.close()
 })
+
+test('a dropped socket stays silent until it is really waiting', async ({ page, initial }) => {
+  await page.goto(`/b/${initial.board.id}`)
+  const status = page.locator('[data-status]')
+  await expect(status).toHaveAttribute('data-status', 'live')
+  await page.context().setOffline(true)
+  await expect(status).not.toHaveAttribute('data-status', 'live')
+  // The flash the word must never produce: text at the moment the socket drops.
+  expect(await status.innerText()).toBe('')
+  await expect(status).toHaveText('Reconnecting…', { timeout: 5000 })
+  await page.context().setOffline(false)
+  await expect(status).toHaveAttribute('data-status', 'live')
+  await expect(status).toHaveText('')
+})
