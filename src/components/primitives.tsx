@@ -1,4 +1,4 @@
-import { Check, X } from 'lucide-react'
+import { Check, type LucideIcon, X } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { errorText } from '../client/api'
@@ -7,11 +7,13 @@ import { Button } from './ui'
 
 export function Modal({
   title,
+  icon: Icon,
   children,
   onDismiss,
   wide = false,
 }: {
   title: string
+  icon?: LucideIcon
   children: ReactNode
   onDismiss: () => void
   wide?: boolean
@@ -38,9 +40,9 @@ export function Modal({
     <dialog
       ref={ref}
       className={twMerge(
-        'm-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-md overflow-x-hidden overflow-y-auto overscroll-contain rounded-3xl bg-white p-5 text-ink shadow-2xl backdrop:bg-ink/30 backdrop:backdrop-blur-xs sm:p-6',
+        'm-auto max-h-[92dvh] w-[calc(100%-1.5rem)] max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] bg-white text-ink shadow-panel ring-1 ring-ink/5 backdrop:bg-ink/25 backdrop:backdrop-blur-[2px]',
         wide &&
-          'relative h-[min(42rem,92dvh)] w-[calc(100%-1.5rem)] max-w-[62rem] overflow-hidden rounded-2xl p-0 md:h-[min(39rem,89dvh)] md:w-[calc(100%-3rem)] sm:p-0',
+          'relative h-[min(46rem,94dvh)] max-w-[64rem] overflow-hidden md:h-[min(43rem,89dvh)] md:w-[calc(100%-3rem)]',
       )}
       aria-labelledby={titleId}
       onCancel={(event) => {
@@ -63,20 +65,26 @@ export function Modal({
         className={
           wide
             ? 'absolute top-2 right-2 z-10 md:top-4 md:right-4'
-            : 'mb-5 flex items-center justify-between gap-3'
+            : 'flex items-center gap-2.5 border-b border-line/75 py-3 pr-3.5 pl-5 sm:py-4 sm:pr-4 sm:pl-6'
         }
       >
+        {Icon && <Icon size={18} className="text-muted" strokeWidth={1.8} />}
         <h2
-          className={wide ? 'sr-only' : 'font-display text-xl font-bold tracking-tight'}
+          className={wide ? 'sr-only' : 'font-display text-lg font-bold tracking-tight'}
           id={titleId}
         >
           {title}
         </h2>
-        <Button variant="icon" onClick={onDismiss} aria-label="Close">
-          <X size={19} />
+        <Button
+          variant="icon"
+          className="ml-auto rounded-full bg-soft/80 hover:bg-stone-200"
+          onClick={onDismiss}
+          aria-label="Close"
+        >
+          <X size={17} />
         </Button>
       </header>
-      {children}
+      {wide ? children : <div className="p-5 sm:p-6">{children}</div>}
     </dialog>
   )
 }
