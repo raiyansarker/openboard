@@ -1,25 +1,26 @@
 # HTTP and WebSocket API
 
-The API is served by the same Worker as the UI. Every response carries `Cache-Control: no-store`.
+The API is served by the same Worker as the UI. JSON responses carry `Cache-Control: no-store`. Photo responses use private browser caching with revalidation.
 
 ## Conventions
 
-- Bodies are JSON. `POST` requests must send `Content-Type: application/json`, otherwise `415`.
-- Requests are capped at 128 KiB, checked against `Content-Length` and enforced again while streaming, to cover a lying header.
+- Use `application/json` for commands or `multipart/form-data` for commands that include new photos.
+- The JSON limit is 128 KiB. Multipart requests allow another 6 × 512 KiB for files and 16 KiB for framing. The Worker checks both `Content-Length` and bytes read.
 - `POST` requests must be same-origin: the `Origin` header, when present, has to match the request's own origin, otherwise `403`. This blocks naive cross-site writes without a token, because there are no accounts to tie a token to.
 - Boards and cards are addressed by UUID. A malformed id is reported as `404` rather than `400` so probing tells you nothing.
 - Errors are `{ "error": "<human readable message>" }`.
 
 ## Endpoints
 
-| Method | Path                                          | Purpose                                      |
-| ------ | --------------------------------------------- | -------------------------------------------- |
-| `GET`  | `/api/boards`                                 | Board directory, most recently updated first |
-| `POST` | `/api/boards`                                 | Create a board                               |
-| `GET`  | `/api/boards/:boardId`                        | Board snapshot                               |
-| `POST` | `/api/boards/:boardId`                        | Apply one command                            |
-| `GET`  | `/api/boards/:boardId/live`                   | WebSocket upgrade                            |
-| `GET`  | `/api/boards/:boardId/cards/:cardId/comments` | Paginated discussion                         |
+| Method | Path                                                 | Purpose                                      |
+| ------ | ---------------------------------------------------- | -------------------------------------------- |
+| `GET`  | `/api/boards`                                        | Board directory, most recently updated first |
+| `POST` | `/api/boards`                                        | Create a board                               |
+| `GET`  | `/api/boards/:boardId`                               | Board snapshot                               |
+| `POST` | `/api/boards/:boardId`                               | Apply one command                            |
+| `GET`  | `/api/boards/:boardId/live`                          | WebSocket upgrade                            |
+| `GET`  | `/api/boards/:boardId/cards/:cardId/comments`        | Paginated discussion                         |
+| `GET`  | `/api/boards/:boardId/cards/:cardId/photos/:photoId` | Inline photo                                 |
 
 ### `GET /api/boards`
 
@@ -40,7 +41,16 @@ Returns a `Snapshot`:
 ```json
 {
   "board": { "id": "…", "title": "…", "revision": 12, "createdAt": 0, "updatedAt": 0 },
-  "lists": [{ "id": "…", "boardId": "…", "title": "To do", "color": "gray", "position": "a0" }],
+  "lists": [
+    {
+      "id": "…",
+      "boardId": "…",
+      "title": "To do",
+      "color": "gray",
+      "icon": "none",
+      "position": "a0"
+    }
+  ],
   "cards": [{ "id": "…", "listId": "…", "position": "a0", "version": 1, "labels": [] }]
 }
 ```
@@ -97,32 +107,49 @@ Returns the newest comments first, 30 per page:
 
 Pass the `revision` of the oldest item you hold as `before` to fetch the previous page. An invalid cursor is `400`.
 
+### Attaching photos
+
+For `card.update` or `comment.create`, send a multipart POST to the board URL. Include exactly one string field named `command` containing the JSON command. Use the UUID of each new image as its file field name. Its rich document node looks like this.
+
+```json
+{
+  "type": "image",
+  "attrs": { "id": "32141f03-394c-488d-84c7-d3e03bcaadcd", "alt": "Layout sketch" }
+}
+```
+
+Use up to six JPEG, PNG or WebP images per document, each at most 512 KiB. The server checks file signatures and MIME types. A description may retain its existing images by ID. Removing a reference deletes the corresponding bytes in the same transaction. Each comment owns its own uploads.
+
+### `GET /api/boards/:boardId/cards/:cardId/photos/:photoId`
+
+Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A matching `If-None-Match` returns `304`. A missing photo or a board/card mismatch returns `404` even if the client has a matching tag. A `200` response includes `X-Photo-Cache` with the Worker cache result (`HIT` or `MISS`).
+
 ## Commands
 
 All commands are discriminated on `type` and validated with strict Zod objects, so unknown keys are rejected.
 
-| Command          | Fields                     |
-| ---------------- | -------------------------- |
-| `board.rename`   | `title`                    |
-| `board.delete`   | —                          |
-| `list.create`    | `title`, `color`           |
-| `list.update`    | `id`, `title`, `color`     |
-| `list.move`      | `id`, `beforeId`           |
-| `list.delete`    | `id`                       |
-| `card.create`    | `listId`, `title`          |
-| `card.update`    | `id`, `version`, `fields`  |
-| `card.move`      | `id`, `listId`, `beforeId` |
-| `card.delete`    | `id`                       |
-| `comment.create` | `cardId`, `author`, `body` |
-| `comment.delete` | `cardId`, `id`             |
+| Command          | Fields                                            |
+| ---------------- | ------------------------------------------------- |
+| `board.rename`   | `title`                                           |
+| `board.delete`   | —                                                 |
+| `list.create`    | `title`, `color`, optional `icon`                 |
+| `list.update`    | `id` and at least one of `title`, `color`, `icon` |
+| `list.move`      | `id`, `beforeId`                                  |
+| `list.delete`    | `id`                                              |
+| `card.create`    | `listId`, `title`                                 |
+| `card.update`    | `id`, `version`, `fields`                         |
+| `card.move`      | `id`, `listId`, `beforeId`                        |
+| `card.delete`    | `id`                                              |
+| `comment.create` | `cardId`, `author`, `body`                        |
+| `comment.delete` | `cardId`, `id`                                    |
 
 Notes:
 
 - `beforeId` is the id of the sibling the item should precede, or `null` for the end. Siblings keep their relative order; only the moved item's position changes.
-- `color` is one of `gray`, `blue`, `violet`, `orange`, `green`, `rose`.
+- List appearance uses the keys of `listPalette` and values of `listIcons` in [the shared model](../src/domain/model.ts). New lists default to `icon: "none"`. Label colors use the separate `colors` array. Omitted fields in list updates keep their current values.
 - `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
 - `author` is a free-form display name, 1–36 characters. There is no authentication.
-- `comment.create.body` must contain visible text.
+- `comment.create.body` must contain visible text or an image.
 
 Example:
 
@@ -169,13 +196,13 @@ Any other inbound frame closes the socket with code `1008`. Writes always go thr
 
 ## Status codes
 
-| Code  | When                                                         |
-| ----- | ------------------------------------------------------------ |
-| `400` | Malformed JSON, failed validation, bad comment cursor        |
-| `403` | Cross-origin write                                           |
-| `404` | Unknown board, list or card, or a malformed id               |
-| `409` | Stale card version, or the destination of a move disappeared |
-| `413` | Body over 128 KiB                                            |
-| `415` | Missing or wrong `Content-Type`                              |
-| `426` | Not a WebSocket upgrade                                      |
-| `500` | Unexpected failure; the message is deliberately generic      |
+| Code  | When                                                     |
+| ----- | -------------------------------------------------------- |
+| `400` | Malformed JSON, failed validation, bad comment cursor    |
+| `403` | Cross-origin write                                       |
+| `404` | Unknown board, list, card or photo, or a malformed id    |
+| `409` | Stale version, missing destination or duplicate photo ID |
+| `413` | Request, command or individual photo over its limit      |
+| `415` | Unsupported content type or mismatched photo signature   |
+| `426` | Not a WebSocket upgrade                                  |
+| `500` | Unexpected failure; the message is deliberately generic  |

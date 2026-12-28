@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="public/mark.svg" alt="" width="72" height="72">
+<img src="public/favicon.svg" alt="" width="72" height="72">
 
 # OpenBoard
 
@@ -15,9 +15,10 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 - **Live collaboration** — changes fan out through a hibernating Durable Object WebSocket, and the header shows how many people are viewing.
 - **No lost updates** — the server stamps each board with a monotonic revision, and card edits carry a version, so a stale editor gets a clear conflict instead of silently overwriting a teammate.
 - **Reconnecting resumes** — a bounded event log replays the gap; if the gap is too large, one snapshot read catches up.
-- **Rich cards** — descriptions in a Tiptap editor, labels, covers, due dates, checklists and threaded comments.
-- **Cheap ordering** — fractional indexes mean a drag rewrites a single row, not a whole column.
-- **Keyboard first** — `⌘K` / `Ctrl K` to search, `N` for a new card, `B` for boards, `?` for help.
+- **Rich cards** — edit descriptions, labels, covers, due dates and checklists. Paste, drop or choose photos in descriptions and comments.
+- **Custom lists** — drag a heading to reorder a column. Open its three-dot menu to choose a color or icon, rename the list or move it one place.
+- **Keyboard navigation** — use arrows to navigate, `Shift` + arrows to move, `Enter` to open and `M` to choose a card destination. Press `N` in a list and use `Enter` to add cards in succession. `Esc` finishes entry.
+- **Shortcuts** — `⌘K` / `Ctrl K` to search, `B` for boards, `?` for help.
 - **Edge native** — SSR, API and WebSockets served by one Worker. No origin server, no polling.
 
 ## Stack
@@ -43,6 +44,8 @@ bun run dev
 ```
 
 Open the printed URL. `bun run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
+
+For an existing installation, run `bun run db:migrate` locally or `bun run db:migrate:remote` against your configured D1 database before deploying. The photo cache uses the built-in Workers Cache API.
 
 ## Scripts
 

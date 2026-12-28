@@ -73,6 +73,24 @@ describe('live updates', () => {
 })
 
 describe('public command validation', () => {
+  it('accepts independent list appearance edits and keeps card label colors separate', () => {
+    const update = { type: 'list.update', id: list.id }
+    expect(boardCommand.safeParse(update).success).toBe(false)
+    for (const patch of [{ color: 'plum' }, { icon: 'rocket' }, { title: 'Plan' }]) {
+      expect(boardCommand.parse({ ...update, ...patch })).toEqual({ ...update, ...patch })
+    }
+    expect(boardCommand.safeParse({ ...update, icon: 'unavailable' }).success).toBe(false)
+    expect(boardCommand.safeParse({ ...update, color: '#ffff00' }).success).toBe(false)
+    expect(
+      boardCommand.safeParse({
+        type: 'card.update',
+        id: card.id,
+        version: 1,
+        fields: { labels: [{ name: 'Work', color: 'plum' }] },
+      }).success,
+    ).toBe(false)
+  })
+
   it('trims input and supplies a usable default template', () => {
     expect(createBoardInput.parse({ title: '  New work ' })).toEqual({
       title: 'New work',

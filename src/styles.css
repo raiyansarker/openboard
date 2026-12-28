@@ -21,6 +21,22 @@
 }
 
 @layer components {
+  .list-menu {
+    @apply max-h-(--available-height) max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white text-ink shadow-panel [scrollbar-width:thin];
+  }
+  /* Let the picker overlap its parent when neither side has room for a grid. */
+  .list-menu[data-nested][data-side="left"] {
+    translate: max(0px, 100% - var(--available-width)) 0;
+  }
+  .list-menu[data-nested][data-side="right"] {
+    translate: min(0px, var(--available-width) - 100%) 0;
+  }
+  .list-action {
+    @apply flex min-h-9 cursor-pointer items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] font-medium outline-none data-highlighted:bg-soft aria-expanded:bg-soft data-disabled:cursor-default data-disabled:opacity-40 pointer-coarse:min-h-11;
+  }
+  [data-list-id][data-lifted="true"] {
+    @apply rounded-xl bg-ground/95 shadow-panel ring-4 ring-ground/95;
+  }
   .card-surface {
     @apply relative rounded-2xl border border-line bg-white shadow-card;
   }

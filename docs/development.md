@@ -24,6 +24,8 @@ The seed is written with `INSERT OR IGNORE` and only runs against a board still 
 
 Local state lives in `.wrangler/state` and is gitignored. To start from an empty database, delete that directory and run the migrations again.
 
+When upgrading, run `bun run db:migrate` to apply pending local migrations. Migration `0004_photo_revision.sql` gives existing photos a revision of zero for cache keys and ETags. No reseed is needed.
+
 ## Scripts
 
 | Script                             | What it does                                                            |
@@ -59,7 +61,7 @@ Local state lives in `.wrangler/state` and is gitignored. To start from an empty
 bun run test:e2e
 ```
 
-Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two specs run in parallel: `board.spec.ts` drives the UI (creating boards, editing cards, dragging, discussion) and `worker.spec.ts` exercises the HTTP and WebSocket contract directly.
+Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two workers share the suite. `board.spec.ts` and `interactions.spec.ts` cover board actions, drag, touch and keyboard navigation. `photos.spec.ts` covers uploads, cache responses and deletion. `worker.spec.ts` exercises HTTP and WebSocket behavior directly.
 
 Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed browser instead of the bundled one.
 

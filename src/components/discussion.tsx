@@ -1,9 +1,10 @@
-import { MessageSquare, Send, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../client/api'
+import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
-import { fromPlainText, plainText } from '../domain/rich-text'
+import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
+import { Message, Send, Trash } from './icons'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -11,7 +12,8 @@ import { Button } from './ui'
 const displayName = 'openboard:comment-name'
 
 function CommentForm({ cardId }: { cardId: string }) {
-  const { submit } = useWorkspace()
+  const { submit, board } = useWorkspace()
+  const photos = usePhotos(board.id, cardId)
   const { busy, error, run } = useOperation()
   const [name, setName] = useState(() => {
     try {
@@ -22,22 +24,23 @@ function CommentForm({ cardId }: { cardId: string }) {
   })
   const [body, setBody] = useState(() => fromPlainText(''))
   const [key, setKey] = useState(0)
-  const empty = !plainText(body).trim()
+  const empty = !hasContent(body)
   return (
     <form
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault()
-        if (empty || busy) return
+        if (empty || busy || photos.preparing) return
         void run(async () => {
           const author = name.trim() || 'Guest'
-          await submit({ type: 'comment.create', cardId, body, author })
+          await submit({ type: 'comment.create', cardId, body, author }, photos.uploads(body))
           try {
             localStorage.setItem(displayName, name.trim())
           } catch {
             /* Private browsing */
           }
           setBody(fromPlainText(''))
+          photos.reset()
           setKey((k) => k + 1)
         })
       }}
@@ -45,6 +48,7 @@ function CommentForm({ cardId }: { cardId: string }) {
       <RichEditor
         key={key}
         compact
+        photos={photos}
         initial={body}
         onChange={setBody}
         label="Comment"
@@ -60,7 +64,11 @@ function CommentForm({ cardId }: { cardId: string }) {
           placeholder="Guest"
           title="Name shown on your comment"
         />
-        <Button className="min-h-8 px-3 py-1 text-xs" disabled={busy || empty} type="submit">
+        <Button
+          className="min-h-8 px-3 py-1 text-xs"
+          disabled={busy || photos.preparing || empty}
+          type="submit"
+        >
           <Send size={13} /> Post
         </Button>
       </div>
@@ -77,7 +85,7 @@ const timestamp = new Intl.DateTimeFormat('en-US', {
 })
 
 function Comment({ comment }: { comment: CardComment }) {
-  const { submit } = useWorkspace()
+  const { submit, board } = useWorkspace()
   const { busy, run, error } = useOperation()
   const [confirm, setConfirm] = useState(false)
   return (
@@ -105,11 +113,14 @@ function Comment({ comment }: { comment: CardComment }) {
             aria-label="Delete comment"
             onClick={() => setConfirm(true)}
           >
-            <Trash2 size={13} />
+            <Trash size={13} />
           </Button>
         </header>
         <div className="rounded-xl border border-line/80 bg-white px-3 py-2.5">
-          <RichContent value={comment.body} />
+          <RichContent
+            value={comment.body}
+            photoUrl={(id) => photoPath(board.id, comment.cardId, id)}
+          />
         </div>
         {confirm && (
           <div className="mt-2 flex items-center gap-3 text-xs">
@@ -182,7 +193,7 @@ export function Discussion({ card }: { card: Card }) {
       className="flex h-full min-h-0 flex-col gap-4 bg-soft/90 p-4 md:p-5"
     >
       <h3 className="flex h-6 items-center gap-2 text-sm font-semibold">
-        <MessageSquare size={16} /> Comments
+        <Message size={16} /> Comments
         <span className="text-xs text-muted">{commentCount}</span>
       </h3>
       <CommentForm cardId={id} />

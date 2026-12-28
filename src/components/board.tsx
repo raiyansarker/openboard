@@ -1,25 +1,26 @@
 import { Link } from '@tanstack/react-router'
-import {
-  CircleHelp,
-  House,
-  Link2,
-  ListFilter,
-  ListPlus,
-  Menu,
-  Search,
-  Settings2,
-  SquarePlus,
-  X,
-} from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
+import { type BoardTarget, focusItem } from '../client/board-navigation'
 import { useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import type { Snapshot } from '../domain/model'
 import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
+import {
+  Close,
+  Filter,
+  HelpIcon,
+  Home,
+  LinkIcon,
+  ListPlus,
+  MenuIcon,
+  PlusSquare,
+  Search,
+  Sliders,
+} from './icons'
 import { Panels } from './panels'
 import { buttonStyle, CenterPage } from './ui'
 
@@ -27,7 +28,7 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   const live = useBoard(initial)
   const [panel, show] = useState<Panel | null>(null)
   const [filter, setFilter] = useState(noFilter)
-  const [reveal, setReveal] = useState('')
+  const [reveal, setReveal] = useState<BoardTarget>()
   const [notice, setNotice] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const notify = useCallback((message: string) => {
@@ -39,13 +40,16 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
 
   useEffect(() => {
     function shortcuts(event: KeyboardEvent) {
+      const target = event.target
       if (
         panel ||
         event.defaultPrevented ||
+        event.isComposing ||
         event.altKey ||
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        event.target instanceof HTMLSelectElement
+        !(target instanceof HTMLElement) ||
+        target.isContentEditable ||
+        target.closest('input, textarea, select, [role="menu"], [role="dialog"]') ||
+        document.querySelector('main[data-dragging=true]')
       )
         return
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -53,13 +57,28 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
         show({ kind: 'search' })
       }
       if (event.metaKey || event.ctrlKey) return
+      if (event.key.startsWith('Arrow') && (target === document.body || target.matches('main'))) {
+        const first = live.lists[0]
+        if (first) {
+          event.preventDefault()
+          focusItem({ type: 'list', id: first.id })
+        }
+        return
+      }
       if (event.key === '?') show({ kind: 'help' })
-      if (event.key === 'n') show({ kind: 'new-card' })
+      if (event.key === 'n') {
+        event.preventDefault()
+        const add = target
+          .closest('[data-list-id]')
+          ?.querySelector<HTMLButtonElement>('[data-new-card]')
+        if (add) add.click()
+        else show({ kind: 'new-card' })
+      }
       if (event.key === 'b') show({ kind: 'boards' })
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
-  }, [panel])
+  }, [panel, live.lists])
 
   async function submit(command: Command, files?: PhotoFiles) {
     const event = await live.submit(command, files)
@@ -68,28 +87,24 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
     // interrupt someone who is reading a different part of the board.
     if (
       change.kind === 'card.put' &&
-      (command.type === 'card.create' || (command.type === 'card.move' && panel?.kind === 'move'))
+      ((command.type === 'card.create' && panel?.kind === 'new-card') ||
+        (command.type === 'card.move' && panel?.kind === 'move'))
     ) {
-      setReveal(`[data-card-id="${change.card.id}"]`)
+      setReveal({ type: 'card', id: change.card.id })
     }
-    if (
-      change.kind === 'list.put' &&
-      (command.type === 'list.create' || command.type === 'list.move')
-    ) {
-      setReveal(`[data-list-id="${change.list.id}"]`)
-    }
+    if (change.kind === 'list.put' && command.type === 'list.create')
+      setReveal({ type: 'list', id: change.list.id })
     return event
   }
 
   useEffect(() => {
     if (!reveal || panel) return
     const frame = requestAnimationFrame(() => {
-      document.querySelector(reveal)?.scrollIntoView({
-        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-        block: 'nearest',
-        inline: 'nearest',
-      })
-      setReveal('')
+      focusItem(
+        reveal,
+        matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      )
+      setReveal(undefined)
     })
     return () => cancelAnimationFrame(frame)
   }, [reveal, panel])
@@ -129,13 +144,13 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const filtering = filter.done !== 'all' || !!filter.label || filter.dated
   const actions = [
-    { label: 'All boards', Icon: House, panel: 'boards' },
+    { label: 'All boards', Icon: Home, panel: 'boards' },
     { label: 'Search cards', Icon: Search, panel: 'search' },
-    { label: 'Filter cards', Icon: ListFilter, panel: 'filter' },
-    { label: 'New card', Icon: SquarePlus, panel: 'new-card', divider: true },
+    { label: 'Filter cards', Icon: Filter, panel: 'filter' },
+    { label: 'New card', Icon: PlusSquare, panel: 'new-card', divider: true },
     { label: 'New list', Icon: ListPlus, panel: 'list' },
-    { label: 'Board settings', Icon: Settings2, panel: 'settings' },
-    { label: 'Help & shortcuts', Icon: CircleHelp, panel: 'help', divider: true },
+    { label: 'Board settings', Icon: Sliders, panel: 'settings' },
+    { label: 'Help & shortcuts', Icon: HelpIcon, panel: 'help', divider: true },
   ] as const
   return (
     <>
@@ -147,7 +162,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
           className="grid size-10 place-items-center rounded-full bg-charcoal text-white shadow-float md:hidden"
           onClick={() => setMobileOpen(!mobileOpen)}
         >
-          {mobileOpen ? <X /> : <Menu />}
+          {mobileOpen ? <Close /> : <MenuIcon />}
         </button>
         <BoardSwitcher open={boardsOpen} />
         <div className="flex items-center gap-4 justify-self-end">
@@ -174,7 +189,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
             onClick={() => show({ kind: 'share' })}
             aria-label="Share board"
           >
-            <Link2 size={17} />
+            <LinkIcon size={17} />
             <span className="hidden sm:inline">Share</span>
           </button>
         </div>
@@ -194,7 +209,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
           mobileOpen && 'flex',
         )}
       >
-        <img alt="OpenBoard" src="/mark.svg" width="36" height="36" />
+        <img alt="OpenBoard" src="/mark.svg" width="24" height="22" className="my-1.5 shrink-0" />
         <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />
         {actions.map(({ label, Icon, panel, ...item }) => (
           <div key={label} className="flex flex-col items-center gap-1">
@@ -211,7 +226,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
                 show(panel === 'boards' && boardsOpen ? null : { kind: panel })
               }}
             >
-              <Icon size={18} strokeWidth={1.8} />
+              <Icon size={18} />
               <span className="pointer-events-none absolute left-14 w-max rounded-lg bg-ink px-2.5 py-1.5 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100">
                 {label}
               </span>
@@ -222,7 +237,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
       {filtering && (
         <div className="mx-auto mb-4 flex max-w-[90vw] items-center rounded-full bg-violet-100 p-1 text-[13px] font-semibold text-accent [&_button]:flex [&_button]:items-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:px-2 [&_button]:py-1 hover:[&_button]:bg-violet-200">
           <button type="button" onClick={() => show({ kind: 'filter' })}>
-            <ListFilter size={15} />{' '}
+            <Filter size={15} />{' '}
             {[
               filter.done === 'all' ? '' : filter.done === 'done' ? 'Complete' : 'Incomplete',
               filter.label,
@@ -232,7 +247,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
               .join(' · ')}
           </button>
           <button type="button" onClick={() => setFilter(noFilter)} aria-label="Clear filters">
-            <X size={15} />
+            <Close size={15} />
           </button>
         </div>
       )}

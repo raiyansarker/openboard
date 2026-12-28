@@ -1,4 +1,5 @@
 import {
+  type Announcements,
   type CollisionDetection,
   DndContext,
   type DragEndEvent,
@@ -12,34 +13,44 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import {
-  AlignLeft,
-  ArrowRightLeft,
-  CalendarDays,
-  Check,
-  Ellipsis,
-  Image as ImageIcon,
-  ListPlus,
-  MessageSquare,
-  Plus,
-  SquareCheckBig,
-  X,
-} from 'lucide-react'
+import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { errorText } from '../client/api'
-import { matches, noFilter, useWorkspace } from '../client/workspace'
+import { type BoardTarget, boardStep, focusItem } from '../client/board-navigation'
+import { matches, useWorkspace } from '../client/workspace'
+import type { Command } from '../domain/commands'
 import type { BoardList, Card } from '../domain/model'
-import { groupCards, type Placement } from '../domain/placement'
+import { groupCards, listMove, type Placement, projectLists } from '../domain/placement'
 import { photosIn } from '../domain/rich-text'
-import { ListIconGlyph } from './list-icons'
-import { ListMark, Tag, useOperation } from './primitives'
+import { CardComposer } from './card-composer'
+import {
+  AlignLeft,
+  Calendar,
+  Check,
+  CheckboxChecked,
+  Image as ImageIcon,
+  ListPlus,
+  Message,
+  Plus,
+} from './icons'
+import { ListMenu } from './list-menu'
+import { ListMark, Tag } from './primitives'
 import { Button } from './ui'
 
-type Target = { listId: string; beforeId: string | null }
+type Move = Extract<Command, { type: 'card.move' | 'list.move' }>
+type Navigate = (event: KeyboardEvent<HTMLButtonElement>, list: BoardList, card?: Card) => void
 
 const glide = { duration: 0.21, ease: [0.22, 0.72, 0.18, 1] } as const
+
+const announcements: Announcements = {
+  onDragStart: ({ active }) => `Picked up ${active.data.current?.title}.`,
+  onDragOver: ({ over }) => over?.data.current?.destination,
+  onDragEnd: ({ active, over }) =>
+    over ? `Dropped ${active.data.current?.title}.` : 'Move canceled.',
+  onDragCancel: () => 'Move canceled.',
+}
 
 // The overlay's child is lifted and tilted. Measure its untransformed wrapper
 // so the last frame lines up with the real card, including its width and shadow.
@@ -76,9 +87,27 @@ const landCard: DropAnimation = async ({ active, dragOverlay }) => {
 
 // Measure logical slots, not animated card rectangles. The dragged card is
 // skipped so its own placeholder can't change the target under the pointer.
-const locateSlot: CollisionDetection = ({ pointerCoordinates, droppableContainers, active }) => {
+const locateSlot: CollisionDetection = ({
+  pointerCoordinates,
+  droppableContainers,
+  droppableRects,
+  active,
+}) => {
   if (!pointerCoordinates) return []
   const { x, y } = pointerCoordinates
+  if (active.data.current?.kind === 'list') {
+    // DnD Kit measures the untransformed columns. The closest slot stays
+    // stable while other columns slide aside, even over a card or a gap.
+    let nearest: { id: string | number; distance: number } | undefined
+    for (const container of droppableContainers) {
+      if (container.data.current?.kind !== 'list') continue
+      const rect = droppableRects.get(container.id)
+      if (!rect || y < rect.top - 12 || y > rect.bottom) continue
+      const distance = Math.abs(x - (rect.left + rect.width / 2))
+      if (!nearest || distance < nearest.distance) nearest = { id: container.id, distance }
+    }
+    return nearest && x >= 0 && x <= window.innerWidth ? [nearest] : []
+  }
   for (const container of droppableContainers) {
     if (!container.data.current?.stack) continue
     const stack = container.node.current
@@ -101,19 +130,39 @@ export function Columns() {
   const { lists, cards, board, filter, show, submit, notify } = useWorkspace()
   const [dragging, setDragging] = useState<string>()
   const [preview, setPreview] = useState<Placement>()
-  const [pending, setPending] = useState<Placement>()
+  const [pending, setPending] = useState<Move>()
+  const [focus, setFocus] = useState<BoardTarget>()
+  const [announcement, announce] = useState('')
   const reduceMotion = useReducedMotion()
-  const [composer, setComposer] = useState<string>()
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 7 } }),
   )
   const active = cards.find((card) => card.id === dragging)
-  const groups = groupCards(lists, cards, preview ?? pending)
+  const order = projectLists(lists, pending?.type === 'list.move' ? pending : undefined)
+  const groups = groupCards(
+    lists,
+    cards,
+    preview ?? (pending?.type === 'card.move' ? pending : undefined),
+  )
+  for (const [id, items] of groups)
+    groups.set(
+      id,
+      items.filter((card) => matches(card, filter)),
+    )
+
+  // Moving between columns remounts a card. Restore focus for local actions
+  // and keep the moved heading visible after edge scrolling on touch screens.
+  useLayoutEffect(() => {
+    if (focus) {
+      focusItem(focus)
+      setFocus(undefined)
+    }
+  }, [focus])
 
   function placement({ active, over }: DragOverEvent): Placement | undefined {
-    const target = over?.data.current as Target | undefined
-    if (!target) return
+    const target = over?.data.current
+    if (!target || target.kind === 'list' || active.data.current?.kind === 'list') return
     return { id: String(active.id), listId: target.listId, beforeId: target.beforeId }
   }
 
@@ -122,21 +171,70 @@ export function Columns() {
     setPreview(undefined)
   }
 
-  async function drop(event: DragEndEvent) {
-    const move = placement(event)
-    cancelDrag()
-    if (!move) return
-    const siblings = cards.filter((card) => card.listId === move.listId)
-    const index = siblings.findIndex((card) => card.id === move.id)
-    if (index >= 0 && (siblings[index + 1]?.id ?? null) === move.beforeId) return
-    setPending(move)
+  async function move(command?: Move, reveal = false) {
+    if (!command || pending) return
+    if (command.type === 'card.move') {
+      const siblings = cards.filter((card) => card.listId === command.listId)
+      const index = siblings.findIndex((card) => card.id === command.id)
+      if (index >= 0 && (siblings[index + 1]?.id ?? null) === command.beforeId) return
+    }
+    const target: BoardTarget = {
+      type: command.type === 'list.move' ? 'list' : 'card',
+      id: command.id,
+    }
+    if (reveal) setFocus(target)
+    setPending(command)
     try {
-      await submit({ type: 'card.move', ...move })
+      const { change } = await submit(command)
+      if (reveal && change.kind === 'list.put') {
+        const index = projectLists(lists, command).findIndex((list) => list.id === command.id)
+        announce(`${change.list.title} moved to column ${index + 1} of ${lists.length}.`)
+      }
+      if (reveal && change.kind === 'card.put') {
+        const destination = lists.find((list) => list.id === change.card.listId)
+        if (destination) announce(`${change.card.title} moved in ${destination.title}.`)
+      }
     } catch (error) {
       notify(errorText(error))
+      if (reveal) setFocus(target)
     } finally {
       setPending(undefined)
     }
+  }
+
+  function drop(event: DragEndEvent) {
+    cancelDrag()
+    const { active, over } = event
+    if (active.data.current?.kind === 'list') {
+      if (over?.data.current?.kind !== 'list') return
+      void move(
+        listMove(
+          lists,
+          String(active.id),
+          lists.findIndex((list) => list.id === over.id),
+        ),
+        true,
+      )
+    } else {
+      const destination = placement(event)
+      if (destination) void move({ type: 'card.move', ...destination })
+    }
+  }
+
+  const navigate: Navigate = (event, list, card) => {
+    if (dragging || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+      return
+    if (card && event.key === 'm') {
+      event.preventDefault()
+      show({ kind: 'move', id: card.id })
+      return
+    }
+    if (!event.key.startsWith('Arrow') && event.key !== 'Home' && event.key !== 'End') return
+    event.preventDefault()
+    const step = boardStep(order, groups, list, card, event.key, event.shiftKey)
+    if (!step) return
+    if (step.type === 'list.move' || step.type === 'card.move') void move(step, true)
+    else focusItem(step)
   }
 
   if (!lists.length)
@@ -155,6 +253,12 @@ export function Columns() {
     <MotionConfig reducedMotion="user" transition={{ layout: glide }}>
       <DndContext
         id="board"
+        accessibility={{
+          announcements,
+          screenReaderInstructions: {
+            draggable: 'Use arrow keys to navigate. Hold Shift with arrows to move a list or card.',
+          },
+        }}
         sensors={sensors}
         collisionDetection={locateSlot}
         autoScroll={{ threshold: { x: 0.04, y: 0.1 } }}
@@ -166,67 +270,24 @@ export function Columns() {
         <motion.main
           layoutScroll
           aria-label={board.title}
-          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3 items-start gap-3.5 overflow-x-auto overflow-y-hidden overscroll-x-contain px-3.5 [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:gap-4 md:pr-5 md:pl-20"
-          data-dragging={!!active}
+          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3.5 items-start gap-(--list-gap) overflow-x-auto overflow-y-hidden overscroll-x-contain px-3.5 [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem] md:pr-5 md:pl-20"
+          data-dragging={!!dragging}
         >
-          {lists.map((list) => {
-            const items = (groups.get(list.id) ?? []).filter((card) => matches(card, filter))
-            return (
-              <motion.section
-                layout="position"
+          <SortableContext
+            items={order.map((list) => list.id)}
+            strategy={horizontalListSortingStrategy}
+          >
+            {order.map((list) => (
+              <Column
                 key={list.id}
-                className="flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-75 sm:flex-[1_0_15rem]"
-                data-list-id={list.id}
-                aria-label={list.title}
-              >
-                <header className="mb-2 flex h-8 shrink-0 items-center pl-1 [&>button]:size-7">
-                  <ListMark color={list.color} />
-                  <ListIconGlyph icon={list.icon} className="ml-1.5 shrink-0 text-stone-500" />
-                  <h2
-                    className="ml-2 truncate text-[15px] font-bold tracking-tight"
-                    title={list.title}
-                  >
-                    {list.title}
-                  </h2>
-                  <span className="mr-auto ml-2 min-w-4.5 rounded-md bg-[#e6e6e1] px-1 text-center text-[11px]/4.5 font-semibold text-muted">
-                    {items.length}
-                  </span>
-                  <Button
-                    variant="icon"
-                    aria-label={`Add card to ${list.title}`}
-                    onClick={() => setComposer(list.id)}
-                  >
-                    <Plus size={18} />
-                  </Button>
-                  <Button
-                    variant="icon"
-                    aria-label={`Edit list ${list.title}`}
-                    onClick={() => show({ kind: 'list', id: list.id })}
-                  >
-                    <Ellipsis size={19} />
-                  </Button>
-                </header>
-                <CardStack listId={list.id}>
-                  {items.map((card) => (
-                    <CardTile key={card.id} card={card} list={list} disabled={!!pending} />
-                  ))}
-                  {composer === list.id ? (
-                    <Composer list={list} close={() => setComposer(undefined)} />
-                  ) : (
-                    <motion.div layout="position" className="relative min-h-12 flex-1">
-                      <button
-                        type="button"
-                        className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
-                        onClick={() => setComposer(list.id)}
-                      >
-                        <Plus size={16} /> Add a card
-                      </button>
-                    </motion.div>
-                  )}
-                </CardStack>
-              </motion.section>
-            )
-          })}
+                list={list}
+                items={groups.get(list.id) ?? []}
+                disabled={!!pending}
+                move={(index) => void move(listMove(lists, list.id, index), true)}
+                navigate={navigate}
+              />
+            ))}
+          </SortableContext>
           <button
             type="button"
             className="flex h-8.5 w-32 shrink-0 snap-end items-center justify-center gap-1.5 rounded-lg border border-dashed border-stone-300 bg-white/40 text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
@@ -235,25 +296,152 @@ export function Columns() {
             <Plus size={17} /> Add a list
           </button>
         </motion.main>
-        <DragOverlay className="pointer-events-none" dropAnimation={reduceMotion ? null : landCard}>
-          {active && (
-            <div aria-hidden="true" className="card-surface lifted-card">
-              <CardContents card={active} />
-              <span className="absolute right-1.5 bottom-1 size-9">
-                <CompletionMark done={active.completed} />
-              </span>
-            </div>
-          )}
-        </DragOverlay>
+        {/* Sortable moves the real column under the pointer when no overlay is mounted. */}
+        {(!dragging || active) && (
+          <DragOverlay
+            className="pointer-events-none"
+            dropAnimation={reduceMotion ? null : landCard}
+          >
+            {active && (
+              <div aria-hidden="true" className="card-surface lifted-card">
+                <CardContents card={active} />
+                <span className="absolute right-1.5 bottom-1 size-9">
+                  <CompletionMark done={active.completed} />
+                </span>
+              </div>
+            )}
+          </DragOverlay>
+        )}
       </DndContext>
+      <div className="sr-only" role="status">
+        {announcement}
+      </div>
     </MotionConfig>
   )
 }
 
-function CardStack({ listId, children }: { listId: string; children: ReactNode }) {
+function Column({
+  list,
+  items,
+  disabled,
+  move,
+  navigate,
+}: {
+  list: BoardList
+  items: Card[]
+  disabled: boolean
+  move: (index: number) => void
+  navigate: Navigate
+}) {
+  const { lists, show } = useWorkspace()
+  const [composing, setComposing] = useState(false)
+  const reduceMotion = useReducedMotion()
+  const sortable = lists.length > 1
+  const {
+    listeners,
+    setActivatorNodeRef,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+    index,
+    attributes,
+  } = useSortable({
+    id: list.id,
+    data: { kind: 'list', title: list.title, destination: `Column ${list.title}` },
+    disabled: disabled || !sortable,
+    transition: reduceMotion ? null : { duration: 200, easing: `cubic-bezier(${glide.ease})` },
+  })
+
+  // Moving the real column beyond the last slot would grow scrollWidth
+  // on every frame of edge scrolling. Bound it to the existing columns.
+  const step = '(100% + var(--list-gap))'
+  const offset =
+    isDragging && transform
+      ? `clamp(${-index} * ${step}, ${transform.x}px, ${lists.length - index - 1} * ${step})`
+      : `${transform?.x}px`
+
+  function add() {
+    if (composing) {
+      document.querySelector<HTMLElement>(`[data-list-id="${list.id}"] textarea`)?.focus()
+    }
+    setComposing(true)
+  }
+
+  return (
+    <section
+      ref={setNodeRef}
+      data-list-id={list.id}
+      aria-label={list.title}
+      data-lifted={isDragging}
+      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-75 sm:flex-[1_0_15rem] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing"
+      style={{
+        transform: transform ? `translate3d(${offset},0,0)` : undefined,
+        transition,
+      }}
+    >
+      <header className="mb-2 flex h-8 shrink-0 items-center [&>button]:size-7 pointer-coarse:[&>button]:size-9">
+        <h2 className="min-w-0 flex-1">
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            {...listeners}
+            data-list-handle
+            aria-describedby={attributes['aria-describedby']}
+            aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight N"
+            aria-label={list.title}
+            title={sortable ? `${list.title} · Drag to reorder, click to edit` : 'Edit list'}
+            className={twMerge(
+              'flex h-8 w-full items-center gap-2 rounded-lg px-1 text-left text-[15px] font-bold tracking-tight select-none hover:bg-ink/5 [-webkit-touch-callout:none]',
+              sortable && 'cursor-grab active:cursor-grabbing',
+            )}
+            onClick={() => show({ kind: 'list', id: list.id })}
+            onKeyDown={(event) => navigate(event, list)}
+          >
+            <ListMark color={list.color} icon={list.icon} />
+            <span className="truncate">{list.title}</span>
+            <span className="min-w-4.5 shrink-0 rounded-md bg-[#e6e6e1] px-1 text-center text-[11px]/4.5 font-semibold text-muted">
+              {items.length}
+            </span>
+          </button>
+        </h2>
+        <Button
+          variant="icon"
+          data-new-card
+          title="Add card (N)"
+          aria-label={`Add card to ${list.title}`}
+          onClick={add}
+        >
+          <Plus size={16} />
+        </Button>
+        <ListMenu list={list} add={add} move={move} disabled={disabled} />
+      </header>
+      <CardStack list={list}>
+        {items.map((card) => (
+          <CardTile key={card.id} card={card} list={list} disabled={disabled} navigate={navigate} />
+        ))}
+        {composing ? (
+          <CardComposer listId={list.id} close={() => setComposing(false)} />
+        ) : (
+          <motion.div layout="position" className="relative min-h-12 flex-1">
+            <button
+              type="button"
+              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={add}
+            >
+              <Plus size={15} /> Add a card
+            </button>
+          </motion.div>
+        )}
+      </CardStack>
+    </section>
+  )
+}
+
+function CardStack({ list, children }: { list: BoardList; children: ReactNode }) {
   const { setNodeRef } = useDroppable({
-    id: `end-${listId}`,
-    data: { listId, beforeId: null, stack: true },
+    id: `end-${list.id}`,
+    data: { listId: list.id, beforeId: null, stack: true, destination: `End of ${list.title}` },
   })
   return (
     <motion.div
@@ -266,12 +454,30 @@ function CardStack({ listId, children }: { listId: string; children: ReactNode }
   )
 }
 
-function CardTile({ card, list, disabled }: { card: Card; list: BoardList; disabled: boolean }) {
+function CardTile({
+  card,
+  list,
+  disabled,
+  navigate,
+}: {
+  card: Card
+  list: BoardList
+  disabled: boolean
+  navigate: Navigate
+}) {
   const { show, submit, notify } = useWorkspace()
-  const { isDragging, setNodeRef, listeners } = useDraggable({ id: card.id, disabled })
+  const { isDragging, setNodeRef, listeners } = useDraggable({
+    id: card.id,
+    disabled,
+    data: { title: card.title },
+  })
   const { setNodeRef: dropRef } = useDroppable({
     id: `before-${card.id}`,
-    data: { listId: list.id, beforeId: card.id },
+    data: {
+      listId: list.id,
+      beforeId: card.id,
+      destination: `Before ${card.title} in ${list.title}`,
+    },
   })
 
   async function toggle() {
@@ -299,30 +505,21 @@ function CardTile({ card, list, disabled }: { card: Card; list: BoardList; disab
       )}
     >
       <article
-        className="card-surface group transition-[box-shadow,border-color] hover:border-stone-300 hover:shadow-float data-[dragging=true]:opacity-0"
+        className="card-surface transition-[box-shadow,border-color] hover:border-stone-300 hover:shadow-float data-[dragging=true]:opacity-0"
         data-dragging={isDragging}
         ref={setNodeRef}
       >
         <button
           type="button"
-          className="block w-full rounded-[inherit] text-left select-none [-webkit-touch-callout:none]"
+          className="block w-full cursor-grab rounded-[inherit] text-left select-none active:cursor-grabbing [-webkit-touch-callout:none]"
           {...listeners}
+          data-open-card
+          aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight M N"
           aria-label={card.title}
+          onKeyDown={(event) => navigate(event, list, card)}
           onClick={() => show({ kind: 'card', id: card.id })}
         >
           <CardContents card={card} />
-        </button>
-        <button
-          className={twMerge(
-            'absolute top-2 right-2 grid size-7 place-items-center rounded-lg border border-line/60 bg-white text-charcoal opacity-0 shadow-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-soft',
-            !card.cover && !card.labels.length && !hasCardDetails(card) && 'right-10',
-          )}
-          type="button"
-          title="Move card"
-          aria-label={`Move ${card.title}`}
-          onClick={() => show({ kind: 'move', id: card.id })}
-        >
-          <ArrowRightLeft size={15} />
         </button>
         <button
           type="button"
@@ -342,7 +539,7 @@ function CardTile({ card, list, disabled }: { card: Card; list: BoardList; disab
 function CompletionMark({ done }: { done: boolean }) {
   return (
     <Check
-      strokeWidth={3}
+      strokeWidth={2}
       className={twMerge(
         'absolute right-2.5 bottom-2.5 size-4 rounded-full border-[1.5px] border-stone-300 p-0.5 text-transparent transition-colors',
         done && 'border-transparent bg-[#379773] text-white',
@@ -393,8 +590,7 @@ function CardContents({ card }: { card: Card }) {
         <span
           className={twMerge(
             'max-w-full text-[15px]/5.5 font-semibold tracking-[-0.02em] wrap-anywhere',
-            (!hasDetails || (!cover && !labels.length)) && 'pr-7',
-            !hasDetails && !cover && !labels.length && 'pr-14',
+            !hasDetails && 'pr-7',
           )}
         >
           {title}
@@ -404,13 +600,13 @@ function CardContents({ card }: { card: Card }) {
           <span className="mt-0.5 flex w-full min-h-5 flex-wrap items-center gap-x-3.5 gap-y-1 pr-6 text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&>[data-done=true]]:text-success">
             {dueDate && (
               <span className="tabular-nums" data-done={completed}>
-                <CalendarDays size={14} />
+                <Calendar size={14} />
                 <time dateTime={dueDate}>{dateFormat.format(new Date(dueDate))}</time>
               </span>
             )}
             {!!checklist.length && (
               <span data-done={checked === checklist.length}>
-                <SquareCheckBig size={14} />
+                <CheckboxChecked size={14} />
                 {checked}/{checklist.length}
               </span>
             )}
@@ -427,7 +623,7 @@ function CardContents({ card }: { card: Card }) {
             )}
             {card.commentCount > 0 && (
               <span title="Comments">
-                <MessageSquare size={13} />
+                <Message size={13} />
                 {card.commentCount}
               </span>
             )}
@@ -435,57 +631,5 @@ function CardContents({ card }: { card: Card }) {
         )}
       </span>
     </>
-  )
-}
-
-function Composer({ list, close }: { list: BoardList; close: () => void }) {
-  const { submit, setFilter } = useWorkspace()
-  const { run, busy, error } = useOperation()
-  const input = useRef<HTMLTextAreaElement>(null)
-  const [title, setTitle] = useState('')
-  useEffect(() => {
-    input.current?.focus()
-    input.current?.form?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [])
-  return (
-    <form
-      className="flex shrink-0 flex-col gap-2.5 rounded-2xl border border-accent/40 bg-white p-3 shadow-md [&_textarea]:border-0 [&_textarea]:p-1 [&_textarea]:shadow-none [&_textarea]:ring-0"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!title.trim()) return
-        void run(async () => {
-          await submit({ type: 'card.create', listId: list.id, title })
-          setFilter(noFilter)
-          close()
-        })
-      }}
-    >
-      <textarea
-        ref={input}
-        rows={2}
-        placeholder="Card title"
-        aria-label="Card title"
-        required
-        maxLength={240}
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') close()
-          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            event.currentTarget.form?.requestSubmit()
-          }
-        }}
-      />
-      {error}
-      <div className="flex items-center gap-2">
-        <Button type="submit" disabled={busy}>
-          Add card
-        </Button>
-        <Button variant="icon" onClick={close} aria-label="Cancel">
-          <X size={18} />
-        </Button>
-      </div>
-    </form>
   )
 }

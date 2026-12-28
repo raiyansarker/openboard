@@ -1,12 +1,13 @@
 import { z } from 'zod'
-import { colors, covers, listIcons } from './model'
+import { colors, covers, listColors, listIcons } from './model'
 import { hasContent } from './rich-text'
 import { documentInput } from './validate-document'
 
 export const id = z.uuid()
 const title = z.string().trim().min(1, 'Enter a title.').max(100)
 const color = z.enum(colors)
-const icon = z.enum(listIcons).default('none')
+const listColor = z.enum(listColors)
+const icon = z.enum(listIcons)
 const cardTitle = z.string().trim().min(1, 'Enter a card title.').max(240)
 const beforeId = id.nullable()
 const label = z.strictObject({ name: z.string().trim().min(1).max(32), color })
@@ -42,8 +43,23 @@ const cardFields = z.strictObject({
 export const boardCommand = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.rename'), title }),
   z.strictObject({ type: z.literal('board.delete') }),
-  z.strictObject({ type: z.literal('list.create'), title, color, icon }),
-  z.strictObject({ type: z.literal('list.update'), id, title, color, icon }),
+  z.strictObject({
+    type: z.literal('list.create'),
+    title,
+    color: listColor,
+    icon: icon.default('none'),
+  }),
+  z
+    .strictObject({
+      type: z.literal('list.update'),
+      id,
+      title: title.optional(),
+      color: listColor.optional(),
+      icon: icon.optional(),
+    })
+    .refine(
+      ({ title, color, icon }) => title !== undefined || color !== undefined || icon !== undefined,
+    ),
   z.strictObject({ type: z.literal('list.move'), id, beforeId }),
   z.strictObject({ type: z.literal('list.delete'), id }),
   z.strictObject({ type: z.literal('card.create'), listId: id, title: cardTitle }),

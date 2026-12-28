@@ -7,7 +7,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
-import { type CheckItem, colors, covers, type Label, listIcons } from '../domain/model'
+import { type CheckItem, covers, type Label, listColors, listIcons } from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
 export const boards = sqliteTable(
@@ -30,7 +30,7 @@ export const lists = sqliteTable(
       .notNull()
       .references(() => boards.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
-    color: text('color', { enum: colors }).notNull(),
+    color: text('color', { enum: listColors }).notNull(),
     icon: text('icon', { enum: listIcons }).notNull().default('none'),
     position: text('position').notNull(),
   },
@@ -91,6 +91,9 @@ export const photos = sqliteTable(
       .notNull()
       .references(() => cards.id, { onDelete: 'cascade' }),
     commentId: text('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
+    // The board revision that first stored these bytes. A reused upload ID
+    // must never address a cached copy of an earlier, deleted photo.
+    revision: integer('revision').notNull().default(0),
     mime: text('mime', { enum: photoTypes }).notNull(),
     data: blob('data').notNull(),
   },

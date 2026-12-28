@@ -1,7 +1,7 @@
-import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { useWorkspace } from '../client/workspace'
 import { type CheckItem, type Color, type Cover, covers, type Label } from '../domain/model'
+import { Close, Plus } from './icons'
 import { Swatches, Tag } from './primitives'
 import { Button } from './ui'
 
@@ -90,7 +90,7 @@ export function Checklist({
             aria-label={`Remove ${entry.text}`}
             onClick={() => setItems(items.filter((x) => x.id !== entry.id))}
           >
-            <X size={14} />
+            <Close size={14} />
           </Button>
         </div>
       ))}

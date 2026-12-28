@@ -1,38 +1,26 @@
+import { type KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { noFilter, type Panel, useWorkspace } from '../client/workspace'
+import type { BoardList, Card } from '../domain/model'
+import { BoardMark } from './boards'
 import {
-  closestCenter,
-  DndContext,
-  type DragEndEvent,
-  PointerSensor,
-  useDraggable,
-  useDroppable,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core'
-import {
-  ArrowRightLeft,
   Check,
-  CircleHelp,
   Copy,
-  Globe2,
-  GripVertical,
-  Link2,
-  ListFilter,
+  Edit,
+  Filter,
+  Globe,
+  HelpIcon,
+  LinkIcon,
   ListPlus,
   ListTodo,
-  PencilLine,
+  MoveHorizontal,
+  PlusSquare,
   Search,
-  Settings2,
-  Share2,
-  SquarePlus,
-  Trash2,
-} from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { noFilter, type Panel, useWorkspace } from '../client/workspace'
-import type { BoardList, Card, ListIcon } from '../domain/model'
-import { beforeAt } from '../domain/order'
-import { BoardMark } from './boards'
-import { IconPicker } from './list-icons'
-import { ListMark, Modal, OperationButtons, Swatches, useOperation } from './primitives'
+  ShareIcon,
+  Sliders,
+  Trash,
+} from './icons'
+import { ListAppearance } from './list-menu'
+import { ListMark, Modal, OperationButtons, useOperation } from './primitives'
 import { Button, CheckLine, Hint, PanelForm } from './ui'
 
 const CardEditor = lazy(() => import('./card-editor'))
@@ -95,7 +83,7 @@ function Settings() {
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   return (
-    <Modal icon={Settings2} title="Board settings" onDismiss={close}>
+    <Modal icon={Sliders} title="Board settings" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -129,14 +117,14 @@ function Settings() {
 }
 
 function EditList({ list }: { list?: BoardList }) {
-  const { lists, submit, show } = useWorkspace()
-  const [title, setTitle] = useState(list?.title ?? '')
-  const [color, setColor] = useState(list?.color ?? 'blue')
-  const [icon, setIcon] = useState<ListIcon>(list?.icon ?? 'none')
+  const { submit, show } = useWorkspace()
+  // Untouched fields follow live updates while the editor is open.
+  const [draft, setDraft] = useState<Partial<Pick<BoardList, 'title' | 'color' | 'icon'>>>({})
+  const title = draft.title ?? list?.title ?? ''
+  const color = draft.color ?? list?.color ?? 'blue'
+  const icon = draft.icon ?? list?.icon ?? 'none'
   const { busy, error, run } = useOperation()
   const close = () => show(null)
-  const index = lists.findIndex((other) => other.id === list?.id)
-  const [position, setPosition] = useState(index)
   return (
     <Modal
       icon={list ? ListTodo : ListPlus}
@@ -148,17 +136,8 @@ function EditList({ list }: { list?: BoardList }) {
           e.preventDefault()
           void run(async () => {
             if (!list) await submit({ type: 'list.create', title, color, icon })
-            else {
-              if (title !== list.title || color !== list.color || icon !== list.icon) {
-                await submit({ type: 'list.update', id: list.id, title, color, icon })
-              }
-              if (index !== position) {
-                await submit({
-                  type: 'list.move',
-                  id: list.id,
-                  beforeId: beforeAt(lists, list.id, position),
-                })
-              }
+            else if (title !== list.title || color !== list.color || icon !== list.icon) {
+              await submit({ type: 'list.update', id: list.id, ...draft })
             }
             close()
           })
@@ -172,35 +151,20 @@ function EditList({ list }: { list?: BoardList }) {
             maxLength={100}
             placeholder="List name"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
         </label>
-        <fieldset>
-          <legend>List color</legend>
-          <Swatches value={color} onSelect={setColor} />
-        </fieldset>
-        <fieldset>
-          <legend>List icon</legend>
-          <IconPicker value={icon} onSelect={setIcon} />
-        </fieldset>
-        {list && lists.length > 1 && (
-          <fieldset>
-            <legend>Position</legend>
-            <PositionPicker
-              lists={lists}
-              currentId={list.id}
-              value={position}
-              onChange={setPosition}
-            />
-          </fieldset>
-        )}
-        {error}
-        <div className="flex items-center justify-between gap-2">
-          {list && <DeleteButton kind="delete-list" id={list.id} />}
-          <OperationButtons busy={busy} onCancel={close}>
-            {list ? 'Save' : 'Add list'}
-          </OperationButtons>
+        <div className="flex flex-wrap gap-2">
+          <ListAppearance
+            color={color}
+            icon={icon}
+            change={(patch) => setDraft({ ...draft, ...patch })}
+          />
         </div>
+        {error}
+        <OperationButtons busy={busy} onCancel={close}>
+          {list ? 'Save' : 'Add list'}
+        </OperationButtons>
       </PanelForm>
     </Modal>
   )
@@ -214,10 +178,12 @@ function NewCard({ listId }: { listId?: string }) {
   const close = () => show(null)
   if (!lists.length) return <EditList />
   return (
-    <Modal icon={SquarePlus} title="New card" onDismiss={close}>
+    <Modal icon={PlusSquare} title="New card" onDismiss={close}>
       <PanelForm
+        className="gap-3"
         onSubmit={(e) => {
           e.preventDefault()
+          if (!title.trim()) return
           void run(async () => {
             await submit({ type: 'card.create', title, listId: list })
             setFilter(noFilter)
@@ -225,31 +191,33 @@ function NewCard({ listId }: { listId?: string }) {
           })
         }}
       >
-        <label>
-          Card title
-          <input
-            data-focus
-            required
-            maxLength={240}
-            placeholder="What needs doing?"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <label>
-          List
-          <select value={list} onChange={(e) => setList(e.target.value)}>
+        <input
+          data-focus
+          aria-label="Card title"
+          required
+          maxLength={240}
+          placeholder="Card title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        {error}
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="List"
+            className="flex-1 truncate"
+            value={list}
+            onChange={(e) => setList(e.target.value)}
+          >
             {lists.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.title}
               </option>
             ))}
           </select>
-        </label>
-        {error}
-        <OperationButtons busy={busy} onCancel={close}>
-          Add card
-        </OperationButtons>
+          <Button type="submit" disabled={busy || !title.trim()}>
+            Add card
+          </Button>
+        </div>
       </PanelForm>
     </Modal>
   )
@@ -265,7 +233,7 @@ function MoveCard({ card }: { card: Card }) {
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   return (
-    <Modal icon={ArrowRightLeft} title="Move card" onDismiss={close}>
+    <Modal icon={MoveHorizontal} title="Move card" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -327,7 +295,7 @@ export function DeleteButton({
       aria-label={kind.replace('-', ' ')}
       onClick={() => show({ kind, id })}
     >
-      <Trash2 size={17} />
+      <Trash size={17} />
     </Button>
   )
 }
@@ -345,7 +313,7 @@ function DeleteItem({
   const { busy, error, run } = useOperation()
   const close = () => show(null)
   return (
-    <Modal icon={Trash2} title={`Delete ${type}?`} onDismiss={close}>
+    <Modal icon={Trash} title={`Delete ${type}?`} onDismiss={close}>
       <div className="flex flex-col gap-5">
         <p>
           “{title}”{type !== 'card' && ' and all its contents'} will be permanently removed for
@@ -393,9 +361,23 @@ function FindCard() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   )
+  function navigate(event: KeyboardEvent<HTMLFieldSetElement>) {
+    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
+    const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'))
+    const current = entries.indexOf(event.target as HTMLElement)
+    if (event.key === 'Enter' && current === 0) {
+      event.preventDefault()
+      entries[1]?.click()
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    entries[(current + step + entries.length) % entries.length]?.focus()
+  }
+
   return (
     <Modal icon={Search} title="Search cards" onDismiss={() => show(null)}>
-      <div className="flex flex-col gap-5">
+      <fieldset className="flex min-w-0 flex-col gap-5" onKeyDown={navigate}>
         <label className="relative [&>svg]:absolute [&>svg]:top-3 [&>svg]:left-3 [&>svg]:text-muted [&>input]:pl-10">
           <Search size={17} />
           <input
@@ -422,7 +404,7 @@ function FindCard() {
             </button>
           ))}
         </div>
-      </div>
+      </fieldset>
     </Modal>
   )
 }
@@ -433,7 +415,7 @@ function Filters() {
   const [options, setOptions] = useState(filter)
   const close = () => show(null)
   return (
-    <Modal icon={ListFilter} title="Filter cards" onDismiss={close}>
+    <Modal icon={Filter} title="Filter cards" onDismiss={close}>
       <PanelForm
         onSubmit={(e) => {
           e.preventDefault()
@@ -516,14 +498,14 @@ function Share() {
   }
 
   return (
-    <Modal icon={Share2} title="Share board" onDismiss={() => show(null)}>
+    <Modal icon={ShareIcon} title="Share board" onDismiss={() => show(null)}>
       <div className="space-y-5">
         <div className="flex items-center gap-3">
           <BoardMark id={board.id} className="h-12 w-17 rounded-xl" />
           <div className="min-w-0">
             <h3 className="text-base font-bold tracking-tight wrap-anywhere">{board.title}</h3>
             <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-              <Globe2 size={14} /> Public board
+              <Globe size={14} /> Public board
             </div>
           </div>
         </div>
@@ -531,11 +513,11 @@ function Share() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="text-[13px] font-semibold">Anyone with the link</span>
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-              <PencilLine size={13} /> Can edit
+              <Edit size={13} /> Can edit
             </span>
           </div>
           <div className="flex items-center gap-1 rounded-xl border border-line bg-soft p-1 focus-within:border-accent/50">
-            <Link2 size={16} className="ml-2 text-muted" />
+            <LinkIcon size={16} className="ml-2 text-muted" />
             <input
               aria-label="Board link"
               ref={input}
@@ -582,127 +564,43 @@ function Share() {
   )
 }
 
+const shortcuts = [
+  ['Navigate lists and cards', '← ↑ ↓ →'],
+  ['Jump to first or last', 'Home / End'],
+  ['Move a list or card', 'Shift + arrows'],
+  ['Open a card or edit a list', 'Enter'],
+  ['Move card to a position', 'M'],
+  ['Add a card', 'N'],
+  ['Search cards', '⌘ / Ctrl + K'],
+  ['Switch boards', 'B'],
+  ['Cancel or close', 'Esc'],
+  ['Keyboard shortcuts', '?'],
+] as const
+
 function Help() {
   const { show } = useWorkspace()
   return (
-    <Modal icon={CircleHelp} title="Using OpenBoard" onDismiss={() => show(null)}>
-      <div className="flex flex-col gap-5">
+    <Modal icon={HelpIcon} title="Using OpenBoard" onDismiss={() => show(null)}>
+      <div className="space-y-4">
         <p>
-          Open a card to edit it, add a checklist or choose a cover. Drag it between lists or use
-          Move card to pick its position.
+          Drag a list by its heading or drag a card into place. On touchscreens, hold briefly before
+          dragging. Use the three dots to change a list’s color or icon.
         </p>
         <p>
-          Use the menu beside a list name to rename or reorder it. Select the board name to switch
-          boards or create one.
+          Press an arrow key to start navigating. Press N in a list to add cards there. Enter adds a
+          card and keeps the field ready for the next one.
         </p>
-        <dl className="grid grid-cols-[1fr_auto] items-center gap-4 border-t border-line pt-4 text-left [&_dd]:text-right">
-          <dt>All boards</dt>
-          <dd>
-            <kbd>B</kbd>
-          </dd>
-          <dt>New card</dt>
-          <dd>
-            <kbd>N</kbd>
-          </dd>
-          <dt>Search cards</dt>
-          <dd>
-            <kbd>⌘ / Ctrl + K</kbd>
-          </dd>
-          <dt>Keyboard shortcuts</dt>
-          <dd>
-            <kbd>?</kbd>
-          </dd>
+        <dl className="space-y-3 border-t border-line pt-4">
+          {shortcuts.map(([action, keys]) => (
+            <div key={action} className="flex items-center justify-between gap-2">
+              <dt>{action}</dt>
+              <dd className="shrink-0">
+                <kbd>{keys}</kbd>
+              </dd>
+            </div>
+          ))}
         </dl>
       </div>
     </Modal>
-  )
-}
-
-function PositionPicker({
-  lists,
-  currentId,
-  value,
-  onChange,
-}: {
-  lists: BoardList[]
-  currentId: string
-  value: number
-  onChange: (index: number) => void
-}) {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  function drop(event: DragEndEvent) {
-    const over = event.over?.id
-    if (typeof over !== 'string') return
-    const index = lists.findIndex((item) => item.id === over)
-    if (index >= 0) onChange(index)
-  }
-  return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}>
-      <ul className="flex flex-col gap-1">
-        {lists.map((item, index) => (
-          <PositionSlot
-            key={item.id}
-            id={item.id}
-            label={item.title}
-            index={index}
-            draggable={item.id === currentId}
-            target={value === index}
-          />
-        ))}
-      </ul>
-    </DndContext>
-  )
-}
-
-function PositionSlot({
-  id,
-  label,
-  index,
-  draggable,
-  target,
-}: {
-  id: string
-  label: string
-  index: number
-  draggable: boolean
-  target: boolean
-}) {
-  const { setNodeRef: dropRef, isOver } = useDroppable({ id })
-  const {
-    attributes,
-    listeners,
-    setNodeRef: dragRef,
-    transform,
-    isDragging,
-  } = useDraggable({ id: `move-${id}`, disabled: !draggable })
-  return (
-    <li
-      ref={dropRef}
-      className={`flex items-center gap-2 rounded-lg border px-2 py-1.5 text-[13px] ${
-        isOver ? 'border-accent/60 bg-accent/5' : 'border-line/70'
-      } ${isDragging ? 'z-10 shadow-md' : ''}`}
-    >
-      <span className="w-4 text-center text-xs text-muted">{index + 1}</span>
-      <span className={`min-w-0 flex-1 truncate ${target ? 'font-semibold text-accent' : ''}`}>
-        {label}
-      </span>
-      {draggable && (
-        <button
-          type="button"
-          ref={dragRef}
-          style={
-            transform
-              ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` }
-              : undefined
-          }
-          className="cursor-grab touch-none rounded p-1 text-muted hover:bg-soft active:cursor-grabbing"
-          aria-label="Drag to reorder"
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical size={15} />
-        </button>
-      )}
-    </li>
   )
 }

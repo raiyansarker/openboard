@@ -25,7 +25,7 @@ Reads do not need the object. They go straight to D1 through a batched snapshot 
 ## The write path
 
 1. The client posts a command to `POST /api/boards/:boardId`.
-2. `parse` in `src/server/api.ts` checks the origin, the `Content-Type`, a 128 KiB body cap and the Zod schema in `src/domain/commands.ts`. A rejected payload never reaches the room.
+2. `parseCommand` in `src/server/api.ts` checks origin, content type, the 128 KiB command cap and the Zod schema in `src/domain/commands.ts`. For multipart requests the Worker also checks photo count, byte limits, signatures and references in the submitted document.
 3. `changeBoard` forwards the command to the board's Durable Object.
 4. `BoardRoom.apply` enters `blockConcurrencyWhile` and calls `mutate` (`src/db/mutate.ts`).
 5. `mutate` reads the current board, computes positions, and commits with `db.batch([...])` — the board revision bump plus the affected rows in one transactional batch. A failed batch never consumes a revision.
@@ -80,6 +80,14 @@ Two independent counters keep unrelated edits from colliding:
 - `cards.commentsRevision` records the revision of the last comment change. Discussion updates bump that, not `version`, so commenting never invalidates someone's open editor.
 - Moving a card changes only `listId` and `position`, leaving `version` untouched, so a drag never discards unsaved edits.
 
+## Photos and caching
+
+The editor shows local object URLs and prepares large images in the browser. Saving sends only new files still referenced by the document. The room verifies ownership, updates the document and adds or removes photos in a single D1 batch.
+
+The Worker fills the named [Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) cache `openboard-photos` after a successful upload and on read misses. Entries use the board, card, photo and upload revision, with a one-day lifetime in the local data center. No extra Wrangler binding is required.
+
+Each GET verifies ownership and the upload revision in D1 before returning a cached body or a browser `304`. A hit avoids fetching the blob. Deletion makes the previous key inaccessible even in other data centers. A later upload with the same ID gets a new key and ETag. D1 remains the fallback if the cache is unavailable.
+
 ## Drag previews
 
 `groupCards` (`src/domain/placement.ts`) projects a drop onto a copy of the current grouping. It never writes to the store and never invents a rank — the real position is calculated by the server. If a collaborator deletes the destination list mid-drag, the projection is discarded and the canonical order wins.
@@ -88,7 +96,7 @@ Two independent counters keep unrelated edits from colliding:
 
 Dialogs come from [UI SDK](https://ui-sdk.dev). `Modal` in `src/components/primitives.tsx` wraps its `Dialog`, `DialogBackdrop` and `DialogViewport` parts, so focus trapping, Escape, outside presses, scroll locking and returning focus are the library's job. Everything is styled with Tailwind classes on the parts; there is no styled component library, and `Modal` keeps its original props so every panel calls it unchanged.
 
-Drag and drop stays on `@dnd-kit/core`. A drop only produces a command, so the drag layer never writes to D1 and reordering goes through the same gated path as every other mutation.
+Cards use `@dnd-kit/core` and list headings use `@dnd-kit/sortable`. During a list drag the pointer selects the nearest horizontal slot. `projectLists` keeps a drop visible while waiting for the server. Dragging, menu actions and keyboard moves all submit the same `beforeId` commands.
 
 ## Source map
 
@@ -97,6 +105,8 @@ src/
   server.ts               Worker entry: TanStack handler + BoardRoom export
   server/board-room.ts    The per-board Durable Object
   server/api.ts           HTTP handlers, validation, origin checks
+  server/uploads.ts       Bounded request parsing and image type checks
+  server/photos.ts        Photo reads and Worker cache
   server/queries.ts       SSR loaders for the board page and index
   routes/                 TanStack file routes (pages + /api endpoints)
   db/schema.ts            Drizzle tables, indexes, foreign keys

@@ -1,15 +1,15 @@
-import { and, desc, eq, lt, ne, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne, notInArray, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { Command } from '../domain/commands'
 import type { BoardEvent, BoardList, Card, Change } from '../domain/model'
 import { between } from '../domain/order'
-import { type PhotoUpload, plainText } from '../domain/rich-text'
+import { type PhotoUpload, photosIn, plainText, type RichDocument } from '../domain/rich-text'
 import { type Database, findBoard } from './boards'
 import { boards, cards, comments, lists, photos } from './schema'
 
 export class BoardError extends Error {
   constructor(
-    readonly status: 404 | 409,
+    readonly status: 400 | 404 | 409,
     message: string,
   ) {
     super(message)
@@ -86,21 +86,55 @@ export async function mutate(
     return { type: 'change', board, change }
   }
 
-  // Photos travel in the same batch as the document that references them, so a
-  // failed write never leaves an image node pointing at a blob that is not there.
-  function photoWrites(cardId: string, commentId: string | null): BatchItem<'sqlite'>[] {
-    if (!files.length) return []
-    return [
-      db.insert(photos).values(
-        files.map((file) => ({
-          id: file.id,
-          cardId,
-          commentId,
-          mime: file.mime,
-          data: file.data,
-        })),
-      ),
-    ]
+  // A document can keep its own images or attach new uploads. Never let
+  // an ID from another card or a comment stand in for an uploaded file.
+  async function photoWrites(
+    cardId: string,
+    commentId: string | null,
+    document: RichDocument | null,
+  ): Promise<BatchItem<'sqlite'>[]> {
+    const ids = photosIn(document).map(({ attrs }) => attrs.id)
+    const stored = ids.length
+      ? await db
+          .select({ id: photos.id, cardId: photos.cardId, commentId: photos.commentId })
+          .from(photos)
+          .where(inArray(photos.id, ids))
+      : []
+    for (const id of ids) {
+      const previous = stored.find((photo) => photo.id === id)
+      if (files.some((file) => file.id === id)) {
+        if (previous) throw new BoardError(409, 'This photo ID is already in use.')
+      } else if (!previous || previous.cardId !== cardId || previous.commentId !== commentId) {
+        throw new BoardError(400, 'Attach the missing photo before saving.')
+      }
+    }
+    const writes: BatchItem<'sqlite'>[] = []
+    if (!commentId) {
+      writes.push(
+        db
+          .delete(photos)
+          .where(
+            and(
+              eq(photos.cardId, cardId),
+              isNull(photos.commentId),
+              ids.length ? notInArray(photos.id, ids) : undefined,
+            ),
+          ),
+      )
+    }
+    if (files.length) {
+      writes.push(
+        db.insert(photos).values(
+          files.map((file) => ({
+            ...file,
+            cardId,
+            commentId,
+            revision: board.revision,
+          })),
+        ),
+      )
+    }
+    return writes
   }
 
   switch (command.type) {
@@ -123,13 +157,19 @@ export async function mutate(
       }
       return commit({ kind: 'list.put', list }, db.insert(lists).values(list))
     }
-    case 'list.update':
+    case 'list.update': {
+      const { type: _type, id, ...patch } = command
+      const existing = await getList(id)
+      return commit(
+        { kind: 'list.put', list: { ...existing, ...patch } },
+        db.update(lists).set(patch).where(listMatch(id)),
+      )
+    }
     case 'list.move': {
       const existing = await getList(command.id)
-      const patch =
-        command.type === 'list.update'
-          ? { title: command.title, color: command.color, icon: command.icon }
-          : { position: await positionFor(db, lists, listScope, command.beforeId, command.id) }
+      const patch = {
+        position: await positionFor(db, lists, listScope, command.beforeId, command.id),
+      }
       return commit(
         { kind: 'list.put', list: { ...existing, ...patch } },
         db.update(lists).set(patch).where(listMatch(command.id)),
@@ -161,11 +201,7 @@ export async function mutate(
         dueDate: null,
         completed: false,
       }
-      return commit(
-        { kind: 'card.put', card },
-        db.insert(cards).values(card),
-        ...photoWrites(card.id, null),
-      )
+      return commit({ kind: 'card.put', card }, db.insert(cards).values(card))
     }
     case 'card.move': {
       const existing = await getCard(command.id)
@@ -207,7 +243,13 @@ export async function mutate(
       return commit(
         { kind: 'card.put', card: { ...existing, ...patch } },
         db.update(cards).set(patch).where(cardMatch(command.id)),
-        ...photoWrites(command.id, null),
+        ...(description === undefined
+          ? []
+          : await photoWrites(
+              command.id,
+              null,
+              typeof description === 'string' ? null : description,
+            )),
       )
     }
     case 'comment.create':
@@ -219,9 +261,10 @@ export async function mutate(
         commentsRevision: board.revision,
       }
       let write: BatchItem<'sqlite'>
-      let commentId: string | null = null
+      let attachments: BatchItem<'sqlite'>[] = []
       if (creating) {
-        commentId = crypto.randomUUID()
+        const commentId = crypto.randomUUID()
+        attachments = await photoWrites(existing.id, commentId, command.body)
         write = db.insert(comments).values({
           id: commentId,
           cardId: existing.id,
@@ -241,7 +284,7 @@ export async function mutate(
         { kind: 'card.put', card: { ...existing, ...patch } },
         write,
         db.update(cards).set(patch).where(cardMatch(existing.id)),
-        ...photoWrites(existing.id, commentId),
+        ...attachments,
       )
     }
     case 'card.delete': {

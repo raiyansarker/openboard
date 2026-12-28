@@ -1,11 +1,11 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, Check, ChevronDown, Plus, Search } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { api, errorText } from '../client/api'
 import { useWorkspace } from '../client/workspace'
 import { type Board, covers } from '../domain/model'
+import { ArrowLeft, Check, Plus, Search } from './icons'
 import { useOperation } from './primitives'
 import { Button, CenterPage, CheckLine, Hint, PanelForm } from './ui'
 
@@ -13,7 +13,7 @@ export function Welcome() {
   return (
     <CenterPage>
       <div className="w-full max-w-md rounded-3xl border border-line bg-white p-7 text-left shadow-float [&>img]:mb-4 [&>h1]:font-display [&>h1]:text-2xl [&>h1]:font-bold [&>h1]:tracking-tight [&>p]:mt-1 [&>p]:mb-6 [&>p]:text-muted">
-        <img width="44" height="44" src="/mark.svg" alt="" />
+        <img width="44" height="44" src="/favicon.svg" alt="" />
         <h1>OpenBoard</h1>
         <p>Create your first shared board.</p>
         <NewBoard />
@@ -144,10 +144,21 @@ export function BoardSwitcher({ open }: { open: boolean }) {
             /
           </span>
           <span className="truncate text-sm font-semibold">{board.title}</span>
-          <ChevronDown
-            className="text-white/80 transition-transform duration-200 group-aria-expanded:rotate-180"
-            size={16}
-          />
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth="1.5"
+            stroke="currentColor"
+            className="-mx-0.5 size-4 text-white/80 group-aria-expanded:text-white"
+            aria-hidden="true"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9"
+            />
+          </svg>
         </button>
       </h1>
       <AnimatePresence>
@@ -277,7 +288,7 @@ function BoardPicker() {
                 <BoardMark id={entry.id} />
                 <span className="min-w-0 flex-1 wrap-anywhere">{entry.title}</span>
                 {entry.id === board.id && (
-                  <Check className="text-accent" strokeWidth={2.5} size={17} />
+                  <Check className="text-accent" strokeWidth={1.75} size={17} />
                 )}
               </Link>
             ))}

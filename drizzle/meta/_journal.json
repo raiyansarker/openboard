@@ -29,6 +29,13 @@
       "when": 1798477975949,
       "tag": "0003_little_frog_thor",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798479590129,
+      "tag": "0004_photo_revision",
+      "breakpoints": true
     }
   ]
 }

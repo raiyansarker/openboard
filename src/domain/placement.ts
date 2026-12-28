@@ -1,6 +1,27 @@
 import type { BoardList, Card } from './model'
+import { beforeAt } from './order'
 
 export type Placement = { id: string; listId: string; beforeId: string | null }
+export type ListPlacement = Pick<Placement, 'id' | 'beforeId'>
+
+export function listMove(lists: BoardList[], id: string, index: number) {
+  if (!lists[index] || lists[index].id === id || !lists.some((list) => list.id === id)) return
+  return { type: 'list.move', id, beforeId: beforeAt(lists, id, index) } as const
+}
+
+// Keep the drop in place until its revision arrives. A deleted list or
+// neighbour invalidates the preview without disturbing the remaining lists.
+export function projectLists(lists: BoardList[], move?: ListPlacement) {
+  if (!move) return lists
+  const item = lists.find((list) => list.id === move.id)
+  if (!item) return lists
+  const rest = lists.filter((list) => list !== item)
+  const index =
+    move.beforeId === null ? rest.length : rest.findIndex((list) => list.id === move.beforeId)
+  if (index < 0) return lists
+  rest.splice(index, 0, item)
+  return rest
+}
 
 // Project a possible drop without changing the D1 snapshot or inventing a rank.
 // If a collaborator removes the destination, the canonical order wins.

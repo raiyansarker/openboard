@@ -1,19 +1,19 @@
-import {
-  AlignLeft,
-  ArrowRightLeft,
-  CalendarDays,
-  Image,
-  ImagePlus,
-  SquareCheckBig,
-  Tag as TagIcon,
-  Trash2,
-} from 'lucide-react'
-import { type ChangeEvent, useState } from 'react'
+import { useState } from 'react'
+import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
-import { fromPlainText, maxPhotos, photoPath, photosIn, plainText } from '../domain/rich-text'
+import { fromPlainText, plainText } from '../domain/rich-text'
 import { Checklist, CoverPicker, LabelPicker } from './card-fields'
 import { Discussion } from './discussion'
+import {
+  AlignLeft,
+  Calendar,
+  CheckboxChecked,
+  Image,
+  MoveHorizontal,
+  Tag as TagIcon,
+  Trash,
+} from './icons'
 import { ListMark, Tag, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -34,16 +34,14 @@ function content(card: Card) {
 const tools = [
   { label: 'Labels', key: 'labels', icon: TagIcon },
   { label: 'Cover', key: 'cover', icon: Image },
-  { label: 'Checklist', key: 'checklist', icon: SquareCheckBig },
+  { label: 'Checklist', key: 'checklist', icon: CheckboxChecked },
 ] as const
 
 export default function CardEditor({ card }: { card: Card }) {
   const { board, show, submit, lists } = useWorkspace()
   const { busy, error, run } = useOperation()
   const [draft, setDraft] = useState(card)
-  // Photos are held until save, so the bytes and the document that references
-  // them reach the server in one request.
-  const [photos, setPhotos] = useState<{ id: string; file: File }[]>([])
+  const photos = usePhotos(board.id, card.id)
   const [section, setSection] = useState<'cover' | 'labels' | 'checklist' | null>(null)
   const [item, setItem] = useState('')
   const [comments, setComments] = useState(false)
@@ -57,27 +55,8 @@ export default function CardEditor({ card }: { card: Card }) {
     return [...draft.checklist, { id: crypto.randomUUID(), text: item.trim(), done: false }]
   }
 
-  function addPhotos(event: ChangeEvent<HTMLInputElement>) {
-    const room = maxPhotos - photosIn(draft.descriptionDoc).length
-    const files = [...(event.target.files ?? [])].slice(0, Math.max(0, room))
-    event.target.value = ''
-    if (!files.length) return
-    const chosen = files.map((file) => ({ id: crypto.randomUUID(), file }))
-    setPhotos((old) => [...old, ...chosen])
-    setDraft((old) => ({
-      ...old,
-      descriptionDoc: {
-        type: 'doc',
-        content: [
-          ...(old.descriptionDoc?.content ?? fromPlainText(old.description).content),
-          ...chosen.map(({ id }) => ({ type: 'image' as const, attrs: { id, alt: '' } })),
-        ],
-      },
-    }))
-  }
-
   function save(move = false) {
-    if (conflict || busy) return
+    if (conflict || busy || photos.preparing) return
     void run(async () => {
       if (changed) {
         await submit(
@@ -87,9 +66,8 @@ export default function CardEditor({ card }: { card: Card }) {
             version: draft.version,
             fields: { ...content(draft), checklist: withNewItem() },
           },
-          photos,
+          photos.uploads(draft.descriptionDoc),
         )
-        setPhotos([])
       }
       show(move ? { kind: 'move', id: card.id } : null)
     })
@@ -127,16 +105,16 @@ export default function CardEditor({ card }: { card: Card }) {
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin] md:px-6 md:py-5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-muted">
-                {list && <ListMark color={list.color} />}
+                {list && <ListMark color={list.color} icon={list.icon} />}
                 <span className="truncate">{list?.title}</span>
               </div>
               <Button
                 variant="text"
                 className="text-xs text-muted hover:text-ink"
                 onClick={() => save(true)}
-                disabled={busy || conflict || !draft.title.trim()}
+                disabled={busy || photos.preparing || conflict || !draft.title.trim()}
               >
-                <ArrowRightLeft size={14} />
+                <MoveHorizontal size={14} />
                 {changed ? 'Save and move' : 'Move card'}
               </Button>
             </div>
@@ -180,7 +158,7 @@ export default function CardEditor({ card }: { card: Card }) {
                 </Button>
               ))}
               <label className="relative flex-row items-center rounded-lg border border-line">
-                <CalendarDays size={14} className="pointer-events-none absolute left-2.5" />
+                <Calendar size={14} className="pointer-events-none absolute left-2.5" />
                 <input
                   type="date"
                   max="9999-12-31"
@@ -235,23 +213,12 @@ export default function CardEditor({ card }: { card: Card }) {
                   <AlignLeft size={16} />
                   Description
                 </h3>
-                <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-muted hover:bg-soft hover:text-ink">
-                  <ImagePlus size={14} />
-                  Add photo
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    multiple
-                    className="sr-only"
-                    onChange={addPhotos}
-                  />
-                </label>
               </div>
               <RichEditor
                 key={draft.version}
                 label="Description"
                 placeholder="Add a description…"
-                photoUrl={(id) => photoPath(board.id, draft.id, id)}
+                photos={photos}
                 initial={draft.descriptionDoc ?? fromPlainText(draft.description)}
                 onChange={(descriptionDoc) =>
                   setDraft((old) => ({
@@ -281,6 +248,7 @@ export default function CardEditor({ card }: { card: Card }) {
               <Button
                 variant="text"
                 onClick={() => {
+                  photos.reset()
                   setDraft(card)
                   setItem('')
                 }}
@@ -297,12 +265,15 @@ export default function CardEditor({ card }: { card: Card }) {
               aria-label="Delete card"
               onClick={() => show({ kind: 'delete-card', id: card.id })}
             >
-              <Trash2 size={16} />
+              <Trash size={16} />
             </Button>
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" disabled={busy || conflict || !draft.title.trim()}>
+            <Button
+              type="submit"
+              disabled={busy || photos.preparing || conflict || !draft.title.trim()}
+            >
               {busy ? 'Saving…' : 'Save changes'}
             </Button>
           </footer>

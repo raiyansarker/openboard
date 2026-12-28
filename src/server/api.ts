@@ -1,11 +1,10 @@
 import { env } from 'cloudflare:workers'
-import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import type { ZodType } from 'zod'
 import { createBoard, directory, loadBoard, loadComments } from '../db/boards'
-import { cards, photos } from '../db/schema'
 import { boardCommand, type Command, createBoardInput, id } from '../domain/commands'
 import { type PhotoUpload, photosIn, type RichDocument } from '../domain/rich-text'
+import { cacheUploads } from './photos'
 import { json, jsonLimit, parseUploads, readBody, uploadLimit } from './uploads'
 
 function sameOrigin(request: Request) {
@@ -126,43 +125,11 @@ export async function changeBoard(request: Request, boardId: string) {
     parsed.files,
   )
   if ('error' in result) return json({ error: result.error }, result.status)
-  return json(result.event)
-}
-
-/**
- * Serve a stored photo.
- *
- * Only bytes whose signature was checked at upload time are ever served, and
- * always with that detected type, so a crafted file cannot be reflected back as
- * HTML or SVG.
- */
-export async function readPhoto(boardId: string, cardId: string, photoId: string) {
-  if (
-    !id.safeParse(boardId).success ||
-    !id.safeParse(cardId).success ||
-    !id.safeParse(photoId).success
-  ) {
-    return json({ error: 'Photo not found.' }, 404)
+  const { change, board } = result.event
+  if (change.kind === 'card.put' && parsed.files.length) {
+    cacheUploads(request, boardId, change.card.id, board.revision, parsed.files)
   }
-  const row = await drizzle(env.DB)
-    .select({ mime: photos.mime, data: photos.data })
-    .from(photos)
-    .innerJoin(cards, eq(cards.id, photos.cardId))
-    .where(and(eq(photos.id, photoId), eq(photos.cardId, cardId), eq(cards.boardId, boardId)))
-    .get()
-  if (!row) return json({ error: 'Photo not found.' }, 404)
-  // D1 hands blobs back as ArrayBuffer; the column type is `unknown`.
-  const data = row.data as ArrayBuffer
-  return new Response(data, {
-    headers: {
-      'Content-Type': row.mime,
-      'Content-Length': String(data.byteLength),
-      // The bytes for an id never change, so the browser may keep them.
-      'Cache-Control': 'private, max-age=31536000, immutable',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Disposition': 'inline',
-    },
-  })
+  return json(result.event)
 }
 
 export function connect(request: Request, boardId: string) {

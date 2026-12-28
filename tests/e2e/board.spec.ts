@@ -140,9 +140,8 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
     await button(page, 'New list').click()
     await page.getByLabel('List name').fill('Waiting')
     await button(page, 'Add list').click()
-    await button(page, 'Edit list Waiting').click()
-    await page.getByLabel('Position').selectOption({ label: '1' })
-    await button(page, 'Save').click()
+    await button(page, 'List actions for Waiting').click()
+    await page.getByRole('menuitem', { name: 'Move left' }).click()
     await expect(page.getByRole('region').first()).toHaveAccessibleName('Waiting')
     await button(page, 'Filter cards').click()
     await page.getByLabel('Completion').selectOption({ label: 'Complete' })
@@ -151,7 +150,9 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
     await button(page, 'Clear filters').click()
     await page.keyboard.press('Control+k')
     await page.getByRole('searchbox').fill('look')
-    await page.getByRole('dialog').getByText('Look me up').click()
+    await page.getByRole('searchbox').press('ArrowDown')
+    await expect(page.getByRole('dialog').getByRole('button', { name: /Look me up/ })).toBeFocused()
+    await page.keyboard.press('Enter')
     await button(page, 'Delete card').click()
     await button(page, 'Delete card').click()
     await expect(button(page, 'Look me up')).toHaveCount(0)
@@ -168,7 +169,7 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
   }
 })
 
-test('phone layout has a collapsible rail, usable editor and list-position controls', async ({
+test('phone layout has a collapsible rail and usable card editor', async ({
   page,
   initial,
   snapshot,

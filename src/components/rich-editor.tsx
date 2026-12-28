@@ -1,10 +1,11 @@
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
-import { Bold, Italic, List, ListOrdered, Strikethrough } from 'lucide-react'
 import { Fragment, type ReactNode, useMemo } from 'react'
 import { twMerge } from 'tailwind-merge'
-import type { RichDocument, RichNode } from '../domain/rich-text'
-import { photoNode } from './photo-node'
+import type { usePhotos } from '../client/use-photos'
+import { photoTypes, type RichDocument, type RichNode } from '../domain/rich-text'
+import { Bold, ImagePlus, Italic, ListBullet, ListOrdered, Strikethrough } from './icons'
+import { PhotoNode, PhotoPreview } from './photo-node'
 
 const baseExtensions = [
   StarterKit.configure({
@@ -25,7 +26,7 @@ const formatting = [
   { name: 'Bold', mark: 'bold', action: 'toggleBold', icon: Bold },
   { name: 'Italic', mark: 'italic', action: 'toggleItalic', icon: Italic },
   { name: 'Strikethrough', mark: 'strike', action: 'toggleStrike', icon: Strikethrough },
-  { name: 'Bulleted list', mark: 'bulletList', action: 'toggleBulletList', icon: List },
+  { name: 'Bulleted list', mark: 'bulletList', action: 'toggleBulletList', icon: ListBullet },
   { name: 'Numbered list', mark: 'orderedList', action: 'toggleOrderedList', icon: ListOrdered },
 ] as const
 
@@ -38,8 +39,7 @@ type EditorProps = {
   label: string
   placeholder: string
   compact?: boolean
-  /** Turns a stored photo id into the URL that serves its bytes. */
-  photoUrl?: (id: string) => string
+  photos: ReturnType<typeof usePhotos>
 }
 
 export function RichEditor({
@@ -48,15 +48,15 @@ export function RichEditor({
   label,
   placeholder,
   compact,
-  photoUrl,
+  photos,
 }: EditorProps) {
   const empty =
     initial.content.length === 1 &&
     initial.content[0]?.type === 'paragraph' &&
     !initial.content[0].content?.length
   const extensions = useMemo(
-    () => (photoUrl ? [...baseExtensions, photoNode(photoUrl)] : baseExtensions),
-    [photoUrl],
+    () => [...baseExtensions, PhotoNode.configure({ url: photos.url })],
+    [photos.url],
   )
   const editor = useEditor({
     extensions,
@@ -77,7 +77,7 @@ export function RichEditor({
         class: twMerge(
           typography,
           'max-h-60 min-h-21 cursor-text overflow-y-auto overscroll-contain px-3 py-2.5 whitespace-pre-wrap outline-none focus-visible:outline-none',
-          compact && 'min-h-16 max-h-40',
+          compact && 'min-h-16 max-h-40 [&_img]:max-h-22',
         ),
       },
     },
@@ -91,40 +91,93 @@ export function RichEditor({
   })
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-white transition-shadow focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10">
-      <fieldset
-        aria-label={`${label} formatting`}
-        className="flex items-center gap-0.5 border-b border-line/70 px-1.5 py-1"
-      >
-        {formatting.map(({ name, mark, action, icon: Icon }, index) => (
-          <button
-            key={mark}
-            type="button"
-            title={name}
-            aria-label={name}
-            aria-pressed={selection?.active[index] ?? false}
-            className="grid size-7 place-items-center rounded-md text-stone-600 hover:bg-soft aria-pressed:bg-violet-100 aria-pressed:text-accent"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => editor?.chain().focus()[action]().run()}
-          >
-            <Icon size={15} strokeWidth={2} />
-          </button>
-        ))}
-      </fieldset>
+      <div className="flex items-center gap-0.5 border-b border-line/70 px-1.5 py-1">
+        <fieldset aria-label={`${label} formatting`} className="flex items-center gap-0.5">
+          {formatting.map(({ name, mark, action, icon: Icon }, index) => (
+            <button
+              key={mark}
+              type="button"
+              title={name}
+              aria-label={name}
+              aria-pressed={selection?.active[index] ?? false}
+              className="grid size-7 place-items-center rounded-md text-stone-600 hover:bg-soft aria-pressed:bg-violet-100 aria-pressed:text-accent"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => editor?.chain().focus()[action]().run()}
+            >
+              <Icon size={15} />
+            </button>
+          ))}
+        </fieldset>
+        <label
+          className="ml-auto h-7 cursor-pointer flex-row items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted hover:bg-soft focus-within:ring-2 focus-within:ring-accent"
+          title={compact ? 'Add comment photo' : 'Add photo'}
+        >
+          <ImagePlus size={15} />
+          {!compact && <span>Add photo</span>}
+          <input
+            type="file"
+            aria-label={compact ? 'Add comment photo' : 'Add photo'}
+            accept={photoTypes.join(',')}
+            multiple
+            disabled={!editor || photos.preparing}
+            className="sr-only"
+            onChange={(event) => {
+              if (editor) void photos.insert(editor, Array.from(event.target.files ?? []))
+              event.target.value = ''
+            }}
+          />
+        </label>
+      </div>
       <div className="relative">
         {empty && (
           <span className="pointer-events-none absolute top-2.5 left-3 text-[13px]/5 text-stone-400">
             {placeholder}
           </span>
         )}
-        <EditorContent editor={editor} />
+        <EditorContent
+          editor={editor}
+          onPasteCapture={(event) => {
+            if (!editor || !event.clipboardData.files.length) return
+            event.preventDefault()
+            event.stopPropagation()
+            void photos.insert(editor, Array.from(event.clipboardData.files))
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+          }}
+          onDropCapture={(event) => {
+            if (!editor || !event.dataTransfer.files.length) return
+            event.preventDefault()
+            event.stopPropagation()
+            const drop = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })
+            if (drop) editor.commands.setTextSelection(drop.pos)
+            void photos.insert(editor, Array.from(event.dataTransfer.files))
+          }}
+        />
       </div>
+      {photos.preparing && (
+        <p role="status" className="px-3 pb-2 text-xs text-muted">
+          Preparing photos…
+        </p>
+      )}
+      {photos.error && (
+        <p role="alert" className="px-3 pb-2 text-xs text-danger">
+          {photos.error}
+        </p>
+      )}
     </div>
   )
 }
 
-function renderNode(node: RichNode, index: number): ReactNode {
-  const content = node.content?.map(renderNode)
+function renderNode(node: RichNode, index: number, photoUrl: (id: string) => string): ReactNode {
+  const content = node.content?.map((child, i) => renderNode(child, i, photoUrl))
   switch (node.type) {
+    case 'image':
+      return (
+        <div key={index} className="my-1">
+          <PhotoPreview alt={node.attrs.alt} src={photoUrl(node.attrs.id)} />
+        </div>
+      )
     case 'paragraph':
       return <p key={index}>{content}</p>
     case 'hardBreak':
@@ -151,10 +204,16 @@ function renderNode(node: RichNode, index: number): ReactNode {
   }
 }
 
-export function RichContent({ value }: { value: RichDocument }) {
+export function RichContent({
+  value,
+  photoUrl,
+}: {
+  value: RichDocument
+  photoUrl: (id: string) => string
+}) {
   return (
     <div className={twMerge(typography, 'whitespace-pre-wrap')}>
-      {value.content.map(renderNode)}
+      {value.content.map((node, i) => renderNode(node, i, photoUrl))}
     </div>
   )
 }

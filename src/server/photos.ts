@@ -1,0 +1,105 @@
+import { env, waitUntil } from 'cloudflare:workers'
+import { and, eq } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/d1'
+import { cards, photos } from '../db/schema'
+import { id } from '../domain/commands'
+import { type PhotoUpload, photoPath } from '../domain/rich-text'
+import { json } from './uploads'
+
+const cacheName = 'openboard-photos'
+
+function cacheKey(
+  request: Request,
+  boardId: string,
+  cardId: string,
+  photoId: string,
+  revision: number,
+) {
+  // Ignore arbitrary query strings and never forward client headers or cookies.
+  return new URL(`${photoPath(boardId, cardId, photoId)}/${revision}`, request.url).href
+}
+
+async function store(key: string, data: ArrayBuffer, mime: string) {
+  try {
+    const cache = await caches.open(cacheName)
+    await cache.put(
+      key,
+      new Response(data, {
+        headers: { 'Content-Type': mime, 'Cache-Control': 'public, max-age=86400' },
+      }),
+    )
+  } catch {
+    // A failed fill never changes the outcome of a committed upload or a read.
+  }
+}
+
+export function cacheUploads(
+  request: Request,
+  boardId: string,
+  cardId: string,
+  revision: number,
+  files: PhotoUpload[],
+) {
+  for (const file of files) {
+    waitUntil(store(cacheKey(request, boardId, cardId, file.id, revision), file.data, file.mime))
+  }
+}
+
+export async function readPhoto(
+  request: Request,
+  boardId: string,
+  cardId: string,
+  photoId: string,
+) {
+  const missing = () => json({ error: 'Photo not found.' }, 404)
+  if (![boardId, cardId, photoId].every((value) => id.safeParse(value).success)) return missing()
+
+  // Deletions must work across all data centers. Check membership before
+  // returning even a 304, without reading the blob on a cache hit.
+  const db = drizzle(env.DB)
+  const scope = and(eq(photos.id, photoId), eq(photos.cardId, cardId), eq(cards.boardId, boardId))
+  const photo = await db
+    .select({ mime: photos.mime, revision: photos.revision })
+    .from(photos)
+    .innerJoin(cards, eq(cards.id, photos.cardId))
+    .where(scope)
+    .get()
+  if (!photo) return missing()
+
+  const etag = `"${photoId}-${photo.revision}"`
+  const headers = new Headers({
+    'Cache-Control': 'private, no-cache',
+    'Content-Type': photo.mime,
+    'Content-Disposition': 'inline',
+    'X-Content-Type-Options': 'nosniff',
+    ETag: etag,
+  })
+  const tags = request.headers
+    .get('If-None-Match')
+    ?.split(',')
+    .map((v) => v.trim().replace(/^W\//, ''))
+  if (tags?.includes(etag) || tags?.includes('*'))
+    return new Response(null, { status: 304, headers })
+
+  const key = cacheKey(request, boardId, cardId, photoId, photo.revision)
+  const hit = await caches
+    .open(cacheName)
+    .then((cache) => cache.match(key))
+    .catch(() => undefined)
+  if (hit?.ok) {
+    headers.set('X-Photo-Cache', 'HIT')
+    return new Response(hit.body, { headers })
+  }
+
+  const row = await db
+    .select({ data: photos.data })
+    .from(photos)
+    .innerJoin(cards, eq(cards.id, photos.cardId))
+    .where(and(scope, eq(photos.revision, photo.revision)))
+    .get()
+  if (!row) return missing()
+  const data = row.data as ArrayBuffer
+  waitUntil(store(key, data, photo.mime))
+  headers.set('X-Photo-Cache', 'MISS')
+  return new Response(data, { headers })
+}

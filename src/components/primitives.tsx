@@ -5,11 +5,19 @@ import {
   DialogTitle,
   DialogViewport,
 } from '@ui-sdk/react/dialog'
-import { Check, type LucideIcon, X } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { errorText } from '../client/api'
-import { type Color, colors, type Label } from '../domain/model'
+import {
+  type Color,
+  colors,
+  type Label,
+  type ListColor,
+  type ListIcon,
+  listPalette,
+} from '../domain/model'
+import { Check, Close, type IconComponent } from './icons'
+import { ListIconGlyph } from './list-icons'
 import { Button } from './ui'
 
 export function Modal({
@@ -20,7 +28,7 @@ export function Modal({
   wide = false,
 }: {
   title: string
-  icon?: LucideIcon
+  icon?: IconComponent
   children: ReactNode
   onDismiss: () => void
   wide?: boolean
@@ -62,7 +70,7 @@ export function Modal({
                 : 'flex items-center gap-2.5 border-b border-line/75 py-3 pr-3.5 pl-5 sm:py-4 sm:pr-4 sm:pl-6'
             }
           >
-            {Icon && <Icon size={18} className="text-muted" strokeWidth={1.8} />}
+            {Icon && <Icon size={18} className="text-muted" />}
             <DialogTitle
               className={wide ? 'sr-only' : 'font-display text-lg font-bold tracking-tight'}
             >
@@ -74,7 +82,7 @@ export function Modal({
               onClick={onDismiss}
               aria-label="Close"
             >
-              <X size={17} />
+              <Close size={17} />
             </Button>
           </header>
           {wide ? children : <div className="p-5 sm:p-6">{children}</div>}
@@ -110,58 +118,36 @@ export function useOperation() {
   }
 }
 
-const extraTones = {
-  sky: { dot: 'bg-sky-500', tag: 'bg-sky-50 text-sky-700', mark: 'border-sky-500' },
-  teal: { dot: 'bg-teal-500', tag: 'bg-teal-50 text-teal-700', mark: 'border-teal-500' },
-  lime: { dot: 'bg-lime-500', tag: 'bg-lime-50 text-lime-700', mark: 'border-lime-500' },
-  amber: { dot: 'bg-amber-500', tag: 'bg-amber-50 text-amber-700', mark: 'border-amber-500' },
-  red: { dot: 'bg-red-500', tag: 'bg-red-50 text-red-700', mark: 'border-red-500' },
-  pink: { dot: 'bg-pink-500', tag: 'bg-pink-50 text-pink-700', mark: 'border-pink-500' },
-}
-
-const tones = {
-  ...extraTones,
-  gray: {
-    dot: 'bg-stone-500',
-    tag: 'bg-stone-100 text-stone-700',
-    mark: 'border-dashed border-[#878883]',
-  },
-  blue: { dot: 'bg-blue-500', tag: 'bg-[#e5f0ff] text-[#285ba7]', mark: 'border-blue-500' },
-  violet: {
-    dot: 'bg-[#8b6bdc]',
-    tag: 'bg-[#efe9fe] text-[#6c47b3]',
-    mark: 'border-[#8b6bdc] bg-conic from-[#8b6bdc] from-75% to-transparent to-75%',
-  },
-  orange: {
-    dot: 'bg-amber-500',
-    tag: 'bg-[#ffefda] text-[#975619]',
-    mark: 'border-[#e99d36] bg-linear-to-r from-transparent from-50% to-[#e99d36] to-50%',
-  },
-  green: {
-    dot: 'bg-[#379a75]',
-    tag: 'bg-[#dff4ea] text-[#207553]',
-    mark: 'border-[#379a75] bg-[#379a75] text-white',
-  },
-  rose: { dot: 'bg-rose-500', tag: 'bg-[#ffe7eb] text-[#b53951]', mark: 'border-rose-500' },
-} satisfies Record<Color, { dot: string; tag: string; mark: string }>
+const labelStyles = {
+  sky: 'bg-sky-50 text-sky-700',
+  teal: 'bg-teal-50 text-teal-700',
+  lime: 'bg-lime-50 text-lime-700',
+  amber: 'bg-amber-50 text-amber-700',
+  red: 'bg-red-50 text-red-700',
+  pink: 'bg-pink-50 text-pink-700',
+  gray: 'bg-stone-100 text-stone-700',
+  blue: 'bg-[#e5f0ff] text-[#285ba7]',
+  violet: 'bg-[#efe9fe] text-[#6c47b3]',
+  orange: 'bg-[#ffefda] text-[#975619]',
+  green: 'bg-[#dff4ea] text-[#207553]',
+  rose: 'bg-[#ffe7eb] text-[#b53951]',
+} satisfies Record<Color, string>
 
 export function Swatches({ value, onSelect }: { value: Color; onSelect: (c: Color) => void }) {
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="grid max-w-56 grid-cols-6 gap-1">
       {colors.map((color) => (
         <button
           key={color}
           type="button"
-          className={twMerge(
-            'grid size-7 place-items-center rounded-full text-white ring-ink/30 ring-offset-2 hover:opacity-80 aria-pressed:ring-2',
-            tones[color].dot,
-          )}
+          className="grid aspect-square place-items-center rounded-[4px] text-white ring-ink/50 ring-offset-1 hover:brightness-95 aria-pressed:ring-2"
+          style={{ backgroundColor: listPalette[color] }}
           aria-label={color}
           aria-pressed={color === value}
           title={color}
           onClick={() => onSelect(color)}
         >
-          {color === value && <Check size={15} strokeWidth={3} />}
+          {color === value && <Check size={15} strokeWidth={2} />}
         </button>
       ))}
     </div>
@@ -173,27 +159,54 @@ export function Tag({ label, removable }: { label: Label; removable?: boolean })
     <span
       className={twMerge(
         'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px]/4 font-semibold wrap-anywhere',
-        tones[label.color].tag,
+        labelStyles[label.color],
       )}
     >
       {label.name}
-      {removable && <X size={13} />}
+      {removable && <Close size={13} />}
     </span>
   )
 }
 
-export function ListMark({ color }: { color: Color }) {
+export function ListMark({ color, icon = 'none' }: { color: ListColor; icon?: ListIcon }) {
+  const tint = listPalette[color]
+  if (icon !== 'none') {
+    return (
+      <span
+        aria-hidden="true"
+        className="grid size-5 shrink-0 place-items-center rounded-md"
+        style={{ backgroundColor: tint, color: paletteInk(color) }}
+      >
+        <ListIconGlyph icon={icon} size={16} />
+      </span>
+    )
+  }
+  // Preserve the familiar progress marks on boards that use the starter colors.
   return (
     <span
       aria-hidden="true"
+      style={{ color: tint }}
       className={twMerge(
-        'grid size-3.5 shrink-0 place-items-center rounded-full border-2',
-        tones[color].mark,
+        'grid size-3.5 shrink-0 place-items-center rounded-full border-2 border-current bg-current',
+        color === 'gray' && 'border-dashed bg-transparent',
+        color === 'violet' && 'bg-transparent bg-conic from-current from-75% to-transparent to-75%',
+        color === 'orange' &&
+          'bg-transparent bg-linear-to-r from-transparent from-50% to-current to-50%',
       )}
     >
-      {color === 'green' && <Check size={10} strokeWidth={3.2} />}
+      {color === 'green' && <Check className="text-white" size={10} strokeWidth={2} />}
     </span>
   )
+}
+
+export function paletteInk(color: ListColor) {
+  const hex = listPalette[color]
+  function channel(start: number) {
+    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  }
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5)
+  return luminance > 0.22 ? '#252523' : '#ffffff'
 }
 
 export function OperationButtons({

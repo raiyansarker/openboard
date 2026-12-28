@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <title>OpenBoard</title>
+  <defs>
+    <linearGradient id="light" x1="1" y1="0" x2="14" y2="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#cfc4ff"/>
+      <stop offset=".28" stop-color="#896aec"/>
+      <stop offset=".7" stop-color="#5637b6"/>
+      <stop offset="1" stop-color="#2e1c6d"/>
+    </linearGradient>
+    <linearGradient id="card" x1="3" y1="3" x2="13" y2="12" gradientUnits="userSpaceOnUse">
+      <stop offset=".24" stop-color="white"/>
+      <stop offset="1" stop-color="#cfc1ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="16" height="16" rx="4" fill="url(#light)"/>
+  <path d="M2.5 12.5 5 3.5l2 2 2-2 2 2 2-2 3 3V12a4 4 0 0 1-4 4H6Z" fill="#250b62" opacity=".32"/>
+  <g fill="url(#card)">
+    <rect x="2" y="3" width="3" height="10" rx=".75"/>
+    <rect x="6" y="3" width="3" height="8" rx=".75"/>
+    <rect x="10" y="3" width="3" height="6" rx=".75"/>
+  </g>
+</svg>
