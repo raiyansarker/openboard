@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { colors, covers } from './model'
-import { plainText } from './rich-text'
+import { hasContent } from './rich-text'
 import { documentInput } from './validate-document'
 
 export const id = z.uuid()
@@ -58,7 +58,7 @@ export const boardCommand = z.discriminatedUnion('type', [
     type: z.literal('comment.create'),
     cardId: id,
     author: z.string().trim().min(1).max(36),
-    body: documentInput.refine((doc) => plainText(doc).trim().length > 0, 'Write a comment first.'),
+    body: documentInput.refine(hasContent, 'Write a comment or add a photo first.'),
   }),
   z.strictObject({ type: z.literal('comment.delete'), cardId: id, id }),
 ])

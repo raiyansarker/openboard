@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { plainText, type RichDocument, type RichNode } from './rich-text'
+import { maxPhotos, photosIn, plainText, type RichDocument, type RichNode } from './rich-text'
 
 const mark = z.strictObject({ type: z.enum(['bold', 'italic', 'strike']) })
 const inline = z.discriminatedUnion('type', [
@@ -15,9 +15,15 @@ const paragraph = z.strictObject({
   content: z.array(inline).optional(),
 })
 
-// Bound the depth before parsing. No HTML, CSS, links or embedded objects are stored.
+// Only identifiers are accepted. The server checks ownership against the card.
+const photo = z.strictObject({
+  type: z.literal('image'),
+  attrs: z.strictObject({ id: z.uuid(), alt: z.string().max(160) }),
+})
+
+// Bound the depth before parsing. No arbitrary HTML, CSS or URLs.
 function block(depth: number): z.ZodType<RichNode> {
-  if (depth === 0) return paragraph
+  if (depth === 0) return z.discriminatedUnion('type', [paragraph, photo])
   const items = z
     .array(
       z.strictObject({
@@ -28,6 +34,7 @@ function block(depth: number): z.ZodType<RichNode> {
     .min(1)
   return z.discriminatedUnion('type', [
     paragraph,
+    photo,
     z.strictObject({ type: z.literal('bulletList'), content: items }),
     z.strictObject({
       type: z.literal('orderedList'),
@@ -46,3 +53,4 @@ export const documentInput: z.ZodType<RichDocument> = z
   })
   .refine((doc) => plainText(doc).length <= 8000, 'Keep the text under 8,000 characters.')
   .refine((doc) => JSON.stringify(doc).length <= 48000, 'Reduce the amount of formatting.')
+  .refine((doc) => photosIn(doc).length <= maxPhotos, `Add up to ${maxPhotos} photos.`)
