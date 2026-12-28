@@ -53,6 +53,8 @@ export const boardCommand = z.discriminatedUnion('type', [
       ({ pattern, tone, cover }) =>
         pattern !== undefined || tone !== undefined || cover !== undefined,
     ),
+  z.strictObject({ type: z.literal('board.cover') }),
+  z.strictObject({ type: z.literal('board.cover.remove') }),
   z.strictObject({ type: z.literal('board.delete') }),
   z.strictObject({
     type: z.literal('list.create'),

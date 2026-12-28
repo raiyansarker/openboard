@@ -395,7 +395,7 @@ test('board design applies from settings and paints every viewer', async ({
     .poll(() =>
       peer.evaluate(
         () =>
-          getComputedStyle(document.querySelector('[data-board-picture]') as HTMLElement)
+          getComputedStyle(document.querySelector('[data-board-surface]') as HTMLElement)
             .backgroundImage,
       ),
     )
@@ -437,4 +437,36 @@ test('a focused card teaches the keyboard move and performs it', async ({
   ).toBeVisible()
   await card.blur()
   await expect(hint).toHaveCount(0)
+})
+
+const pixel = {
+  name: 'pixel.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  ),
+}
+
+test('a board picture can be uploaded and swapped for a preset', async ({
+  page,
+  initial,
+  snapshot,
+}) => {
+  await page.goto(`/b/${initial.board.id}/settings`)
+  await page.getByLabel('Upload a board picture').setInputFiles(pixel)
+  await expect.poll(async () => (await snapshot()).board.coverVersion).toEqual(expect.any(Number))
+  await expect
+    .poll(() =>
+      page
+        .locator('[data-settings-surface]')
+        .evaluate((node) => getComputedStyle(node).backgroundImage),
+    )
+    .toContain('/api/boards/')
+  const picture = await page.request.get(`/api/boards/${initial.board.id}/cover`)
+  expect(picture.status()).toBe(200)
+  expect(picture.headers()['content-type']).toBe('image/png')
+  await page.getByRole('button', { name: 'Use a preset' }).click()
+  await expect.poll(async () => (await snapshot()).board.coverVersion).toBeNull()
+  await expect(page.getByRole('button', { name: 'Use a preset' })).toHaveCount(0)
 })

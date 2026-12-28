@@ -55,6 +55,10 @@ function documentOf(command: Command): RichDocument | null {
  */
 function photoMismatch(command: Command, files: PhotoUpload[]) {
   if (!files.length) return null
+  // A board picture is a single blob with no document behind it.
+  if (command.type === 'board.cover') {
+    return files.length === 1 ? null : 'Choose one picture for the board.'
+  }
   const document = documentOf(command)
   if (!document) return 'Photos can only be added to a card or a comment.'
   const referenced = new Set(photosIn(document).map((photo) => photo.attrs.id))

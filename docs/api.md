@@ -21,6 +21,7 @@ The API is served by the same Worker as the UI. JSON responses carry `Cache-Cont
 | `GET`  | `/api/boards/:boardId/live`                          | WebSocket upgrade                            |
 | `GET`  | `/api/boards/:boardId/cards/:cardId/comments`        | Paginated discussion                         |
 | `GET`  | `/api/boards/:boardId/cards/:cardId/photos/:photoId` | Inline photo                                 |
+| `GET`  | `/api/boards/:boardId/cover`                         | The board's uploaded picture                 |
 
 ### `GET /api/boards`
 
@@ -120,6 +121,10 @@ For `card.update` or `comment.create`, send a multipart POST to the board URL. I
 
 Use up to six JPEG, PNG or WebP images per document, each at most 512 KiB. The server checks file signatures and MIME types. A description may retain its existing images by ID. Removing a reference deletes the corresponding bytes in the same transaction. Each comment owns its own uploads.
 
+### `GET /api/boards/:boardId/cover`
+
+Returns the board's uploaded picture with its MIME type and an `ETag` that carries the upload timestamp, so a `304` is safe and a replaced picture cannot be served from cache. A missing picture returns `404`, and the board falls back to the preset named in `board.cover`.
+
 ### `GET /api/boards/:boardId/cards/:cardId/photos/:photoId`
 
 Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A matching `If-None-Match` returns `304`. A missing photo or a board/card mismatch returns `404` even if the client has a matching tag. A `200` response includes `X-Photo-Cache` with the Worker cache result (`HIT` or `MISS`).
@@ -128,21 +133,23 @@ Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A match
 
 All commands are discriminated on `type` and validated with strict Zod objects, so unknown keys are rejected.
 
-| Command          | Fields                                            |
-| ---------------- | ------------------------------------------------- |
-| `board.rename`   | `title`                                           |
-| `board.design`   | at least one of `pattern`, `tone`, `cover`        |
-| `board.delete`   | —                                                 |
-| `list.create`    | `title`, `color`, optional `icon`                 |
-| `list.update`    | `id` and at least one of `title`, `color`, `icon` |
-| `list.move`      | `id`, `beforeId`                                  |
-| `list.delete`    | `id`                                              |
-| `card.create`    | `listId`, `title`                                 |
-| `card.update`    | `id`, `version`, `fields`                         |
-| `card.move`      | `id`, `listId`, `beforeId`                        |
-| `card.delete`    | `id`                                              |
-| `comment.create` | `cardId`, `author`, `body`                        |
-| `comment.delete` | `cardId`, `id`                                    |
+| Command              | Fields                                            |
+| -------------------- | ------------------------------------------------- |
+| `board.rename`       | `title`                                           |
+| `board.design`       | at least one of `pattern`, `tone`, `cover`        |
+| `board.cover`        | one uploaded image in a multipart body            |
+| `board.cover.remove` | —                                                 |
+| `board.delete`       | —                                                 |
+| `list.create`        | `title`, `color`, optional `icon`                 |
+| `list.update`        | `id` and at least one of `title`, `color`, `icon` |
+| `list.move`          | `id`, `beforeId`                                  |
+| `list.delete`        | `id`                                              |
+| `card.create`        | `listId`, `title`                                 |
+| `card.update`        | `id`, `version`, `fields`                         |
+| `card.move`          | `id`, `listId`, `beforeId`                        |
+| `card.delete`        | `id`                                              |
+| `comment.create`     | `cardId`, `author`, `body`                        |
+| `comment.delete`     | `cardId`, `id`                                    |
 
 Notes:
 

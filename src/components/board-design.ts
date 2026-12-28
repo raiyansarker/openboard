@@ -30,28 +30,56 @@ export const patternLabels: Record<BoardPattern, string> = {
 
 const ink = 'rgba(37, 37, 35, 0.16)'
 
-// One helper paints both the board itself and the swatches in settings, so the
-// preview can never drift from the real surface.
-export function boardSurface(pattern: BoardPattern, tone: BoardTone) {
-  const backgroundImage =
-    pattern === 'dots'
-      ? `radial-gradient(circle, ${ink} 0.9px, transparent 1.2px)`
-      : pattern === 'grid'
-        ? `linear-gradient(to right, ${ink} 1px, transparent 1px), linear-gradient(to bottom, ${ink} 1px, transparent 1px)`
-        : pattern === 'rules'
-          ? `linear-gradient(to bottom, ${ink} 1px, transparent 1px)`
-          : pattern === 'cross'
-            ? `repeating-linear-gradient(45deg, ${ink} 0 1px, transparent 1px 15px), repeating-linear-gradient(-45deg, ${ink} 0 1px, transparent 1px 15px)`
-            : undefined
-  const backgroundSize =
-    pattern === 'dots'
-      ? '21px 21px'
-      : pattern === 'grid'
-        ? '26px 26px'
-        : pattern === 'rules'
-          ? '100% 26px'
-          : undefined
-  return { backgroundColor: toneColors[tone], backgroundImage, backgroundSize }
+// One helper paints both the board itself and every swatch in settings, so a
+// preview can never drift from the real surface. The picture goes into the same
+// background stack as the pattern, under a translucent paper veil: that way it
+// always fills the element edge to edge, however tall or wide the screen is,
+// and no separate layer can be clipped or stacked away.
+export function boardSurface(pattern: BoardPattern, tone: BoardTone, picture?: string, veil = 0.8) {
+  const images: string[] = []
+  const sizes: string[] = []
+  const positions: string[] = []
+  const toneColor = toneColors[tone]
+  if (picture) {
+    const tint = `${toneColor}${Math.round(Math.min(1, Math.max(0, veil)) * 255)
+      .toString(16)
+      .padStart(2, '0')}`
+    images.push(`linear-gradient(${tint}, ${tint})`, `url(${picture})`)
+    sizes.push('auto', 'cover')
+    positions.push('center', 'center')
+  }
+  if (pattern === 'dots') {
+    images.push(`radial-gradient(circle, ${ink} 0.9px, transparent 1.2px)`)
+    sizes.push('21px 21px')
+    positions.push('center')
+  }
+  if (pattern === 'grid') {
+    images.push(
+      `linear-gradient(to right, ${ink} 1px, transparent 1px)`,
+      `linear-gradient(to bottom, ${ink} 1px, transparent 1px)`,
+    )
+    sizes.push('26px 26px', '26px 26px')
+    positions.push('center', 'center')
+  }
+  if (pattern === 'rules') {
+    images.push(`linear-gradient(to bottom, ${ink} 1px, transparent 1px)`)
+    sizes.push('100% 26px')
+    positions.push('center')
+  }
+  if (pattern === 'cross') {
+    images.push(
+      `repeating-linear-gradient(45deg, ${ink} 0 1px, transparent 1px 15px)`,
+      `repeating-linear-gradient(-45deg, ${ink} 0 1px, transparent 1px 15px)`,
+    )
+    sizes.push('auto', 'auto')
+    positions.push('center', 'center')
+  }
+  return {
+    backgroundColor: toneColor,
+    backgroundImage: images.length ? images.join(', ') : undefined,
+    backgroundSize: sizes.length ? sizes.join(', ') : undefined,
+    backgroundPosition: positions.length ? positions.join(', ') : undefined,
+  }
 }
 
 // A board without a chosen picture still needs an identifier, so derive one from
@@ -72,5 +100,7 @@ export const coverLabels: Record<Cover, string> = {
 }
 
 export function pictureUrl(board: Board) {
+  // An upload wins over the preset, and its timestamp keeps the URL fresh.
+  if (board.coverVersion) return `/api/boards/${board.id}/cover?v=${board.coverVersion}`
   return `/covers/${coverOf(board)}.svg`
 }

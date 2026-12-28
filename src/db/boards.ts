@@ -3,12 +3,17 @@ import type { DrizzleD1Database } from 'drizzle-orm/d1'
 import type { CreateBoardInput } from '../domain/commands'
 import type { Board, BoardList, CommentPage, Snapshot } from '../domain/model'
 import { between } from '../domain/order'
-import { boards, cards, comments, lists } from './schema'
+import { boardCovers, boards, cards, comments, lists } from './schema'
 
 export type Database = DrizzleD1Database
 
 export async function directory(db: Database): Promise<Board[]> {
-  return db.select().from(boards).orderBy(desc(boards.updatedAt), desc(boards.id))
+  const rows = await db
+    .select({ board: boards, coverVersion: boardCovers.updatedAt })
+    .from(boards)
+    .leftJoin(boardCovers, eq(boardCovers.boardId, boards.id))
+    .orderBy(desc(boards.updatedAt), desc(boards.id))
+  return rows.map(({ board, coverVersion }) => ({ ...board, coverVersion: coverVersion ?? null }))
 }
 
 export function findBoard(db: Database, id: string) {
@@ -17,12 +22,21 @@ export function findBoard(db: Database, id: string) {
 
 export async function loadBoard(db: Database, id: string): Promise<Snapshot | null> {
   // A single D1 batch keeps the revision, list order and cards consistent.
-  const [[board], boardLists, boardCards] = await db.batch([
+  const [[board], boardLists, boardCards, cover] = await db.batch([
     db.select().from(boards).where(eq(boards.id, id)),
     db.select().from(lists).where(eq(lists.boardId, id)).orderBy(lists.position),
     db.select().from(cards).where(eq(cards.boardId, id)).orderBy(cards.listId, cards.position),
+    db
+      .select({ updatedAt: boardCovers.updatedAt })
+      .from(boardCovers)
+      .where(eq(boardCovers.boardId, id)),
   ])
-  return board ? { board, lists: boardLists, cards: boardCards } : null
+  if (!board) return null
+  return {
+    board: { ...board, coverVersion: cover[0]?.updatedAt ?? null },
+    lists: boardLists,
+    cards: boardCards,
+  }
 }
 
 export async function createBoard(db: Database, input: CreateBoardInput): Promise<Snapshot> {
@@ -36,6 +50,7 @@ export async function createBoard(db: Database, input: CreateBoardInput): Promis
     pattern: 'dots',
     tone: 'paper',
     cover: null,
+    coverVersion: null,
   }
   const insert = db.insert(boards).values(board)
   const defaults = [

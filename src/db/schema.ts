@@ -94,6 +94,17 @@ export const comments = sqliteTable(
   (t) => [uniqueIndex('comment_order').on(t.cardId, t.revision)],
 )
 
+// One uploaded picture per board, kept apart from the board row so a snapshot
+// read never drags the bytes along. updated_at doubles as the cache token.
+export const boardCovers = sqliteTable('board_covers', {
+  boardId: text('board_id')
+    .primaryKey()
+    .references(() => boards.id, { onDelete: 'cascade' }),
+  mime: text('mime', { enum: photoTypes }).notNull(),
+  data: blob('data').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+})
+
 export const photos = sqliteTable(
   'photos',
   {

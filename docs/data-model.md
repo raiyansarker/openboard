@@ -19,6 +19,17 @@ Five tables live in Cloudflare D1 and are defined with Drizzle in `src/db/schema
 
 Index `board_recency` on `(updated_at, id)` supports the board directory both ascending and descending.
 
+### `board_covers`
+
+| Column       | Type    | Notes                                            |
+| ------------ | ------- | ------------------------------------------------ |
+| `board_id`   | text    | Primary key, references `boards.id` with cascade |
+| `mime`       | text    | `image/jpeg`, `image/png` or `image/webp`        |
+| `data`       | blob    | The bytes, at most 512 KiB                       |
+| `updated_at` | integer | Upload time, reused as the picture's cache token |
+
+The bytes sit outside the board row so a snapshot read never carries them. `boards.cover` names a preset picture and is ignored while a row exists here.
+
 ### `lists`
 
 | Column     | Type | Notes                                       |

@@ -1,5 +1,5 @@
 import { Link, useRouter } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, errorText } from '../client/api'
 import type { Command } from '../domain/commands'
 import { type Board, boardPatterns, boardTones, covers, type Snapshot } from '../domain/model'
@@ -11,7 +11,7 @@ import {
   pictureUrl,
   toneLabels,
 } from './board-design'
-import { Check, Close, Sliders } from './icons'
+import { Check, Close, Image as ImageIcon, Sliders } from './icons'
 import { Button, Hint } from './ui'
 
 type State = { board: Board; saving: boolean; error: string }
@@ -45,16 +45,24 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
     if (await send({ type: 'board.delete' })) await router.navigate({ to: '/' })
   }
 
+  const upload = async (file: File) => {
+    setState((current) => ({ ...current, saving: true, error: '' }))
+    try {
+      const event = await api.change(board.id, { type: 'board.cover' }, [
+        { id: crypto.randomUUID(), file },
+      ])
+      setState((current) => ({ ...current, board: event.board, saving: false }))
+    } catch (error) {
+      setState((current) => ({ ...current, saving: false, error: errorText(error) }))
+    }
+  }
+
   return (
     <main
-      className="relative isolate min-h-dvh px-4 py-6 sm:px-8 sm:py-10"
-      style={boardSurface(board.pattern, board.tone)}
+      className="min-h-dvh px-4 py-6 sm:px-8 sm:py-10"
+      style={boardSurface(board.pattern, board.tone, pictureUrl(board), 0.78)}
+      data-settings-surface
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center opacity-[0.22]"
-        style={{ backgroundImage: `url(${pictureUrl(board)})` }}
-      />
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -79,7 +87,22 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
         <section className="rounded-2xl bg-white/85 p-5 shadow-card ring-1 ring-ink/5 backdrop-blur">
           <div className="mb-3 flex items-baseline justify-between">
             <h2 className="text-[13px] font-semibold">Picture</h2>
-            <p className="text-[11px] text-muted">{coverLabels[coverOf(board)]}</p>
+            <p className="text-[11px] text-muted">
+              {board.coverVersion ? 'Your photo' : coverLabels[coverOf(board)]}
+            </p>
+          </div>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <UploadPicture busy={state.saving} onPick={upload} />
+            {board.coverVersion ? (
+              <Button
+                variant="secondary"
+                disabled={state.saving}
+                onClick={() => void send({ type: 'board.cover.remove' })}
+              >
+                Use a preset
+              </Button>
+            ) : null}
+            <span className="text-[11px] text-muted">JPEG, PNG or WebP up to 512 KB.</span>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {covers.map((cover) => (
@@ -184,6 +207,30 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
   )
 }
 
+function UploadPicture({ busy, onPick }: { busy: boolean; onPick: (file: File) => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        aria-label="Upload a board picture"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) onPick(file)
+          event.target.value = ''
+        }}
+      />
+      <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
+        <ImageIcon size={15} />
+        Upload a picture
+      </Button>
+    </>
+  )
+}
+
 function Swatch({
   label,
   selected,
@@ -224,7 +271,7 @@ function DeleteBoard({ onDelete, disabled }: { onDelete: () => void; disabled: b
   const [confirming, setConfirming] = useState(false)
   if (!confirming)
     return (
-      <Button variant="secondary" onClick={() => setConfirming(true)}>
+      <Button variant="destructive" onClick={() => setConfirming(true)}>
         Delete board
       </Button>
     )

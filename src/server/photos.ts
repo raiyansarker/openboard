@@ -1,7 +1,7 @@
 import { env, waitUntil } from 'cloudflare:workers'
 import { and, eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
-import { cards, photos } from '../db/schema'
+import { boardCovers, cards, photos } from '../db/schema'
 import { id } from '../domain/commands'
 import { type PhotoUpload, photoPath } from '../domain/rich-text'
 import { json } from './uploads'
@@ -102,4 +102,33 @@ export async function readPhoto(
   waitUntil(store(key, data, photo.mime))
   headers.set('X-Photo-Cache', 'MISS')
   return new Response(data, { headers })
+}
+
+// One picture per board, addressed by the board id and busted by its timestamp.
+// The bytes live apart from the board row, so a snapshot never carries them.
+export async function readCover(request: Request, boardId: string) {
+  const missing = () => json({ error: 'Picture not found.' }, 404)
+  if (!id.safeParse(boardId).success) return missing()
+  const cover = await drizzle(env.DB)
+    .select({ mime: boardCovers.mime, data: boardCovers.data, updatedAt: boardCovers.updatedAt })
+    .from(boardCovers)
+    .where(eq(boardCovers.boardId, boardId))
+    .get()
+  if (!cover) return missing()
+  const etag = `"cover-${boardId}-${cover.updatedAt}"`
+  const headers = new Headers({
+    // A board is public, and the version in the ETag pins the bytes.
+    'Cache-Control': 'public, max-age=86400',
+    'Content-Type': cover.mime,
+    'Content-Disposition': 'inline',
+    'X-Content-Type-Options': 'nosniff',
+    ETag: etag,
+  })
+  const tags = request.headers
+    .get('If-None-Match')
+    ?.split(',')
+    .map((value) => value.trim().replace(/^W\//, ''))
+  if (tags?.includes(etag) || tags?.includes('*'))
+    return new Response(null, { status: 304, headers })
+  return new Response(cover.data as ArrayBuffer, { headers })
 }

@@ -146,6 +146,9 @@ export type Board = {
   // A chosen picture for the board; null keeps the identifier derived from the
   // board id, so boards created before pictures existed still get one.
   cover: Cover | null
+  // Timestamp of an uploaded picture, which also busts its cache. Null means the
+  // board uses the preset above.
+  coverVersion: number | null
 }
 
 export type BoardList = {

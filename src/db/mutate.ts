@@ -1,11 +1,11 @@
 import { and, desc, eq, inArray, isNull, lt, ne, notInArray, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { Command } from '../domain/commands'
-import type { BoardEvent, BoardList, Card, Change } from '../domain/model'
+import type { Board, BoardEvent, BoardList, Card, Change } from '../domain/model'
 import { between } from '../domain/order'
 import { type PhotoUpload, photosIn, plainText, type RichDocument } from '../domain/rich-text'
 import { type Database, findBoard } from './boards'
-import { boards, cards, comments, lists, photos } from './schema'
+import { boardCovers, boards, cards, comments, lists, photos } from './schema'
 
 export class BoardError extends Error {
   constructor(
@@ -51,9 +51,21 @@ export async function mutate(
   command: Command,
   files: PhotoUpload[] = [],
 ): Promise<BoardEvent> {
-  const current = await findBoard(db, boardId)
+  const [current, cover] = await Promise.all([
+    findBoard(db, boardId),
+    db
+      .select({ updatedAt: boardCovers.updatedAt })
+      .from(boardCovers)
+      .where(eq(boardCovers.boardId, boardId))
+      .get(),
+  ])
   if (!current) throw new BoardError(404, 'Board not found.')
-  const board = { ...current, revision: current.revision + 1, updatedAt: Date.now() }
+  const board: Board = {
+    ...current,
+    coverVersion: cover?.updatedAt ?? null,
+    revision: current.revision + 1,
+    updatedAt: Date.now(),
+  }
   const listScope = [eq(lists.boardId, boardId)] as const
   const listMatch = (id: string) => and(...listScope, eq(lists.id, id))
   const cardScope = (listId: string) =>
@@ -149,6 +161,29 @@ export async function mutate(
       const { type: _type, ...patch } = command
       Object.assign(board, patch)
       return commit({ kind: 'board.update' })
+    }
+    case 'board.cover': {
+      const file = files[0]
+      if (!file) throw new BoardError(400, 'Choose a photo for the board.')
+      const updatedAt = Date.now()
+      board.coverVersion = updatedAt
+      return commit(
+        { kind: 'board.update' },
+        db
+          .insert(boardCovers)
+          .values({ boardId, mime: file.mime, data: file.data, updatedAt })
+          .onConflictDoUpdate({
+            target: boardCovers.boardId,
+            set: { mime: file.mime, data: file.data, updatedAt },
+          }),
+      )
+    }
+    case 'board.cover.remove': {
+      board.coverVersion = null
+      return commit(
+        { kind: 'board.update' },
+        db.delete(boardCovers).where(eq(boardCovers.boardId, boardId)),
+      )
     }
     case 'board.delete': {
       await db.delete(boards).where(eq(boards.id, boardId))
