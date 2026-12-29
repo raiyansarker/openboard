@@ -58,6 +58,8 @@ The second index exists so that `cards` can declare a composite foreign key on `
 | `title`             | text    | 1–240 characters                                           |
 | `description`       | text    | Plain-text projection of `description_doc`                 |
 | `description_doc`   | json    | Rich document, or `null`                                   |
+| `assignee_id`       | text    | Organization membership ID or null                         |
+| `photo_cover`       | text    | Uploaded cover photo ID or null                            |
 | `comment_count`     | integer | Cached count                                               |
 | `comments_revision` | integer | Board revision of the last comment change                  |
 | `labels`            | json    | Up to 6 `{ name, color }`, names unique case-insensitively |
@@ -70,33 +72,35 @@ Composite foreign key `(board_id, list_id)` → `lists(board_id, id)` with `ON D
 
 `description` is kept alongside the rich document so that search and validation can read plain text without walking the document. Sending a plain-text description clears `description_doc`; sending a document rewrites both.
 
+Migration 0014 adds `card_assignee` on `(assignee_id, board_id)`. The room validates new assignments. Removing a membership leaves existing references intact so cards show **Former member** until reassigned. A cascading database update would bypass the board revision and replay log.
+
 ### `comments`
 
-| Column       | Type    | Notes                                      |
-| ------------ | ------- | ------------------------------------------ |
-| `id`         | text    | Primary key                                |
-| `card_id`    | text    | References `cards.id`, `ON DELETE CASCADE` |
-| `author`     | text    | Display name, 1–36 characters              |
-| `body`       | json    | Rich document                              |
-| `created_at` | integer | Unix milliseconds                          |
-| `revision`   | integer | Board revision at creation                 |
-| `reactions`  | json    | `{ emoji, author }` pairs, emoji allowlist |
-| `parent_id`  | text    | Root comment for a reply, null for a root  |
+| Column       | Type    | Notes                                                          |
+| ------------ | ------- | -------------------------------------------------------------- |
+| `id`         | text    | Primary key                                                    |
+| `card_id`    | text    | References `cards.id`, `ON DELETE CASCADE`                     |
+| `author`     | text    | Display name, 1–80 characters                                  |
+| `body`       | json    | Rich document                                                  |
+| `created_at` | integer | Unix milliseconds                                              |
+| `revision`   | integer | Board revision at creation                                     |
+| `reactions`  | json    | `{ emoji, author, memberId }` (legacy entries omit `memberId`) |
+| `parent_id`  | text    | Root comment for a reply, null for a root                      |
 
 Unique index `comment_order` on `(card_id, revision)` gives a stable cursor: pages are fetched by `revision < before`, newest first, 30 at a time.
 
 ### `photos`
 
-| Column       | Type    | Notes                                                         |
-| ------------ | ------- | ------------------------------------------------------------- |
-| `id`         | text    | Primary key, UUID supplied by the editor                      |
-| `card_id`    | text    | References `cards.id`, `ON DELETE CASCADE`                    |
-| `comment_id` | text    | References `comments.id` with cascade, null for a description |
-| `mime`       | text    | Verified JPEG, PNG or WebP media type                         |
-| `data`       | blob    | Up to 512 KiB                                                 |
-| `revision`   | integer | Upload's board revision, 0 for pre-migration images           |
+| Column       | Type    | Notes                                                                   |
+| ------------ | ------- | ----------------------------------------------------------------------- |
+| `id`         | text    | Primary key, UUID supplied by the editor                                |
+| `card_id`    | text    | References `cards.id`, `ON DELETE CASCADE`                              |
+| `comment_id` | text    | References `comments.id` with cascade, null for descriptions and covers |
+| `mime`       | text    | Verified JPEG, PNG or WebP media type                                   |
+| `data`       | blob    | Up to 512 KiB                                                           |
+| `revision`   | integer | Upload's board revision, 0 for pre-migration images                     |
 
-Removing an image from a description deletes the photo in the same D1 batch as the edit. Comment photos are independent. Only image IDs and alternative text travel in rich documents and board events.
+A card edit deletes a photo in the same D1 batch only when neither the description nor the cover references it. Comment photos are independent. Only image IDs and alternative text travel in rich documents and board events.
 
 ## Ordering with fractional indexes
 

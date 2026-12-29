@@ -55,7 +55,7 @@ A client opens `GET /api/boards/:boardId/live?since=<revision>` and the room upg
 2. If the client is behind and the gap is covered by contiguous log rows — `canReplay` checks `current - since === rows.length` and that the revisions are consecutive — the room replays those events and then sends `{ type: 'ready', revision }`.
 3. Otherwise it sends `{ type: 'refresh' }`, and the client re-reads the board over HTTP and reconnects from the new revision.
 
-Joining happens under the gate as well, so no event can slip between the revision check and socket registration. The upgrade carries an `id`, `name` and `color` per browser; the room stores them on the socket's attachment, so presence survives hibernation and merges a person's tabs by id. Presence counts every socket the runtime still reports open, so a client that vanished without a close frame can inflate the count until the platform reaps it.
+Joining happens under the gate as well, so no event can slip between the revision check and socket registration. The Worker passes the authenticated session ID to the room. Socket attachments retain the board and session IDs across hibernation. The room checks session expiry and active organization membership before replay and on writes and presence updates. Presence merges tabs by membership ID.
 
 `loadBoard` (`src/db/boards.ts`) reads board, lists and cards in a single D1 batch, so a snapshot is always internally consistent.
 
@@ -96,7 +96,7 @@ Each GET verifies ownership and the upload revision in D1 before returning a cac
 
 The [UI SDK](https://ui-sdk.dev) dialog handles focus trapping, dismissal and scroll locking through `Modal` in `src/components/primitives.tsx`. The card sheet sets the focus destination to the last card viewed. The editor and creation form share the calendar, label combobox and cover picker in `src/components/card-fields.tsx`. The new card title is ready while the optional fields load.
 
-`CardFace` renders each card in the list, drag overlay and settings preview. Only the live list passes the click and drag handlers. Settings uses the same `useBoard` subscription as the board. Relative due dates use one local date per view, with a fixed calendar label for the server render.
+`CardFace` renders each card in the list, drag overlay and settings preview. Only the live list passes the click and drag handlers. Settings uses the board subscription for appearance changes and renders a fixed set of sample cards in the preview. Relative due dates use one local date per view, with a fixed calendar label for the server render.
 
 Cards use `@dnd-kit/core` and list headings use `@dnd-kit/sortable`. During a list drag the pointer selects the nearest horizontal slot. `projectLists` keeps a drop visible while waiting for the server. Dragging, menu actions and keyboard moves all submit the same `beforeId` commands.
 

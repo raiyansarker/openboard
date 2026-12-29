@@ -30,7 +30,7 @@ Use `BETTER_AUTH_URL=http://localhost:5173` in `.dev.vars` for the default Vite 
 
 Sign-in runs through [Better Auth](https://www.better-auth.com) with GitHub and Google as the only providers. There is no email or password provider, so nothing needs verification. The Worker serves every `/api/auth/*` request from `src/server/auth.ts`, mounted in `src/server.ts` before the router.
 
-Set the credentials locally in `.dev.vars` (copy `.dev.vars.example`) and in production with `wrangler secret put`: `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Until they exist, the auth handler answers `503` with the missing names. Callback URLs are `{origin}/api/auth/callback/github` and `{origin}/api/auth/callback/google`.
+Set the credentials locally in `.dev.vars` (copy `.dev.vars.example`) and in production with `wrangler secret put`: `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Sign-in needs `BETTER_AUTH_SECRET` and at least one complete provider pair. Configure both pairs to offer both providers. Invitation acceptance requires a verified email. Callback URLs are `{origin}/api/auth/callback/github` and `{origin}/api/auth/callback/google`.
 
 The sign-in callback checks current membership. A signed-in user with no memberships must finish `/onboarding`. Existing members use `/organizations/new` to create another organization. An active organization ID alone does not grant workspace access.
 

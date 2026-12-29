@@ -1,5 +1,15 @@
 # OpenBoard workspace refresh
 
+## Card review and team management
+
+Codex integrated the card editor, discussion and settings preview. The card fields in `src/components/card-editor.tsx` wrap beneath the title. Keep the entire discussion pane off-white with unboxed comments. The appearance preview in `src/components/board-settings.tsx` uses sample cards even on populated boards.
+
+The organization roster links to open work and flags cards that need reassignment. **My work** groups assignments across the active team. See [Using OpenBoard](using-openboard.md) for navigation and [the API](api.md) for assignment, reaction and photo commands.
+
+Migration `0014_card_assignee.sql` adds a nullable membership ID and an index. Existing cards start unassigned. Local migration and upgrade from 0013 were verified. Remote migration and real-provider sign-in remain with the deployment owner.
+
+Local verification on 2026-12-30 used an isolated copy with a separate Worker port. `bun run check` passed with 17 unit tests, followed by 82 passing browser tests in `bun run test:e2e`. An additional automated accessibility scan reported no violations across 25 populated desktop and mobile views.
+
 ## UI integration
 
 - [x] Finish the [compact UI and organization navigation handoff](ui-handoff.md). The centered pill expands around both pickers and adjusts smoothly as boards load.

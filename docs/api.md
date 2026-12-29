@@ -2,12 +2,12 @@
 
 The API is served by the same Worker as the UI. JSON responses carry `Cache-Control: no-store`. Photo responses use private browser caching with revalidation.
 
-Board requests and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Guests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Boards outside it return `404`. Without a valid active selection the earliest current membership is used.
+Board requests and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Guests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used.
 
 ## Conventions
 
 - Use `application/json` for commands or `multipart/form-data` for commands that include new photos.
-- The JSON limit is 128 KiB. Multipart requests allow another 6 × 512 KiB for files and 16 KiB for framing. The Worker checks both `Content-Length` and bytes read.
+- The JSON limit is 128 KiB. Multipart requests allow another 7 × 512 KiB for files and 16 KiB for framing. The Worker checks both `Content-Length` and bytes read.
 - `POST` requests must be same-origin: the `Origin` header, when present, has to match the request's own origin, otherwise `403`.
 - Boards and cards are addressed by UUID. A malformed id is reported as `404` rather than `400` so probing tells you nothing.
 - Errors are `{ "error": "<human readable message>" }`.
@@ -116,7 +116,7 @@ Pass the `revision` of the oldest item you hold as `before` to fetch the previou
 
 ### Attaching photos
 
-For `card.update` or `comment.create`, send a multipart POST to the board URL. Include exactly one string field named `command` containing the JSON command. Use the UUID of each new image as its file field name. Its rich document node looks like this.
+For `card.create`, `card.update` or `comment.create`, send a multipart POST to the board URL. Include exactly one string field named `command` containing the JSON command. Use the UUID of each new image as its file field name. Its rich document node looks like this.
 
 ```json
 {
@@ -125,7 +125,7 @@ For `card.update` or `comment.create`, send a multipart POST to the board URL. I
 }
 ```
 
-Use up to six JPEG, PNG or WebP images per document, each at most 512 KiB. The server checks file signatures and MIME types. A description may retain its existing images by ID. Removing a reference deletes the corresponding bytes in the same transaction. Each comment owns its own uploads.
+Use up to six JPEG, PNG or WebP images per document, each at most 512 KiB. The server checks file signatures and MIME types. A description may retain its existing images by ID. A card edit deletes bytes only after the last description or cover reference is removed. Each comment owns its own uploads.
 
 ### `GET /api/boards/:boardId/cover`
 
@@ -139,24 +139,24 @@ Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A match
 
 All commands are discriminated on `type` and validated with strict Zod objects, so unknown keys are rejected.
 
-| Command              | Fields                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| `board.rename`       | `title`                                                                              |
-| `board.design`       | at least one of `pattern`, `tone`, `cover`                                           |
-| `board.cover`        | one uploaded image in a multipart body                                               |
-| `board.cover.remove` | —                                                                                    |
-| `board.delete`       | —                                                                                    |
-| `list.create`        | `title`, `color`, optional `icon`                                                    |
-| `list.update`        | `id` and at least one of `title`, `color`, `icon`                                    |
-| `list.move`          | `id`, `beforeId`                                                                     |
-| `list.delete`        | `id`                                                                                 |
-| `card.create`        | `listId`, `title`, optional `labels`, `cover`, `dueDate`, and at most one photo file |
-| `card.update`        | `id`, `version`, `fields`                                                            |
-| `card.move`          | `id`, `listId`, `beforeId`                                                           |
-| `card.delete`        | `id`                                                                                 |
-| `comment.create`     | `cardId`, `author`, `body`, optional `parentId`                                      |
-| `comment.delete`     | `cardId`, `id`                                                                       |
-| `comment.react`      | `cardId`, `id`, `emoji`, `author`, `on`                                              |
+| Command              | Fields                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `board.rename`       | `title`                                                                                |
+| `board.design`       | at least one of `pattern`, `tone`, `cover`                                             |
+| `board.cover`        | one uploaded image in a multipart body                                                 |
+| `board.cover.remove` | —                                                                                      |
+| `board.delete`       | —                                                                                      |
+| `list.create`        | `title`, `color`, optional `icon`                                                      |
+| `list.update`        | `id` and at least one of `title`, `color`, `icon`                                      |
+| `list.move`          | `id`, `beforeId`                                                                       |
+| `list.delete`        | `id`                                                                                   |
+| `card.create`        | `listId`, `title`, optional `labels`, `cover`, `dueDate`, `assigneeId`, one photo file |
+| `card.update`        | `id`, `version`, `fields`                                                              |
+| `card.move`          | `id`, `listId`, `beforeId`                                                             |
+| `card.delete`        | `id`                                                                                   |
+| `comment.create`     | `cardId`, `body`, optional `author`, `parentId`                                        |
+| `comment.delete`     | `cardId`, `id`                                                                         |
+| `comment.react`      | `cardId`, `id`, `emoji`, `on`                                                          |
 
 Notes:
 
@@ -165,12 +165,15 @@ Notes:
 - `card.create` accepts the same label, cover and date values as an edit. Omitted labels default to `[]`. The cover and date default to `null`. All fields are validated and inserted together. The resulting `card.put` has version 1 and consumes one board revision.
 - `card.create` also carries at most one photo file, keyed by a fresh id. The file becomes the card's picture cover, stored in `photos` for that card, and the card's `photoCover` names it. The picture cover wins over a preset cover in the interface.
 - A card can have up to six labels with distinct names, compared without regard to case. Label names are trimmed and limited to 32 characters. Use a calendar day such as `"2026-09-18"` for `dueDate`, or `null` to clear it.
-- `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
-- `author` is a free-form display name, 1–36 characters. The client supplies this field independently of the account name.
+- `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`, `assigneeId`, `photoCover`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
+- Changing `completed` repositions the card in one write: completing it sends it below the open cards of its list, reopening it returns it to the top. Saving an unchanged `completed` value keeps the position.
+- `assigneeId` is an organization membership ID of up to 128 characters. New assignments outside the team return `409`. Send `null` to clear an assignment.
+- To replace a cover, send a fresh UUID in `fields.photoCover` and upload the image under that UUID. Send `null` to remove the upload. Omitting the field preserves it.
+- `comment.create.author` is a display signature of 1–80 characters and defaults to the signed-in name. The server ignores any `author` supplied with a reaction and uses the authenticated membership ID for ownership.
 - `comment.create.body` must contain visible text or an image.
 - `comment.create.parentId` must name a comment on the same card; anything else is `404`.
 - `comment.delete` on a root deletes its replies in the same batch and lowers `commentCount` by the whole thread.
-- `comment.react` sets or clears the author's reaction with `on: true` or `on: false`. A person keeps one reaction per comment: turning a new emoji on replaces their previous one. Choose an emoji from `reactions` in the [shared model](../src/domain/model.ts). Reactions refresh the discussion without changing the comment count.
+- `comment.react` sets or clears the signed-in member’s reaction with `on: true` or `on: false`. A person keeps one reaction per comment: turning a new emoji on replaces their previous one. Choose an emoji from `reactions` in the [shared model](../src/domain/model.ts). Reactions refresh the discussion without changing the comment count.
 
 Example:
 
@@ -188,7 +191,7 @@ Connect with the board revision you already hold:
 wss://<host>/api/boards/<boardId>/live?since=<revision>
 ```
 
-`since` is `-1` when you have no snapshot. The server then either replays what you missed or tells you to refresh. `id`, `name` and `color` label the connection for presence and come from the local browser profile. Frames are JSON objects on the server side, and a bare string from the client.
+`since` is `-1` when you have no snapshot. The server then either replays what you missed or tells you to refresh. The room derives presence from the authenticated membership and ignores browser-supplied `id`, `name` and `color`. Frames are JSON objects on the server side, and a bare string from the client.
 
 ### Server to client
 

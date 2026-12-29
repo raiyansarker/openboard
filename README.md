@@ -12,6 +12,8 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 
 ## Features
 
+- **Teams** — switch organizations, invite people, manage roles and review open cards before removing a member.
+- **My work** — assign cards, filter by teammate and see your tasks across the active organization.
 - **Live collaboration** — changes fan out through a hibernating Durable Object WebSocket, and the header shows how many people are viewing.
 - **No lost updates** — the server stamps each board with a monotonic revision, and card edits carry a version, so a stale editor gets a clear conflict instead of silently overwriting a teammate.
 - **Reconnecting resumes** — a bounded event log replays the gap; if the gap is too large, one snapshot read catches up.

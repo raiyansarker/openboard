@@ -26,9 +26,17 @@ Open a card by its title. The number beside the arrows in the header shows your 
 
 To go straight to a discussion, select the speech bubble on a card. Its count includes replies. On a wide screen you can edit details beside the conversation. Below 900 pixels, use **Details** and **Comments** to switch views. Both keep your draft while the card is open.
 
-The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions, and each person keeps one: picking another emoji moves yours. Select a reaction again to remove it.
+Comments form a continuous feed. A thin line groups replies beneath their parent. The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions, and each person keeps one: picking another emoji moves yours. Select a reaction again to remove it.
 
-Posting a message and saving card details are separate actions. A draft message blocks browsing, saving and moving until you post or clear it. Closing or canceling the sheet discards unsubmitted changes.
+Posting a message and saving card details are separate actions. A draft message blocks browsing, saving and moving until you post or clear it. Closing the sheet with unsaved changes prompts you to keep editing or discard them. **Cancel** discards them directly.
+
+## Assign and review work
+
+Choose **Assignee** on a new or existing card. Search by name or email, select a teammate or choose **Unassigned**, then save. Use the board filters to see one person’s cards or find unassigned work.
+
+**My work** shows your cards across boards in the current organization. Search by title, change completion status or open a card for details. Use **Copy card link** to send someone straight to a card. They need access to its organization.
+
+In **Members**, select a person’s open card count to review their work before removing them. Cards keep their history when someone leaves. Use **Review cards** to find work marked **Former member** and reassign it.
 
 ## Create a card
 
@@ -42,7 +50,7 @@ Posting a message and saving card details are separate actions. A draft message 
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Due date    | Select a shortcut or move around the calendar with the arrow keys and press `Enter`. The date follows your local calendar. Use the × beside the date to clear it. |
 | Labels      | Search by name. Select a result or choose a color and create a new label. Each card can have six different labels. Use the × on a label to remove it.             |
-| Cover       | Pick an illustration. Open the picker again to preview a replacement or remove the cover.                                                                         |
+| Cover       | Choose an illustration or upload a photo. Reopen the picker to replace or remove it.                                                                              |
 | Description | Write and format text. Paste, drop or select photos. The same tools work in comments and replies.                                                                 |
 | Checklist   | Press `Enter` after each new item. Drag a row by its handle or press `Alt + ↑` or `Alt + ↓` while editing it. Checking off items updates the progress bar.        |
 
@@ -73,4 +81,4 @@ While typing, the arrow keys move the cursor and letters stay in the field. In a
 
 ## Board appearance
 
-Open **Board settings** to change the picture, paper color or pattern. The preview shows the first few cards in each list and follows other people's edits. Scroll across to inspect more lists. Appearance choices save automatically for everyone on the board. Use **Save name** separately to rename it.
+Open **Board settings** to change the picture, paper color or pattern. The preview uses a demo board with sample cards. Try different backgrounds without showing your team’s work. Appearance choices save automatically for everyone on the board. Use **Save name** separately to rename it.
