@@ -1,8 +1,10 @@
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { api, errorText } from '../client/api'
+import { navigateResults } from '../client/shortcuts'
 import { useWorkspace } from '../client/workspace'
 import type { Board } from '../domain/model'
 import { pictureUrl } from './board-design'
@@ -101,7 +103,7 @@ export function BoardSwitcher({ open }: { open: boolean }) {
       show(null)
     }
     function closeOnEscape(event: globalThis.KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.defaultPrevented || !matchesKeyboardEvent(event, 'Escape')) return
       event.preventDefault()
       show(null)
       trigger.current?.focus({ preventScroll: true })
@@ -185,6 +187,7 @@ export function BoardSwitcher({ open }: { open: boolean }) {
 let boardDirectory: Board[] | undefined
 
 function BoardPicker() {
+  const present = useIsPresent()
   const { board, show } = useWorkspace()
   const [boards, setBoards] = useState<Board[] | undefined>(boardDirectory)
   const [error, setError] = useState('')
@@ -223,24 +226,14 @@ function BoardPicker() {
     (entry) => entry.title.toLowerCase().includes(query.toLowerCase().trim()),
   )
 
-  function navigate(event: KeyboardEvent<HTMLFieldSetElement>) {
-    if (event.nativeEvent.isComposing || creating) return
-    const options = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>('input, a, button'),
-    )
-    const current = options.indexOf(event.target as HTMLElement)
-    if (event.key === 'Enter' && current === 0 && matches.length) {
-      event.preventDefault()
-      event.currentTarget.querySelector('a')?.click()
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const step = event.key === 'ArrowDown' ? 1 : -1
-    options[(current + step + options.length) % options.length]?.focus()
-  }
-
   return (
-    <fieldset ref={container} onKeyDown={navigate} className="flex min-h-0 min-w-0 flex-col">
+    <fieldset
+      ref={container}
+      inert={!present}
+      aria-hidden={!present}
+      onKeyDown={creating ? undefined : navigateResults}
+      className="flex min-h-0 min-w-0 flex-col"
+    >
       {creating ? (
         <div className="overflow-y-auto p-5">
           <div className="mb-4 flex items-center gap-2">
@@ -278,6 +271,7 @@ function BoardPicker() {
           <div className="mx-2 mb-2 max-h-[min(45dvh,20rem)] space-y-0.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {matches.map((entry) => (
               <Link
+                data-result
                 key={entry.id}
                 to="/b/$boardId"
                 params={{ boardId: entry.id }}

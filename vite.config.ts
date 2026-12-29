@@ -10,10 +10,15 @@ export default defineConfig({
   // "Outdated Optimize Dep" until the server restarts.
   optimizeDeps: {
     include: [
+      '@tanstack/react-hotkeys',
+      '@ui-sdk/react/combobox',
       '@ui-sdk/react/date-picker',
       '@ui-sdk/react/dialog',
       '@ui-sdk/react/menu',
+      '@ui-sdk/react/popover',
       '@ui-sdk/react/progress',
+      '@ui-sdk/react/select',
+      '@ui-sdk/react/textarea',
     ],
   },
   plugins: [

@@ -48,7 +48,17 @@ function navigateGrid(event: KeyboardEvent, columns: number) {
     event.currentTarget.querySelectorAll<HTMLElement>('[role=menuitemradio]'),
   )
   const index = items.indexOf(event.target as HTMLElement)
-  if (index < 0 || event.altKey || event.ctrlKey || event.metaKey) return
+  if (
+    index < 0 ||
+    event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    event.nativeEvent.keyCode === 229 ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return
   const step = { ArrowUp: -columns, ArrowDown: columns, ArrowLeft: -1, ArrowRight: 1 }[event.key]
   if (!step || (step === -1 && index % columns === 0)) return
   event.preventDefault()
