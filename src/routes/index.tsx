@@ -1,6 +1,13 @@
 import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from '@ui-sdk/react/select'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { boardSurface, pictureUrl } from '../components/board-design'
 import { BoardMark, NewBoard } from '../components/boards'
@@ -95,9 +102,32 @@ function WorkspaceHome() {
                 <SelectValue />
                 <ChevronDown size={15} className="text-muted" />
               </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="recent">Last updated</SelectItem>
-                <SelectItem value="name">Name (A–Z)</SelectItem>
+              <SelectContent
+                align="end"
+                sideOffset={6}
+                collisionPadding={8}
+                className="z-30 max-h-(--available-height) w-40 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 font-account shadow-panel"
+              >
+                <SelectItem
+                  value="recent"
+                  label="Last updated"
+                  className="flex min-h-10 cursor-pointer items-center justify-between rounded-xl px-2.5 text-[13px] font-medium data-highlighted:bg-accent/10 data-highlighted:text-accent"
+                >
+                  Last updated
+                  <SelectItemIndicator className="text-accent">
+                    <Check size={16} />
+                  </SelectItemIndicator>
+                </SelectItem>
+                <SelectItem
+                  value="name"
+                  label="Name (A–Z)"
+                  className="flex min-h-10 cursor-pointer items-center justify-between rounded-xl px-2.5 text-[13px] font-medium data-highlighted:bg-accent/10 data-highlighted:text-accent"
+                >
+                  Name (A–Z)
+                  <SelectItemIndicator className="text-accent">
+                    <Check size={16} />
+                  </SelectItemIndicator>
+                </SelectItem>
               </SelectContent>
             </Select>
             <Button
