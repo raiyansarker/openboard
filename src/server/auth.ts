@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
+import { organization } from 'better-auth/plugins'
 import { drizzle } from 'drizzle-orm/d1'
 import * as authSchema from '../db/auth-schema'
 import { json } from './uploads'
@@ -47,6 +48,7 @@ function createAuth(env: AuthConfig) {
       },
     },
     emailAndPassword: { enabled: false },
+    plugins: [organization()],
   })
 }
 

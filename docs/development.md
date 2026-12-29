@@ -30,7 +30,7 @@ Sign-in runs through [Better Auth](https://www.better-auth.com) with GitHub and 
 
 Set the credentials locally in `.dev.vars` (copy `.dev.vars.example`) and in production with `wrangler secret put`: `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Until they exist, the auth handler answers `503` with the missing names. Callback URLs are `{origin}/api/auth/callback/github` and `{origin}/api/auth/callback/google`.
 
-The `user`, `session`, `account` and `verification` tables come from `src/db/auth-schema.ts` and migrate with the rest. Pages start sign-in and read the session through `authClient` in `src/client/auth-client.ts`.
+The `user`, `session`, `account` and `verification` tables come from `src/db/auth-schema.ts`, plus the organization plugin's `organization`, `member` and `invitation` tables; all migrate with the rest. Pages start sign-in and read the session through `authClient` in `src/client/auth-client.ts`.
 
 When upgrading, run `bun run db:migrate` to apply pending local migrations. Migration `0004_photo_revision.sql` gives existing photos a revision of zero for cache keys and ETags. No reseed is needed.
 
