@@ -40,22 +40,23 @@ When upgrading, run `bun run db:migrate` to apply pending local migrations. Migr
 
 ## Scripts
 
-| Script                             | What it does                                                            |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| `dev`                              | Vite dev server with the Cloudflare plugin, serving the Worker locally  |
-| `build`                            | Production build into `dist/`                                           |
-| `preview`                          | Preview the built output                                                |
-| `check`                            | `lint` → `typecheck` → `test` → `build`; the gate to run before pushing |
-| `lint` / `format`                  | Biome check / Biome check with `--write`                                |
-| `typecheck`                        | Regenerates Worker types, then `tsc --noEmit`                           |
-| `test`                             | Vitest unit tests                                                       |
-| `test:e2e`                         | Playwright end-to-end tests                                             |
-| `cf:types`                         | Regenerate `worker-configuration.d.ts`                                  |
-| `db:generate`                      | Diff the schema and write a new migration                               |
-| `db:migrate` / `db:migrate:remote` | Apply migrations locally / to the deployed database                     |
-| `db:seed`                          | Load the local demo data                                                |
-| `deploy`                           | Build and `wrangler deploy`                                             |
-| `deploy:check`                     | Build and `wrangler deploy --dry-run`                                   |
+| Script                             | What it does                                                           |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `dev`                              | Vite dev server with the Cloudflare plugin, serving the Worker locally |
+| `build`                            | Production build into `dist/`                                          |
+| `preview`                          | Preview the built output                                               |
+| `check`                            | `lint` → `format:check` → `typecheck` → `test` → `build`               |
+| `lint` / `format`                  | `oxlint` / `oxfmt`, which rewrites files in place                      |
+| `format:check`                     | `oxfmt --check`; fails when a file is not formatted                    |
+| `typecheck`                        | Regenerates Worker types, then `tsc --noEmit`                          |
+| `test`                             | Vitest unit tests                                                      |
+| `test:e2e`                         | Playwright end-to-end tests                                            |
+| `cf:types`                         | Regenerate `worker-configuration.d.ts`                                 |
+| `db:generate`                      | Diff the schema and write a new migration                              |
+| `db:migrate` / `db:migrate:remote` | Apply migrations locally / to the deployed database                    |
+| `db:seed`                          | Load the local demo data                                               |
+| `deploy`                           | Build and `wrangler deploy`                                            |
+| `deploy:check`                     | Build and `wrangler deploy --dry-run`                                  |
 
 ## Testing
 
@@ -94,7 +95,7 @@ Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed browser instead of the bundl
 
 ## Code style
 
-Biome enforces formatting and lint rules from `biome.json`: 100-character lines, single quotes, no semicolons, two-space indentation, and the recommended rule set. `src/routeTree.gen.ts` and `worker-configuration.d.ts` are generated, excluded from linting, and should never be edited by hand.
+Oxc enforces formatting and lint rules: `oxfmt` reads `.oxfmtrc.json` (100-character lines, single quotes, no semicolons, two-space indentation) and `oxlint` reads `.oxlintrc.json` (correctness as errors, suspicious and performance rules as warnings). Run `bun run format` before committing. `src/routeTree.gen.ts` and `worker-configuration.d.ts` are generated, excluded from both tools, and should never be edited by hand.
 
 TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters` and `verbatimModuleSyntax`. Imports of types must use `import type`.
 

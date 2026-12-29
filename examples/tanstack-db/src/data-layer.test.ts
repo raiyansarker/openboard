@@ -87,7 +87,7 @@ describe('optimistic mutations', () => {
     })
     expect(layer.tasks.get('t2')?.status).toBe('done')
 
-    await expect(tx.when('settled')).rejects.toThrow()
+    await expect(tx.when('settled')).rejects.toThrow('This card was edited elsewhere.')
 
     // Rolled back to the value before the optimistic write.
     expect(layer.tasks.get('t2')?.status).toBe('doing')
@@ -110,7 +110,7 @@ describe('optimistic mutations', () => {
     })
     expect(layer.tasks.get('t-new')).toBeTruthy()
 
-    await expect(tx.when('settled')).rejects.toThrow()
+    await expect(tx.when('settled')).rejects.toThrow('nope')
 
     expect(layer.tasks.get('t-new')).toBeUndefined()
     expect(api.snapshot().tasks.some((t) => t.id === 't-new')).toBe(false)

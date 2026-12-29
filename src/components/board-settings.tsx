@@ -99,7 +99,7 @@ function BoardPreview({ board, roster }: { board: Snapshot['board']; roster: Ros
         </div>
         <section
           aria-label="Board preview"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the read-only demo on narrow screens.
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users need to scroll the read-only demo on narrow screens
           tabIndex={0}
           className="grid min-h-0 flex-1 snap-x snap-proximity auto-cols-[80%] grid-flow-col grid-rows-[min-content] gap-4 overflow-auto overscroll-x-contain scroll-px-6 max-lg:overflow-y-hidden px-6 pb-6 [zoom:0.8] [scrollbar-width:thin] [scrollbar-color:#25252333_transparent] sm:auto-cols-[calc(50%-0.5rem)] xl:auto-cols-[calc((100%-2rem)/3)]"
         >

@@ -1,8 +1,8 @@
 {
   "name": "@openboard/example-tanstack-db",
   "private": true,
-  "type": "module",
   "description": "A typed TanStack DB data layer over a REST API: collections, cross-collection live queries, optimistic mutations with rollback, persistence and on-demand sync.",
+  "type": "module",
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

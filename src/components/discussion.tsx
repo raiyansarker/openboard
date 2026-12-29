@@ -278,7 +278,6 @@ function Reactions({ comment }: { comment: CardComment }) {
           key={emoji}
           type="button"
           aria-label={`${emoji} ${authors.length}`}
-          aria-description={authors.join(', ')}
           title={authors.join(', ')}
           aria-pressed={mine === emoji}
           className="flex h-7 items-center gap-1.5 rounded-lg border border-line bg-white px-2 text-xs font-semibold hover:border-accent/40 aria-pressed:border-accent/40 aria-pressed:bg-accent/5 aria-pressed:text-accent"

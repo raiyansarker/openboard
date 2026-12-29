@@ -26,16 +26,16 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 
 ## Stack
 
-| Layer         | Choice                                    |
-| ------------- | ----------------------------------------- |
-| Runtime       | Cloudflare Workers + Durable Objects      |
-| Framework     | TanStack Start + React 19                 |
-| Database      | Cloudflare D1 + Drizzle ORM               |
-| Styling       | Tailwind CSS v4                           |
-| Editor        | Tiptap                                    |
-| UI primitives | UI SDK                                    |
-| Shortcuts     | TanStack Hotkeys                          |
-| Tooling       | Bun, Vite, Biome, Vitest, Playwright, Zod |
+| Layer         | Choice                                                   |
+| ------------- | -------------------------------------------------------- |
+| Runtime       | Cloudflare Workers + Durable Objects                     |
+| Framework     | TanStack Start + React 19                                |
+| Database      | Cloudflare D1 + Drizzle ORM                              |
+| Styling       | Tailwind CSS v4                                          |
+| Editor        | Tiptap                                                   |
+| UI primitives | UI SDK                                                   |
+| Shortcuts     | TanStack Hotkeys                                         |
+| Tooling       | Bun, Vite, Oxc (oxlint + oxfmt), Vitest, Playwright, Zod |
 
 ## Quick start
 
@@ -60,7 +60,7 @@ For an existing installation, run `bun run db:migrate` locally or `bun run db:mi
 | `bun run check`                   | Lint, typecheck, unit tests and build          |
 | `bun run test`                    | Unit tests (Vitest)                            |
 | `bun run test:e2e`                | End-to-end tests (Playwright)                  |
-| `bun run lint` / `bun run format` | Biome check / apply fixes                      |
+| `bun run lint` / `bun run format` | Lint with oxlint / format with oxfmt           |
 | `bun run db:generate`             | Generate a migration after changing the schema |
 | `bun run db:migrate`              | Apply migrations to the local database         |
 | `bun run deploy`                  | Build and deploy to Cloudflare                 |
