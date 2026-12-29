@@ -31,7 +31,7 @@ export function Avatar({
       aria-hidden="true"
       className={twMerge(
         'grid size-8 shrink-0 place-items-center overflow-hidden font-semibold',
-        square ? 'rounded-[9px] bg-violet-100 text-accent' : 'rounded-full bg-accent text-white',
+        square ? 'rounded-full bg-violet-100 text-accent' : 'rounded-full bg-accent text-white',
         className,
       )}
     >
@@ -117,7 +117,10 @@ function AccountMenu({ user }: { user: User }) {
           Settings
         </Link>
         <button
-          className={row}
+          className={twMerge(
+            row,
+            'text-danger hover:bg-rose-50 hover:text-danger focus-visible:bg-rose-50 focus-visible:text-danger',
+          )}
           type="button"
           disabled={busy}
           onClick={() =>
@@ -167,7 +170,7 @@ function OrganizationMenu({
       title={
         <>
           {active?.logo ? (
-            <Avatar square name={active.name} image={active.logo} className="size-6 rounded-md" />
+            <Avatar square name={active.name} image={active.logo} className="size-6" />
           ) : (
             <Users size={17} />
           )}
