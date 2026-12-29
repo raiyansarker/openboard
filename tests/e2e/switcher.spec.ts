@@ -15,21 +15,24 @@ test('the centered pill grows around each picker and returns to its original bou
     const resting = await shell.boundingBox()
     expect(resting).toMatchObject({ ...pill, x: expect.closeTo(pill.x, 0) })
     await trigger.click()
-    const picker = shell.getByRole('navigation')
+    const picker = page.getByRole('navigation', { name: /Organizations|Boards by organization/ })
     await expect(picker).toBeVisible()
     await expect
       .poll(() =>
-        shell.evaluate((surface) => {
-          const box = surface.getBoundingClientRect()
-          const content = surface.querySelector('nav')?.getBoundingClientRect()
+        page.evaluate(() => {
+          const surface = document.querySelector('.switcher-shell')?.getBoundingClientRect()
+          const content = document
+            .querySelector('.switcher nav')
+            ?.getBoundingClientRect()
           return (
+            !!surface &&
             !!content &&
             content.height > 0 &&
-            box.y < content.y &&
-            box.bottom >= content.bottom &&
-            box.left <= content.left &&
-            box.right >= content.right &&
-            Math.abs(box.left + box.width / 2 - window.innerWidth / 2) < 1
+            surface.y < content.y &&
+            surface.bottom >= content.bottom &&
+            surface.left <= content.left &&
+            surface.right >= content.right &&
+            Math.abs(surface.left + surface.width / 2 - window.innerWidth / 2) < 1
           )
         }),
       )
@@ -41,14 +44,15 @@ test('the centered pill grows around each picker and returns to its original bou
   }
 })
 
-test('Home opens the active roster and its invitation controls', async ({ page }) => {
+test('Home opens the active organization and its roster controls', async ({ page }) => {
   await page.goto('/')
-  const navigation = page.getByRole('navigation', { name: 'Organization', exact: true })
-  await expect(navigation.getByRole('link', { name: 'Organization settings' })).toHaveAttribute(
+  await page.getByRole('button', { name: /^Switch organization/ }).click()
+  const navigation = page.getByRole('navigation', { name: 'Organizations', exact: true })
+  await expect(navigation.getByRole('link', { name: /^Settings for / })).toHaveAttribute(
     'href',
     '/settings/organization',
   )
-  await navigation.getByRole('link', { name: 'Members' }).click()
+  await navigation.getByRole('link', { name: /^Members of / }).click()
   await expect(page.getByRole('searchbox', { name: 'Find members' })).toBeVisible()
   await page.getByRole('link', { name: 'Invitations' }).click()
   await expect(page.getByRole('link', { name: 'Invitations', exact: true })).toHaveAttribute(
