@@ -176,19 +176,35 @@ export const openAssignments = createServerFn({ method: 'GET' })
 
 // Keep contact details out of snapshots, replay history and presence. A tab
 // left open across a team switch must never fetch the other team's roster.
+// The roster is the one place a teammate's address and role are resolved, for
+// the card that opens on their presence avatar.
 export const boardRoster = createServerFn({ method: 'GET' })
   .validator((value: string) => id.parse(value))
   .handler(async ({ data }) => {
     const access = await workspaceAccess(getRequest(), env)
     if (typeof access === 'string') return null
     const rows = await drizzle(env.DB)
-      .select({ id: member.id, name: user.name, email: user.email, image: user.image })
+      .select({
+        id: member.id,
+        name: user.name,
+        role: member.role,
+        email: user.email,
+        image: user.image,
+      })
       .from(table)
       .innerJoin(member, eq(member.organizationId, table.organizationId))
       .innerJoin(user, eq(user.id, member.userId))
       .where(and(eq(table.id, data), eq(table.organizationId, access.organizationId)))
       .orderBy(desc(eq(member.id, access.memberId)), user.name, user.email)
-    return rows.length ? rows.map((row) => ({ ...row, name: boardName(row.name) })) : null
+    return rows.length
+      ? rows.map((row) => ({
+          id: row.id,
+          name: boardName(row.name),
+          role: row.role,
+          email: row.email,
+          image: row.image,
+        }))
+      : null
   })
 
 // Only titles and IDs are available before switching. Board reads and mutations

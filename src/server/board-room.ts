@@ -9,6 +9,7 @@ import {
   avatarColor,
   type BoardEvent,
   boardName,
+  type ChatMessage,
   type Participant,
   type RoomMessage,
 } from '../domain/model'
@@ -18,13 +19,39 @@ import { canReplay } from '../domain/sync'
 import { activeMembershipId } from './membership'
 
 const historySize = 100
+// Chat is a side channel for people who are here now, so it keeps a short
+// rolling window in the room's own storage instead of the board tables.
+const chatSize = 60
+const chatInterval = 500
+
+// `{ "type": "chat", "text": "…" }`. Anything else is a protocol error.
+function readChat(data: string) {
+  if (!data.includes('chat')) return
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(data)
+  } catch {
+    return
+  }
+  if (typeof parsed !== 'object' || parsed === null) return
+  const { type, text } = parsed as { type?: unknown; text?: unknown }
+  if (type !== 'chat' || typeof text !== 'string') return
+  const trimmed = text.trim().slice(0, 500)
+  return trimmed || undefined
+}
 type Result = { event: BoardEvent } | { error: string; status: number }
 
 export class BoardRoom extends DurableObject<Env> {
+  // Flood guard, per socket. Hibernation clears it, which only relaxes a limit.
+  private chatAt = new Map<WebSocket, number>()
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS events (revision INTEGER PRIMARY KEY, message TEXT NOT NULL)',
+    )
+    ctx.storage.sql.exec(
+      'CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
     )
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
@@ -114,6 +141,7 @@ export class BoardRoom extends DurableObject<Env> {
         this.send(server, { type: 'refresh' })
       }
       this.send(server, { type: 'access', memberId: viewer.id, role })
+      this.send(server, { type: 'chat', messages: this.chatHistory() })
       this.presence(sockets)
       return new Response(null, { status: 101, webSocket: client })
     })
@@ -200,9 +228,61 @@ export class BoardRoom extends DurableObject<Env> {
     for (const ws of sockets.keys()) this.send(ws, message)
   }
 
-  webSocketMessage(ws: WebSocket) {
-    // Ping/pong is handled by the hibernation API. Writes use the HTTP API.
-    ws.close(1008, 'Unexpected message')
+  private chatHistory() {
+    return this.ctx.storage.sql
+      .exec<ChatMessage>(
+        'SELECT id, member_id AS memberId, name, color, text, at FROM chat ORDER BY at DESC, rowid DESC LIMIT ?',
+        chatSize,
+      )
+      .toArray()
+      .toReversed()
+  }
+
+  // Ping/pong is handled by the hibernation API and board writes use the HTTP
+  // API, so a chat frame is the only other thing the room accepts.
+  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    const text = typeof data === 'string' ? readChat(data) : undefined
+    const attachment = ws.deserializeAttachment()
+    if (
+      !text ||
+      typeof attachment?.sessionId !== 'string' ||
+      typeof attachment.boardId !== 'string'
+    ) {
+      ws.close(1008, 'Unexpected message')
+      return
+    }
+    const now = Date.now()
+    const last = this.chatAt.get(ws) ?? 0
+    if (now - last < chatInterval) return
+    this.chatAt.set(ws, now)
+    // Recheck membership on every message rather than trusting a cached socket.
+    const { sockets } = await this.roomMembers(attachment.boardId, attachment.sessionId)
+    const person = sockets.get(ws)
+    if (!person) return
+    const message: ChatMessage = {
+      id: crypto.randomUUID(),
+      memberId: person.id,
+      name: person.name,
+      color: person.color,
+      text,
+      at: now,
+    }
+    const { sql } = this.ctx.storage
+    sql.exec(
+      'INSERT INTO chat (id, member_id, name, color, text, at) VALUES (?, ?, ?, ?, ?, ?)',
+      message.id,
+      message.memberId,
+      message.name,
+      message.color,
+      message.text,
+      message.at,
+    )
+    sql.exec(
+      'DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY at DESC, rowid DESC LIMIT ?)',
+      chatSize,
+    )
+    const frame: RoomMessage = { type: 'chat', message }
+    for (const open of sockets.keys()) this.send(open, frame)
   }
 
   async webSocketClose(ws: WebSocket) {

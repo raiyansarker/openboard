@@ -18,8 +18,8 @@ export function AssigneePicker(props: Props) {
   const [query, setQuery] = useState('')
   const search = query.trim().toLowerCase()
   const people = Array.from(roster.members?.values() ?? []).filter((person) =>
-    [person.name, person.email, person.id === viewer.id ? 'assigned to me' : ''].some((text) =>
-      text.toLowerCase().includes(search),
+    [person.name, person.email ?? '', person.id === viewer.id ? 'assigned to me' : ''].some(
+      (text) => text.toLowerCase().includes(search),
     ),
   )
   const row =

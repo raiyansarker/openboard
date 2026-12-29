@@ -258,7 +258,6 @@ test('rich descriptions and live formatted comments are independent', async ({
     .getByRole('button', { name: 'Italic' })
     .click()
   await other.keyboard.type('One more idea')
-  await other.getByRole('textbox', { name: 'Comment name' }).fill('Alex')
   await button(other, 'Post').click()
   await expect(dialog.locator('article em')).toHaveText('One more idea')
   await expect(button(page, 'Save changes')).toBeEnabled()
@@ -323,7 +322,7 @@ test('lists without an icon fall back to a stage mark, not a colour chip', async
     .toEqual(['empty', 'quarter', 'half', 'check'])
 })
 
-test('the signed-in identity replaces a legacy browser profile and keeps readable initials', async ({
+test('the signed-in identity replaces a legacy browser profile and wears its photo', async ({
   page,
   initial,
   browser,
@@ -335,12 +334,13 @@ test('the signed-in identity replaces a legacy browser profile and keeps readabl
   await page.goto(`/b/${initial.board.id}`)
   const guest = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   await guest.goto(`/b/${initial.board.id}`)
-  const own = page.locator('[data-status] span[aria-hidden="true"] > span[title*="you"]')
+  const own = page.locator('[data-status] [data-avatar][title*="you"]')
   await expect(own).toHaveAttribute('title', 'Robin (you)')
-  // Violet is a pale list tint; the avatar must repaint with a deep palette hue.
+  // Presence carries names only; the scoped roster supplies the photo.
+  await expect(own.locator('img')).toHaveAttribute('src', '/covers/tide.svg')
+  // Violet is a pale list tint; the fallback chip must repaint with a deep hue.
   const background = await own.evaluate((node) => getComputedStyle(node).backgroundColor)
   expect(background).not.toBe('rgb(218, 202, 250)')
-  await expect(own).toHaveText('R')
   await guest.close()
 })
 
@@ -364,6 +364,81 @@ test('multiple tabs share one presence while members with the same name stay dis
   await other.close()
   await expect(chips).toHaveCount(0)
   await guest.close()
+})
+
+test('a presence card follows the pointer and names the person behind it', async ({
+  page,
+  initial,
+  browser,
+}) => {
+  const other = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
+  await other.goto(`/b/${initial.board.id}`)
+  await page.goto(`/b/${initial.board.id}`)
+  const chips = page.locator('[data-status] [data-avatar]')
+  await expect(chips).toHaveCount(2)
+  const first = required((await chips.nth(0).boundingBox()) ?? undefined)
+  const second = required((await chips.nth(1).boundingBox()) ?? undefined)
+  const card = page.locator('[data-slot="hover-card-content"]')
+  await chips.nth(0).hover()
+  await expect(card).toBeVisible()
+  // Owners see the address that identifies a teammate.
+  await expect(card).toContainText('member@example.com')
+  await expect(card).toContainText('Owner')
+  const left = required((await card.boundingBox()) ?? undefined)
+  // The same card moves to the next avatar instead of a second card opening.
+  await chips.nth(1).hover()
+  await expect.poll(async () => (await card.boundingBox())?.x ?? 0).toBeGreaterThan(left.x)
+  await expect(card).toHaveCount(1)
+  // Nothing under the pointer shifts while the card is open.
+  expect(await chips.nth(0).boundingBox()).toEqual(first)
+  expect(await chips.nth(1).boundingBox()).toEqual(second)
+
+  // A teammate sees the same card, with the address and role it names. Their
+  // own chip sorts first, so the owner is the second one.
+  const guest = other.locator('[data-status] [data-avatar]').nth(1)
+  await guest.hover()
+  const guestCard = other.locator('[data-slot="hover-card-content"]')
+  await expect(guestCard).toBeVisible()
+  await expect(guestCard).toContainText('Owner')
+  await expect(guestCard).toContainText('member@example.com')
+  await other.close()
+})
+
+test('four people online collapse to two chips and a count', async ({ page, initial, browser }) => {
+  const sessions = [
+    '.wrangler/test-state/peer.json',
+    '.wrangler/test-state/links.json',
+    '.wrangler/test-state/directory.json',
+  ]
+  const extra = []
+  for (const storageState of sessions) {
+    const context = await browser.newContext({ storageState })
+    const page_ = await context.newPage()
+    await page_.goto(`/b/${initial.board.id}`)
+    extra.push(context)
+  }
+  await page.goto(`/b/${initial.board.id}`)
+  const chips = page.locator('[data-status] [data-avatar]')
+  await expect(chips).toHaveCount(2, { timeout: 20000 })
+  await expect(page.locator('[data-status]')).toContainText('+2')
+  await expect(page.getByText('4 people online')).toBeAttached()
+  for (const context of extra) await context.close()
+})
+
+test('presence stays visible on a phone', async ({ page, initial, browser }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const peer = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
+  await peer.goto(`/b/${initial.board.id}`)
+  await page.goto(`/b/${initial.board.id}`)
+  const chips = page.locator('[data-status] [data-avatar]')
+  await expect(chips).toHaveCount(2)
+  await expect(chips.first()).toBeVisible()
+  // The header shares its row with the share button, so the stack shrinks
+  // rather than disappearing.
+  const box = required((await chips.first().boundingBox()) ?? undefined)
+  expect(box.width).toBeLessThan(24)
+  await expect(page.getByText('2 people online')).toBeAttached()
+  await peer.close()
 })
 
 test('a dropped socket stays silent until it is really waiting', async ({ page, initial }) => {

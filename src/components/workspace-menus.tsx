@@ -1,6 +1,6 @@
 import { Link, useRouteContext } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { useState } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { authClient } from '../client/auth-client'
 import { Check, ChevronDown, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
@@ -22,15 +22,17 @@ export function Avatar({
   image,
   className,
   square = false,
+  ...rest
 }: {
   name: string
   image?: string | null
   className?: string
   square?: boolean
-}) {
+} & Omit<ComponentProps<'span'>, 'className' | 'children'>) {
   const [broken, setBroken] = useState<string>()
   return (
     <span
+      {...rest}
       aria-hidden="true"
       className={twMerge(
         'grid size-8 shrink-0 place-items-center overflow-hidden font-semibold',
@@ -206,7 +208,10 @@ function OrganizationMenu({
               <button
                 type="button"
                 disabled={busy}
-                className={twMerge(menuRow, 'min-w-0 h-10 w-full py-0 pr-11 aria-pressed:bg-white/10')}
+                className={twMerge(
+                  menuRow,
+                  'min-w-0 h-10 w-full py-0 pr-11 aria-pressed:bg-white/10',
+                )}
                 aria-pressed={org.id === activeId}
                 onClick={() =>
                   void run(async () => {
@@ -247,28 +252,24 @@ function OrganizationMenu({
         )}
         {error}
         <div className="mt-1 border-t border-line pt-1">
-            {active && (
-              <Link
-                className={menuRow}
-                to="/settings/organization"
-                search={{ section: 'Members' }}
-                onClick={() => setOpen(false)}
-              >
-                <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
-              </Link>
-            )}
-            <Link className={menuRow} to="/settings/organizations" onClick={() => setOpen(false)}>
-              <Sliders />
-              Manage organizations
-            </Link>
+          {active && (
             <Link
               className={menuRow}
-              to="/settings/organizations/new"
+              to="/settings/organization"
+              search={{ section: 'Members' }}
               onClick={() => setOpen(false)}
             >
-              <Plus />
-              Create organization
+              <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
             </Link>
+          )}
+          <Link className={menuRow} to="/settings/organizations" onClick={() => setOpen(false)}>
+            <Sliders />
+            Manage organizations
+          </Link>
+          <Link className={menuRow} to="/settings/organizations/new" onClick={() => setOpen(false)}>
+            <Plus />
+            Create organization
+          </Link>
         </div>
       </div>
     </Switcher>

@@ -26,19 +26,11 @@ function CommentForm({
   focusOnMount?: boolean
   onDone?: () => void
 }) {
-  const { submit, board, viewer } = useWorkspace()
+  const { submit, board } = useWorkspace()
   const photos = usePhotos(board.id, cardId)
   const { busy, error, run } = useOperation()
-  // Keep the optional signature separate for each signed-in membership.
-  // Only remember overrides so a profile rename also changes the default.
-  const displayName = `openboard:comment-name:${viewer.id}`
-  const [name, setName] = useState(() => {
-    try {
-      return localStorage.getItem(displayName) || viewer.name
-    } catch {
-      return viewer.name
-    }
-  })
+  // Comments carry the signed-in identity. A rename belongs to the profile,
+  // never to an individual box.
   const [body, setBody] = useState(() => fromPlainText(''))
   const [key, setKey] = useState(0)
   const empty = !hasContent(body)
@@ -52,17 +44,7 @@ function CommentForm({
         event.preventDefault()
         if (empty || busy || photos.preparing) return
         void run(async () => {
-          const author = name.trim() && name.trim() !== viewer.name ? name.trim() : undefined
-          await submit(
-            { type: 'comment.create', cardId, body, author, parentId },
-            photos.uploads(body),
-          )
-          try {
-            if (author) localStorage.setItem(displayName, author)
-            else localStorage.removeItem(displayName)
-          } catch {
-            /* Private browsing */
-          }
+          await submit({ type: 'comment.create', cardId, body, parentId }, photos.uploads(body))
           setBody(fromPlainText(''))
           photos.reset()
           setKey((k) => k + 1)
@@ -80,17 +62,6 @@ function CommentForm({
         placeholder={parentId ? 'Write a reply…' : 'Write a comment…'}
         actions={
           <div className="ml-auto flex min-h-8 flex-wrap items-center justify-end gap-2 pl-1">
-            {!parentId && (
-              <input
-                className="min-h-8 w-25 truncate rounded-lg border-transparent bg-soft px-2 py-1 text-xs font-medium focus:border-line focus:bg-white md:text-xs"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={80}
-                aria-label="Comment name"
-                placeholder={viewer.name}
-                title="Name shown on your comment"
-              />
-            )}
             {parentId && (
               <Button
                 variant="text"

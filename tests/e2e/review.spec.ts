@@ -301,7 +301,8 @@ test('two members named Robin can react independently across browsers', async ({
     for (const viewer of [page, peer]) {
       await viewer.goto(`/b/${initial.board.id}`)
       await button(viewer, 'Open 1 comment on Team notes').click()
-      await expect(viewer.getByLabel('Comment name')).toHaveValue('Robin')
+      // The box carries the signed-in identity; there is no name field.
+      await expect(viewer.getByLabel('Comment name')).toHaveCount(0)
       await expect(button(viewer, 'Reply to Robin')).toBeVisible()
       await button(viewer, 'React to comment').click()
       await button(viewer, 'React with 👍').click()

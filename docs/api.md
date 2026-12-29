@@ -204,14 +204,17 @@ wss://<host>/api/boards/<boardId>/live?since=<revision>
 | `{ "type": "refresh" }`                          | Replay was impossible. Re-read the board over HTTP and reconnect.                                              |
 | `{ "type": "access", "memberId": …, "role": … }` | Your membership on join and when the room observes a change. Sent only to your socket, outside the replay log. |
 | `{ "type": "presence", "people": [ … ] }`        | Open people as `{ id, name, color }`, merged by id across tabs.                                                |
+| `{ "type": "chat", "messages": [ … ] }`          | The last 60 chat messages when you join, oldest first.                                                         |
+| `{ "type": "chat", "message": { … } }`           | One new chat message, sent to every socket in the room including its author.                                   |
 
 ### Client to server
 
-| Frame  | Meaning                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------- |
-| `ping` | Heartbeat. Answered with `pong` by the runtime's auto-response, without waking the room. |
+| Frame                             | Meaning                                                                                                     |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `ping`                            | Heartbeat. Answered with `pong` by the runtime's auto-response, without waking the room.                    |
+| `{ "type": "chat", "text": "…" }` | A chat message of 1–500 characters. Fields fetched from the socket: the author is the authenticated member. |
 
-Any other inbound frame closes the socket with code `1008`. Writes always go through the HTTP API, so the socket stays a pure broadcast channel and can hibernate.
+Any other inbound frame closes the socket with code `1008`. Board writes always go through the HTTP API, so the socket stays a broadcast channel and can hibernate. Chat is the one exception: the room rechecks the sender's membership, stamps the author from it, keeps the last 60 messages in its own storage and relays them. Messages are delivered to whoever is connected, so chat is a side channel rather than an audit log.
 
 ### Close codes
 

@@ -231,12 +231,25 @@ export type BoardEvent = { type: 'change'; board: Board; change: Change }
 // Presence identifies a person, not a socket: tabs are merged by id.
 export type Participant = { id: string; name: string; color: ListColor }
 
+// A board-scoped message from someone who is here now. The room stamps the
+// author from the authenticated membership, never from the frame.
+export type ChatMessage = {
+  id: string
+  memberId: string
+  name: string
+  color: ListColor
+  text: string
+  at: number
+}
+
 export type RoomMessage =
   | BoardEvent
   | { type: 'access'; memberId: string; role: string }
   | { type: 'ready'; revision: number }
   | { type: 'refresh' }
   | { type: 'presence'; people: Participant[] }
+  | { type: 'chat'; messages: ChatMessage[] }
+  | { type: 'chat'; message: ChatMessage }
 
 // A small fixed set keeps the row compact and the picker honest.
 export const reactions = ['👍', '❤️', '🎉', '👀'] as const

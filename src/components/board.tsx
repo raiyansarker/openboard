@@ -1,5 +1,11 @@
 import { useHotkeys } from '@tanstack/react-hotkeys'
 import { useNavigate, useRouteContext, useRouter } from '@tanstack/react-router'
+import {
+  createHoverCardController,
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from '@ui-sdk/react/hover-card'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -8,17 +14,18 @@ import { type BoardTarget, focusItem } from '../client/board-navigation'
 import { useToday } from '../client/dates'
 import { useSingleKeys } from '../client/shortcuts'
 import { useBoard } from '../client/use-board'
+import { useResolveMembers } from '../client/use-board-roster'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import {
   avatarColors,
-  initials,
   type ListColor,
   listPalette,
   type Participant,
   type Snapshot,
 } from '../domain/model'
 import { BoardUnavailable } from './board-access'
+import { BoardChat, ChatButton } from './board-chat'
 import { boardSurface, pictureUrl } from './board-design'
 import { ShareContent } from './board-share'
 import { OrganizationPicker } from './boards'
@@ -26,6 +33,7 @@ import { Columns } from './columns'
 import { Close, Filter } from './icons'
 import { BoardPill, ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
+import { Avatar } from './workspace-menus'
 import { useNavigationSlots } from './workspace-layout'
 
 declare module '@tanstack/react-router' {
@@ -76,6 +84,7 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
     })
     return () => cancelAnimationFrame(frame)
   }, [linkedCard])
+  const [chatOpen, setChatOpen] = useState(false)
   const [filter, setFilter] = useState(noFilter)
   const [reveal, setReveal] = useState<BoardTarget>()
   const [notice, setNotice] = useState('')
@@ -218,8 +227,19 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
         style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
         data-board-surface
       >
-        <Toolbar boardsOpen={panel?.kind === 'boards'} shareOpen={panel?.kind === 'share'} />
-        <Columns />
+        <Toolbar
+          boardsOpen={panel?.kind === 'boards'}
+          shareOpen={panel?.kind === 'share'}
+          chatOpen={chatOpen}
+          onChat={setChatOpen}
+        />
+        <div className="flex min-h-0 flex-1">
+          {/* A phone has room for the board or the chat, never both. */}
+          <div className={twMerge('flex min-h-0 flex-1', chatOpen && 'max-sm:hidden')}>
+            <Columns />
+          </div>
+          {chatOpen && <BoardChat onClose={() => setChatOpen(false)} />}
+        </div>
         {panel && panel.kind !== 'boards' && panel.kind !== 'share' && (
           <Panels panel={panel} key={panel.kind} />
         )}
@@ -239,7 +259,17 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
   )
 }
 
-function Toolbar({ boardsOpen, shareOpen }: { boardsOpen: boolean; shareOpen: boolean }) {
+function Toolbar({
+  boardsOpen,
+  shareOpen,
+  chatOpen,
+  onChat,
+}: {
+  boardsOpen: boolean
+  shareOpen: boolean
+  chatOpen: boolean
+  onChat: (open: boolean) => void
+}) {
   const { status, people, show, filter, setFilter, board, singleKeys, viewer, roster } =
     useWorkspace()
   const { setBoardTools, header } = useNavigationSlots()
@@ -256,11 +286,11 @@ function Toolbar({ boardsOpen, shareOpen }: { boardsOpen: boolean; shareOpen: bo
           <BoardPill title={board.title} open={boardsOpen} show={show}>
             <OrganizationPicker />
           </BoardPill>
-          <div className="flex items-center gap-4 justify-self-end">
+          <div className="flex items-center gap-2 justify-self-end sm:gap-4">
             <span
               role="status"
               aria-live="polite"
-              className="hidden items-center text-xs font-medium text-stone-600 lg:flex"
+              className="flex items-center text-xs font-medium text-stone-600"
               data-status={status}
             >
               {status === 'live' ? (
@@ -269,6 +299,7 @@ function Toolbar({ boardsOpen, shareOpen }: { boardsOpen: boolean; shareOpen: bo
                 <Reconnecting connecting={status === 'connecting'} />
               )}
             </span>
+            <ChatButton open={chatOpen} toggle={onChat} />
             <ShareBoard show={show} open={shareOpen}>
               <ShareContent />
             </ShareBoard>
@@ -327,16 +358,73 @@ function Reconnecting({ connecting }: { connecting: boolean }) {
 }
 
 // Merge devices by membership and reserve a spot for the current user.
+// Presence carries names only, so the scoped roster supplies photos and roles.
+const presenceLimit = 3
+const roleNames: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
+
+function roleLabel(role: string | undefined) {
+  const names = (role ?? '')
+    .split(',')
+    .map((part) => roleNames[part])
+    .filter(Boolean)
+  return names.join(' · ')
+}
+
+function PersonCard({ person, color }: { person: Participant; color: ListColor }) {
+  const { viewer, roster } = useWorkspace()
+  const record = roster.members?.get(person.id)
+  const self = person.id === viewer.id
+  const role = roleLabel(record?.role)
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <Avatar
+        name={person.name}
+        image={record?.image}
+        className="size-10"
+        style={{ backgroundColor: listPalette[color] }}
+      />
+      <div className="min-w-0">
+        <p className="truncate text-[13px] font-semibold text-ink" title={person.name}>
+          {person.name}
+          {self && <span className="ml-1.5 font-normal text-muted">(you)</span>}
+        </p>
+        {role && <p className="text-xs text-muted">{role}</p>}
+        {record?.email && (
+          <p className="wrap-anywhere text-xs text-muted" title={record.email}>
+            {record.email}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+type PresenceCard = { person: Participant; color: ListColor }
+
 function People({ people }: { people: Participant[] }) {
-  const { viewer } = useWorkspace()
+  const { viewer, roster } = useWorkspace()
+  // One card follows the hovered avatar through a shared controller. A card per
+  // chip would close and reopen between neighbours, which reads as a jump.
+  const [card] = useState(() => createHoverCardController<PresenceCard>())
+  // Presence carries names only, so the scoped roster supplies the photos and
+  // the presence list drives its fetch. Hooks stay above the early return.
+  useResolveMembers(
+    roster.members,
+    roster.refresh,
+    people.map((person) => person.id),
+  )
   if (people.length <= 1) return null
   const self = viewer.id
-  const shown = people.toSorted((a, b) => Number(b.id === self) - Number(a.id === self)).slice(0, 4)
+  const shown = people
+    .toSorted((a, b) => Number(b.id === self) - Number(a.id === self))
+    // Three people fit as three chips. Past that the last slot becomes the
+    // count, so the stack never widens with the room.
+    .slice(0, people.length > presenceLimit ? presenceLimit - 1 : presenceLimit)
   const names = shown.map((person) => (person.id === self ? `${person.name} (you)` : person.name))
   const count = `${people.length} people online`
-  // Colours are hashed, so two people can land on the same
-  // hue. Neighbours in the stack should be distinguishable: the first arrival
-  // keeps its colour and a clash moves to the next free entry in the palette.
+  // Colours are hashed, so two people can land on the same hue. Neighbours in
+  // the stack should be distinguishable: the first arrival keeps its colour and
+  // a clash moves to the next free entry in the palette.
   const taken = new Set<ListColor>()
   const chips = shown.map((person) => {
     const stored = person.color
@@ -349,24 +437,44 @@ function People({ people }: { people: Participant[] }) {
   return (
     <>
       <span className="sr-only">{names.length ? `${count}: ${names.join(', ')}` : count}</span>
-      <span aria-hidden="true" className="flex items-center -space-x-1.5">
+      <span className="flex items-center -space-x-1 sm:-space-x-1.5">
         {chips.map(({ person, color }) => (
-          <span
+          <HoverCardTrigger
             key={person.id}
-            title={person.id === self ? `${person.name} (you)` : person.name}
-            className="grid size-6 place-items-center rounded-full text-[10px]/none font-semibold tracking-tight text-white ring-2 ring-white"
-            style={{ backgroundColor: listPalette[color] }}
-            data-avatar={color}
-          >
-            {initials(person.name)}
-          </span>
+            controller={card}
+            payload={{ person, color }}
+            render={
+              <Avatar
+                name={person.name}
+                image={roster.members?.get(person.id)?.image}
+                title={person.id === self ? `${person.name} (you)` : person.name}
+                className="size-5 tracking-tight ring-2 ring-white sm:size-6"
+                style={{ backgroundColor: listPalette[color] }}
+                data-avatar={color}
+              />
+            }
+          />
         ))}
         {people.length > shown.length && (
-          <span className="grid size-6 place-items-center rounded-full bg-soft text-[10px] font-semibold text-muted ring-2 ring-white">
+          <span className="grid size-5 place-items-center rounded-full bg-soft text-[10px] font-semibold text-muted ring-2 ring-white sm:size-6">
             +{people.length - shown.length}
           </span>
         )}
       </span>
+      <HoverCard controller={card}>
+        <HoverCardContent<PresenceCard>
+          side="bottom"
+          align="end"
+          sideOffset={8}
+          className="popup-surface z-50 w-60 rounded-2xl border border-line bg-white p-3 shadow-panel"
+        >
+          {(state) =>
+            state.payload ? (
+              <PersonCard person={state.payload.person} color={state.payload.color} />
+            ) : null
+          }
+        </HoverCardContent>
+      </HoverCard>
     </>
   )
 }

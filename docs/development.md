@@ -81,6 +81,7 @@ Playwright builds the app, applies migrations to an isolated `.wrangler/test-sta
 | --------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `account.spec.ts`                       | Membership checks, first organization, profile photos and organization settings                  |
 | `board.spec.ts`, `interactions.spec.ts` | Collaboration, board actions, drag and touch                                                     |
+| `chat.spec.ts`                          | Board chat delivery, unread count, history across reloads and the panel's width                  |
 | `keyboard.spec.ts`                      | Input composition, modifier handling, focus restoration, filtering and the single-key preference |
 | `hydration.spec.ts`                     | Opening a card and starting entry before the client bundle loads                                 |
 | `new-card.spec.ts`                      | Creation with optional fields, keyboard submission and rejected writes                           |

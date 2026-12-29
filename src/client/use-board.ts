@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
-import type { BoardEvent, Participant, RoomMessage, Snapshot } from '../domain/model'
+import type { BoardEvent, ChatMessage, Participant, RoomMessage, Snapshot } from '../domain/model'
 import { can } from '../domain/permissions'
 import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
@@ -20,6 +20,9 @@ export function useBoard(
   const latest = useRef(initial)
   const ended = useRef(false)
   const [people, setPeople] = useState<Participant[]>([])
+  const [chat, setChat] = useState<ChatMessage[]>([])
+  // The effect owns the socket, so sending goes through the ref it keeps current.
+  const channel = useRef<WebSocket>(undefined)
   const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | BoardEnd>('connecting')
   const boardId = initial.board.id
   const roster = useBoardRoster(boardId, state.cards)
@@ -52,6 +55,7 @@ export function useBoard(
       clearInterval(pulse)
       const previous = socket
       socket = undefined
+      channel.current = undefined
       previous?.close()
     }
 
@@ -102,6 +106,7 @@ export function useBoard(
       url.searchParams.set('since', String(latest.current.board.revision))
       const client = new WebSocket(url)
       socket = client
+      channel.current = client
       // A stalled upgrade can sit in CONNECTING without ever firing open or
       // close, so nothing else would retry. Arm a watchdog per handshake.
       handshake = setTimeout(() => {
@@ -132,6 +137,15 @@ export function useBoard(
             break
           case 'presence':
             setPeople(message.people)
+            break
+          case 'chat':
+            if ('messages' in message) setChat(message.messages)
+            else
+              setChat((current) =>
+                current.some((entry) => entry.id === message.message.id)
+                  ? current
+                  : [...current, message.message],
+              )
             break
           case 'ready':
             if (message.revision > latest.current.board.revision) return void refresh(client)
@@ -206,7 +220,16 @@ export function useBoard(
     [boardId, receive, role],
   )
 
+  // Chat rides the same socket: no socket, no message, and the panel says so.
+  const sendChat = useCallback((text: string) => {
+    const socket = channel.current
+    const trimmed = text.trim()
+    if (!trimmed || socket?.readyState !== WebSocket.OPEN) return false
+    socket.send(JSON.stringify({ type: 'chat', text: trimmed }))
+    return true
+  }, [])
+
   const end =
     status === 'deleted' || status === 'signed-out' || status === 'unavailable' ? status : undefined
-  return { ...state, submit, status, people, end, roster }
+  return { ...state, submit, status, people, chat, sendChat, end, roster }
 }
