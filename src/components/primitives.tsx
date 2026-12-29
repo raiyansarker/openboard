@@ -28,6 +28,7 @@ export function Modal({
   wide = false,
   finalFocus,
   headerActions,
+  protectDraft = false,
   className,
 }: {
   title: string
@@ -37,9 +38,24 @@ export function Modal({
   wide?: boolean
   finalFocus?: string
   headerActions?: ReactNode
+  protectDraft?: boolean
   className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [confirm, setConfirm] = useState(false)
+  function dismiss() {
+    if (protectDraft && ref.current?.querySelector('[data-saving]')) return
+    if (protectDraft && ref.current?.querySelector('[data-draft], [data-unsent]')) setConfirm(true)
+    else onDismiss()
+  }
+  useEffect(() => {
+    if (!protectDraft) return
+    function beforeUnload(event: BeforeUnloadEvent) {
+      if (ref.current?.querySelector('[data-draft], [data-unsent]')) event.preventDefault()
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    return () => window.removeEventListener('beforeunload', beforeUnload)
+  }, [protectDraft])
   useEffect(() => {
     const box = ref.current
     if (!box || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -56,10 +72,10 @@ export function Modal({
       open
       onOpenChange={(open) => {
         // Escape, an outside press and a close part all land here.
-        if (!open) onDismiss()
+        if (!open) dismiss()
       }}
     >
-      <DialogBackdrop className="bg-ink/25 backdrop-blur-[2px]" />
+      <DialogBackdrop className="bg-ink/30 backdrop-blur-[4px]" />
       <DialogViewport
         className={twMerge(
           'fixed inset-0 overflow-y-auto p-3 md:p-6',
@@ -76,49 +92,79 @@ export function Modal({
           initialFocus="[data-focus]"
           finalFocus={finalFocus}
           className={twMerge(
-            'relative max-h-[92dvh] w-full max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border-0 bg-white p-0 text-ink shadow-panel ring-1 ring-ink/5 outline-none',
+            'relative max-h-[92dvh] w-full max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border-0 bg-white p-0 font-account text-ink shadow-panel ring-1 ring-ink/5 outline-none',
             wide &&
-              'h-[94dvh] max-h-[94dvh] max-w-[42rem] overflow-hidden rounded-[18px] sm:h-[min(48rem,90dvh)] sheet:h-[min(48rem,88dvh)] sheet:max-w-[86rem] sheet:rounded-[22px]',
+              'h-[94dvh] max-h-[94dvh] max-w-[42rem] overflow-hidden rounded-[18px] sm:h-[min(48rem,90dvh)] sheet:h-[min(48rem,88dvh)] sheet:max-w-[77rem] sheet:rounded-[22px]',
             className,
           )}
         >
-          <header
+          <div
             className={
               wide
                 ? 'absolute top-2 right-2 z-10 sm:top-3 sm:right-4'
-                : 'flex items-center gap-2.5 border-b border-line/75 py-3 pr-3.5 pl-5 sm:py-4 sm:pr-4 sm:pl-6'
+                : 'flex items-center gap-2.5 border-b border-line/75 bg-soft/75 px-3.5 py-3 sm:px-5'
             }
           >
-            {Icon && <Icon size={18} className="text-muted" />}
+            {Icon && (
+              <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-white text-accent shadow-card">
+                <Icon size={17} />
+              </span>
+            )}
             <DialogTitle
-              className={
-                wide ? 'sr-only' : 'shrink-0 font-display text-lg font-bold tracking-tight'
-              }
+              className={wide ? 'sr-only' : 'shrink-0 text-[17px] font-[660] tracking-tight'}
             >
               {title}
             </DialogTitle>
             {headerActions}
             <Button
               variant="icon"
-              className="ml-auto rounded-full bg-soft/80 hover:bg-stone-200"
-              onClick={onDismiss}
+              className="ml-auto shrink-0 rounded-full bg-white shadow-card hover:bg-stone-200"
+              onClick={dismiss}
               aria-label="Close"
             >
               <Close size={17} />
             </Button>
-          </header>
-          {wide ? children : <div className="p-5 sm:p-6">{children}</div>}
+          </div>
+          {wide ? children : <div className="p-4 sm:p-5">{children}</div>}
+          {confirm && (
+            <ConfirmDiscard
+              decide={(leave) => {
+                setConfirm(false)
+                if (leave) onDismiss()
+              }}
+            />
+          )}
         </DialogContent>
       </DialogViewport>
     </Dialog>
   )
 }
 
+export function ConfirmDiscard({ decide }: { decide: (leave: boolean) => void }) {
+  return (
+    <Modal title="Discard changes?" onDismiss={() => decide(false)}>
+      <p className="mb-5 text-sm text-muted">
+        If you leave now, your unsaved changes will be lost.
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button data-focus variant="secondary" onClick={() => decide(false)}>
+          Keep editing
+        </Button>
+        <Button variant="destructive" onClick={() => decide(true)}>
+          Discard and leave
+        </Button>
+      </div>
+    </Modal>
+  )
+}
+
 export function useOperation() {
+  const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function run(action: () => Promise<void>) {
-    if (busy) return
+    if (pending.current) return
+    pending.current = true
     setBusy(true)
     setError('')
     try {
@@ -126,12 +172,14 @@ export function useOperation() {
     } catch (cause) {
       setError(errorText(cause))
     } finally {
+      pending.current = false
       setBusy(false)
     }
   }
   return {
     busy,
     run,
+    clearError: () => setError(''),
     error: error && (
       <p className="text-sm text-danger" role="alert">
         {error}

@@ -13,6 +13,7 @@ test('list actions and nested pickers work with the keyboard and preserve unrela
   snapshot,
 }) => {
   await page.goto(`/b/${initial.board.id}`)
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   const trigger = button(page, 'List actions for To do')
   await trigger.press('ArrowDown')
   await expect(action(page, 'Add card')).toBeFocused()
@@ -79,7 +80,7 @@ test('dragging a heading reorders the whole column, and Escape cancels without a
 }) => {
   const first = required(initial.lists[0])
   await change({ type: 'card.create', title: 'Belongs to To do', listId: first.id })
-  const peer = await browser.newPage()
+  const peer = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   await page.goto(`/b/${initial.board.id}`)
   await peer.goto(page.url())
   await expect(page.getByText('2 people online')).toBeVisible()

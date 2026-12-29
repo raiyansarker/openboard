@@ -126,28 +126,34 @@ test('malformed and cross-origin requests do not change D1', async ({
 })
 
 test('hibernatable sockets replay contiguous history and request fresh D1 state for old revisions', async ({
-  baseURL,
+  page,
   url,
   change,
 }) => {
+  await page.goto('/')
   async function catchUp(since: number) {
-    const messages: RoomMessage[] = []
-    const socket = new WebSocket(
-      `${required(baseURL).replace('http:', 'ws:')}${url}/live?since=${since}`,
+    return page.evaluate(
+      async ({ url, since }) => {
+        const messages: RoomMessage[] = []
+        const socket = new WebSocket(
+          `${location.origin.replace('http:', 'ws:')}${url}/live?since=${since}`,
+        )
+        try {
+          await new Promise<void>((resolve, reject) => {
+            socket.addEventListener('error', () => reject(new Error('Socket failed')))
+            socket.addEventListener('message', (event) => {
+              const message = JSON.parse(event.data) as RoomMessage
+              messages.push(message)
+              if (message.type === 'ready' || message.type === 'refresh') resolve()
+            })
+          })
+          return messages
+        } finally {
+          socket.close()
+        }
+      },
+      { url, since },
     )
-    try {
-      await new Promise<void>((resolve, reject) => {
-        socket.addEventListener('error', () => reject(new Error('Socket failed')))
-        socket.addEventListener('message', (event) => {
-          const message = JSON.parse(event.data) as RoomMessage
-          messages.push(message)
-          if (message.type === 'ready' || message.type === 'refresh') resolve()
-        })
-      })
-      return messages
-    } finally {
-      socket.close()
-    }
   }
   const a = await change({ type: 'board.rename', title: 'First' })
   const b = await change({ type: 'board.rename', title: 'Second' })

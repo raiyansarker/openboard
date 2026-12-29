@@ -1,32 +1,31 @@
-import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
+import { useIsPresent } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { api, errorText } from '../client/api'
+import { authClient } from '../client/auth-client'
 import { navigateResults } from '../client/shortcuts'
 import { useWorkspace } from '../client/workspace'
-import type { Board } from '../domain/model'
+import { type Board, listPalette, workflowLists } from '../domain/model'
+import { pickerBoards } from '../server/queries'
 import { pictureUrl } from './board-design'
-import { ArrowLeft, Check, Plus, Search } from './icons'
+import { ArrowLeft, ArrowRight, Check, Folder, Plus, Search, Users } from './icons'
 import { useOperation } from './primitives'
-import { Button, CenterPage, CheckLine, Hint, PanelForm } from './ui'
+import { Switcher } from './switcher'
+import { Button, CheckLine, Hint, PanelForm } from './ui'
+import { Avatar } from './workspace-menus'
 
-export function Welcome() {
-  return (
-    <CenterPage>
-      <div className="w-full max-w-md rounded-3xl border border-line bg-white p-7 text-left shadow-float [&>img]:mb-4 [&>h1]:font-display [&>h1]:text-2xl [&>h1]:font-bold [&>h1]:tracking-tight [&>p]:mt-1 [&>p]:mb-6 [&>p]:text-muted">
-        <img width="44" height="44" src="/favicon.svg" alt="" />
-        <h1>OpenBoard</h1>
-        <p>Create your first shared board.</p>
-        <NewBoard />
-      </div>
-    </CenterPage>
-  )
-}
-
-function NewBoard({ cancel, suggestedName = '' }: { cancel?: () => void; suggestedName?: string }) {
+export function NewBoard({
+  cancel,
+  suggestedName = '',
+}: {
+  cancel?: () => void
+  suggestedName?: string
+}) {
   const navigate = useNavigate()
+  const { organizationId } = useRouteContext({ from: '__root__' })
+  const { data } = authClient.useListOrganizations()
+  const team = data?.find((item) => item.id === organizationId)
   const { run, error, busy } = useOperation()
   const [title, setTitle] = useState(suggestedName)
   const [blank, setBlank] = useState(false)
@@ -35,9 +34,12 @@ function NewBoard({ cancel, suggestedName = '' }: { cancel?: () => void; suggest
       className="gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!title.trim()) return
+        if (!title.trim() || !organizationId) return
         void run(async () => {
-          const { board } = await api.create({ title, template: blank ? 'blank' : 'kanban' })
+          const { board } = await api.create(
+            { title, template: blank ? 'blank' : 'kanban' },
+            organizationId,
+          )
           await navigate({ to: '/b/$boardId', params: { boardId: board.id } })
         })
       }}
@@ -53,10 +55,35 @@ function NewBoard({ cancel, suggestedName = '' }: { cancel?: () => void; suggest
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
-      <CheckLine checked={!blank} onChange={() => setBlank(!blank)}>
-        Start with four workflow lists
-      </CheckLine>
-      <Hint>Anyone who uses this OpenBoard workspace can find and edit the board.</Hint>
+      <div className="space-y-3 rounded-2xl bg-soft p-3">
+        <CheckLine checked={!blank} onChange={() => setBlank(!blank)}>
+          Start with four workflow lists
+        </CheckLine>
+        {blank ? (
+          <p className="rounded-xl border border-dashed border-ink/20 py-3 text-center text-xs text-muted">
+            Start empty and add your own lists.
+          </p>
+        ) : (
+          <div className="grid grid-cols-2 gap-2" aria-hidden="true">
+            {workflowLists.map((list) => (
+              <div
+                key={list.title}
+                className="flex items-center gap-2 rounded-[9px] bg-white px-2.5 py-2 text-xs font-medium shadow-card"
+              >
+                <span
+                  className="size-2 rounded-full"
+                  style={{ backgroundColor: listPalette[list.color] }}
+                />
+                {list.title}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      <Hint>
+        Everyone in <strong className="wrap-anywhere">{team?.name ?? 'this organization'}</strong>{' '}
+        can find and edit the board.
+      </Hint>
       {error}
       <div className="flex items-center justify-end gap-2">
         {cancel && (
@@ -85,111 +112,230 @@ export function BoardMark({ board, className }: { board: Board; className?: stri
 
 export function BoardSwitcher({ open }: { open: boolean }) {
   const { board, show } = useWorkspace()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const anchor = useRef<HTMLDivElement>(null)
-  const id = useId()
-  const reduced = useReducedMotion()
-
-  useEffect(() => {
-    if (!open) return
-    function dismissOutside(event: Event) {
-      const target = event.target
-      if (
-        !(target instanceof Element) ||
-        anchor.current?.contains(target) ||
-        target.closest('[data-board-toggle]')
-      )
-        return
-      show(null)
-    }
-    function closeOnEscape(event: globalThis.KeyboardEvent) {
-      if (event.defaultPrevented || !matchesKeyboardEvent(event, 'Escape')) return
-      event.preventDefault()
-      show(null)
-      trigger.current?.focus({ preventScroll: true })
-    }
-    document.addEventListener('pointerdown', dismissOutside)
-    document.addEventListener('focusin', dismissOutside)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', dismissOutside)
-      document.removeEventListener('focusin', dismissOutside)
-      document.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [open, show])
-
-  // Warm the directory while the menu is closed, so even the first open has no loading state.
-  useEffect(() => {
-    if (boardDirectory) return
-    api
-      .boards()
-      .then((list) => {
-        boardDirectory = list
-      })
-      .catch(() => {})
-  }, [])
-
   return (
-    <div className="relative z-30 col-start-2 min-w-0 justify-self-center" ref={anchor}>
-      <h1>
-        <button
-          type="button"
-          ref={trigger}
-          className="group flex h-10 max-w-[min(60vw,calc(100vw-8rem))] items-center gap-2.5 rounded-full bg-charcoal px-4 text-[13px] tracking-tight text-white shadow-float hover:bg-ink aria-expanded:bg-ink sm:max-w-[min(52vw,620px)]"
-          onClick={() => show(open ? null : { kind: 'boards' })}
-          aria-label={`Switch boards, current board: ${board.title}`}
-          aria-expanded={open}
-          aria-controls={open ? id : undefined}
-        >
+    <Switcher
+      board
+      open={open}
+      onChange={(next) => show(next ? { kind: 'boards' } : null)}
+      label={`Switch boards, current board: ${board.title}`}
+      title={
+        <>
           <span className="hidden font-display font-medium text-white/80 sm:inline">OpenBoard</span>
           <span aria-hidden="true" className="hidden text-white/45 sm:inline">
             /
           </span>
           <span className="truncate text-sm font-semibold">{board.title}</span>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth="1.5"
-            stroke="currentColor"
-            className="-mx-0.5 size-4 text-white/80 group-aria-expanded:text-white"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M8.25 15 12 18.75 15.75 15m-7.5-6L12 5.25 15.75 9"
-            />
-          </svg>
-        </button>
-      </h1>
-      <AnimatePresence>
-        {open && (
-          <motion.nav
-            id={id}
-            aria-label="All boards"
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4, transition: { duration: reduced ? 0 : 0.12 } }}
-            transition={{ duration: reduced ? 0 : 0.18, ease: [0.22, 0.72, 0.18, 1] }}
-            className="absolute top-full left-1/2 mt-2 flex max-h-[calc(100dvh-5rem)] w-[min(23rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-y-auto overscroll-contain rounded-[20px] border border-line/80 bg-white shadow-panel"
-          >
-            <BoardPicker />
-          </motion.nav>
+        </>
+      }
+    >
+      <OrganizationPicker />
+    </Switcher>
+  )
+}
+
+function OrganizationPicker() {
+  const { organizationId } = useRouteContext({ from: '__root__' })
+  const { data, error: loadError, refetch } = authClient.useListOrganizations()
+  const [selection, setSelection] = useState<string>()
+  const selected = selection ?? organizationId
+  const [switching, setSwitching] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
+  const back = useRef<HTMLButtonElement>(null)
+  const current = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (browsing) current.current?.focus()
+  }, [browsing])
+  const active = selected === organizationId
+  const present = useIsPresent()
+  useEffect(() => {
+    if (!present) {
+      setSelection(undefined)
+      setBrowsing(false)
+    }
+  }, [present])
+  const name = data?.find((o) => o.id === selected)?.name
+  return (
+    <div inert={!present || switching} className="flex min-h-0 flex-col sm:flex-row">
+      <div
+        className={twMerge(
+          'min-h-0 flex-col gap-1 overflow-auto p-2 sm:flex sm:w-44 sm:shrink-0 sm:border-r border-line',
+          browsing ? 'flex' : 'hidden',
         )}
-      </AnimatePresence>
+      >
+        <h2 className="px-2.5 py-2 text-xs font-semibold text-muted">Organizations</h2>
+        {loadError && (
+          <Button variant="text" onClick={() => void refetch()}>
+            Retry
+          </Button>
+        )}
+        {data?.map((org) => (
+          <button
+            type="button"
+            key={org.id}
+            ref={selected === org.id ? current : undefined}
+            onClick={() => {
+              setSelection(org.id)
+              setBrowsing(false)
+              requestAnimationFrame(() => back.current?.focus({ preventScroll: true }))
+            }}
+            aria-pressed={selected === org.id}
+            className="flex shrink-0 items-center gap-2 rounded-xl p-2 text-[13px] font-medium motion-safe:transition-colors hover:bg-soft aria-pressed:bg-white/12"
+          >
+            <Avatar
+              square
+              name={org.name}
+              image={org.logo}
+              className="size-6 rounded-lg text-xs text-violet-800"
+            />
+            <span className="truncate max-w-36">{org.name}</span>
+            {organizationId === org.id && <Check className="ml-auto text-accent" size={14} />}
+          </button>
+        ))}
+        {selected && (
+          <Link
+            to="/organizations/$organizationId/settings"
+            params={{ organizationId: selected }}
+            search={{ section: 'Members' }}
+            className="mt-auto flex items-center gap-2 rounded-xl px-2 py-3 text-[13px] font-medium text-muted hover:bg-soft hover:text-ink"
+          >
+            <Users /> Members
+          </Link>
+        )}
+      </div>
+      <div
+        className={twMerge(
+          'min-h-0 min-w-0 flex-1 flex-col py-1 sm:flex',
+          browsing ? 'hidden' : 'flex',
+        )}
+      >
+        <button
+          type="button"
+          ref={back}
+          onClick={() => setBrowsing(true)}
+          className="mx-3 flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-soft sm:hidden"
+        >
+          <ArrowLeft /> Back to organizations
+        </button>
+        {active && organizationId ? (
+          <BoardPicker name={name} organizationId={organizationId} />
+        ) : (
+          selected && (
+            <OtherBoards key={selected} id={selected} name={name} setSwitching={setSwitching} />
+          )
+        )}
+      </div>
     </div>
   )
 }
 
-// The picker unmounts whenever the menu closes. Keeping the last result here means
-// a reopen paints the list immediately instead of flashing "Loading boards…".
-let boardDirectory: Board[] | undefined
+function OtherBoards({
+  id,
+  name,
+  setSwitching,
+}: {
+  id: string
+  name?: string
+  setSwitching: (busy: boolean) => void
+}) {
+  const { busy, error, run } = useOperation()
+  const [query, setQuery] = useState('')
+  const [items, setItems] = useState<{ id: string; title: string }[] | null>()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
-function BoardPicker() {
+  function activate(path: string) {
+    setSwitching(true)
+    void run(async () => {
+      const result = await authClient.organization.setActive({ organizationId: id })
+      if (result.error) {
+        setItems(undefined)
+        setAttempt((attempt) => attempt + 1)
+        throw new Error('Couldn’t switch organizations. Check your membership.')
+      }
+      window.location.assign(path)
+    }).finally(() => setSwitching(false))
+  }
+
+  useEffect(() => {
+    let current = true
+    if (attempt) setFailed(false)
+    pickerBoards({ data: id })
+      .then((rows) => {
+        if (current) setItems(rows)
+      })
+      .catch(() => {
+        if (current) setFailed(true)
+      })
+    return () => {
+      current = false
+    }
+  }, [id, attempt])
+  const visible = items?.filter((b) => b.title.toLowerCase().includes(query.trim().toLowerCase()))
+  return (
+    <fieldset
+      disabled={busy}
+      onKeyDown={navigateResults}
+      className="popup-surface min-w-0 min-h-0 flex flex-col"
+    >
+      <label className="mx-3 mt-3 flex-row items-center gap-2 rounded-full bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
+        <Search size={17} />
+        <input
+          type="search"
+          aria-label="Find a board"
+          placeholder="Find a board"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="border-0 bg-transparent px-0 focus:ring-0"
+        />
+      </label>
+      <h2 className="mx-5 mt-4 mb-1 truncate text-xs font-semibold text-muted">{name}</h2>
+      <div className="mx-2 mb-2 max-h-[min(45dvh,20rem)] overflow-auto">
+        {items === null ? (
+          <p role="alert" className="p-3 text-sm text-danger">
+            You no longer have access to this organization. Check your membership.
+          </p>
+        ) : failed ? (
+          <Button variant="text" onClick={() => setAttempt(attempt + 1)}>
+            Retry loading boards
+          </Button>
+        ) : visible?.length ? (
+          visible.map((b) => (
+            <button
+              data-result
+              type="button"
+              key={b.id}
+              className="flex w-full items-center gap-3 rounded-xl p-3 text-left text-sm font-semibold hover:bg-soft"
+              onClick={() => activate(`/b/${encodeURIComponent(b.id)}`)}
+            >
+              <Folder />
+              <span className="truncate">{b.title}</span>
+            </button>
+          ))
+        ) : (
+          <p role="status" className="p-3 text-muted text-[13px]">
+            {items ? 'No boards found.' : 'Loading boards…'}
+          </p>
+        )}
+      </div>
+      {items && error && <div className="p-3">{error}</div>}
+      {items && (
+        <button
+          type="button"
+          className="flex items-center justify-between gap-2 border-t border-line p-4 font-medium hover:bg-soft"
+          onClick={() => activate('/')}
+        >
+          <span className="truncate">Switch to {name}</span>
+          <ArrowRight />
+        </button>
+      )}
+    </fieldset>
+  )
+}
+
+function BoardPicker({ name, organizationId }: { name?: string; organizationId: string }) {
   const present = useIsPresent()
   const { board, show } = useWorkspace()
-  const [boards, setBoards] = useState<Board[] | undefined>(boardDirectory)
+  const [boards, setBoards] = useState<Board[] | undefined>()
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
@@ -200,9 +346,8 @@ function BoardPicker() {
     let active = true
     if (attempt) setError('')
     api
-      .boards()
+      .boards(organizationId)
       .then((list) => {
-        boardDirectory = list
         if (active) setBoards(list)
       })
       .catch((error) => {
@@ -211,16 +356,21 @@ function BoardPicker() {
     return () => {
       active = false
     }
-  }, [attempt])
+  }, [attempt, organizationId])
 
   useEffect(() => {
+    if (!present) {
+      setCreating(false)
+      setQuery('')
+      return
+    }
     // Don't cover the board list with the on-screen keyboard on phones.
     const focus =
       creating || !matchMedia('(pointer: coarse)').matches
         ? '[data-focus]'
         : '[aria-current="page"]'
     container.current?.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true })
-  }, [creating])
+  }, [creating, present])
 
   const matches = [board, ...(boards ?? []).filter((item) => item.id !== board.id)].filter(
     (entry) => entry.title.toLowerCase().includes(query.toLowerCase().trim()),
@@ -232,7 +382,7 @@ function BoardPicker() {
       inert={!present}
       aria-hidden={!present}
       onKeyDown={creating ? undefined : navigateResults}
-      className="flex min-h-0 min-w-0 flex-col"
+      className="popup-surface flex min-h-0 min-w-0 flex-col"
     >
       {creating ? (
         <div className="overflow-y-auto p-5">
@@ -245,7 +395,9 @@ function BoardPicker() {
             >
               <ArrowLeft size={17} />
             </Button>
-            <h2 className="font-display text-lg font-bold tracking-tight">New board</h2>
+            <h2 className="font-display text-lg font-bold tracking-tight truncate">
+              New board{name && ` in ${name}`}
+            </h2>
           </div>
           <NewBoard
             suggestedName={matches.length ? '' : query.trim()}
@@ -254,7 +406,7 @@ function BoardPicker() {
         </div>
       ) : (
         <>
-          <label className="mx-3 mt-3 flex-row items-center gap-2 rounded-xl bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
+          <label className="mx-3 mt-3 flex-row items-center gap-2 rounded-full bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
             <Search size={17} />
             <input
               data-focus
@@ -267,7 +419,9 @@ function BoardPicker() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <h2 className="mx-5 mt-4 mb-1 text-xs font-semibold text-muted">All boards</h2>
+          <h2 className="mx-5 mt-4 mb-1 truncate text-xs font-semibold text-muted">
+            {name ?? 'Boards'}
+          </h2>
           <div className="mx-2 mb-2 max-h-[min(45dvh,20rem)] space-y-0.5 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {matches.map((entry) => (
               <Link
@@ -276,7 +430,7 @@ function BoardPicker() {
                 to="/b/$boardId"
                 params={{ boardId: entry.id }}
                 aria-current={entry.id === board.id ? 'page' : undefined}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-soft focus-visible:-outline-offset-2 aria-[current=page]:bg-accent/[0.07]"
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-soft focus-visible:-outline-offset-2 aria-[current=page]:bg-white/10"
                 onClick={() => show(null)}
               >
                 <BoardMark board={entry} />

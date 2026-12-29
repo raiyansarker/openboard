@@ -4,7 +4,7 @@ import { listBoards, newBoard } from '../server/api'
 export const Route = createFileRoute('/api/boards')({
   server: {
     handlers: {
-      GET: () => listBoards(),
+      GET: ({ request }) => listBoards(request),
       POST: ({ request }) => newBoard(request),
     },
   },

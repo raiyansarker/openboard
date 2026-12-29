@@ -12,12 +12,19 @@ export type Panel =
   | { kind: 'move'; id: string }
   | { kind: 'delete-card' | 'delete-list' | 'delete-board'; id: string }
 
-export type Filter = { done: 'all' | 'open' | 'done'; label: string; dated: boolean }
+export type Filter = {
+  done: 'all' | 'open' | 'done'
+  label: string
+  dated: boolean
+  // Omitted includes everyone. Null shows cards with no assignee.
+  assigneeId?: string | null
+}
 export const noFilter: Filter = { done: 'all', label: '', dated: false }
 
 export function matches(card: Card, filter: Filter) {
   return (
     (filter.done === 'all' || (filter.done === 'done') === card.completed) &&
+    (filter.assigneeId === undefined || filter.assigneeId === card.assigneeId) &&
     (!filter.label || card.labels.some((label) => label.name === filter.label)) &&
     (!filter.dated || !!card.dueDate)
   )
@@ -25,6 +32,7 @@ export function matches(card: Card, filter: Filter) {
 
 type Workspace = ReturnType<typeof useBoard> &
   ReturnType<typeof useSingleKeys> & {
+    viewer: { id: string; name: string; role: string }
     show: (panel: Panel | null) => void
     today: string
     notify: (message: string) => void

@@ -45,7 +45,7 @@ bun run setup   # generate Worker types, apply migrations, seed a demo board
 bun run dev
 ```
 
-Open the printed URL. `bun run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
+Configure [Google or GitHub sign-in](docs/development.md#authentication), then open the printed URL. `bun run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
 
 For an existing installation, run `bun run db:migrate` locally or `bun run db:migrate:remote` against your configured D1 database before deploying. The photo cache uses the built-in Workers Cache API.
 
@@ -73,7 +73,7 @@ For an existing installation, run `bun run db:migrate` locally or `bun run db:mi
 
 ## Access model
 
-OpenBoard has no accounts and no permissions. A board is public to anyone holding its link, and anything you can open you can also edit. That is deliberate for a demo board — do not keep anything sensitive in it.
+Sign in with Google or GitHub. People without an organization must create one or accept an invitation before entering the workspace. Members can read and edit their active organization’s boards. Owners and admins manage invitations in organization settings. Share the invitation link or open an email draft. Invitations also appear in the recipient’s account.
 
 ## License
 

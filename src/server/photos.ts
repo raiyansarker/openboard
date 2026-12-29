@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import { boardCovers, cards, photos } from '../db/schema'
 import { id } from '../domain/commands'
 import { type PhotoUpload, photoPath } from '../domain/rich-text'
+import { canAccessBoard } from './scope'
 import { json } from './uploads'
 
 const cacheName = 'openboard-photos'
@@ -51,6 +52,7 @@ export async function readPhoto(
   cardId: string,
   photoId: string,
 ) {
+  if (!(await canAccessBoard(boardId))) return json({ error: 'Board not found.' }, 404)
   const missing = () => json({ error: 'Photo not found.' }, 404)
   if (![boardId, cardId, photoId].every((value) => id.safeParse(value).success)) return missing()
 
@@ -107,6 +109,7 @@ export async function readPhoto(
 // One picture per board, addressed by the board id and busted by its timestamp.
 // The bytes live apart from the board row, so a snapshot never carries them.
 export async function readCover(request: Request, boardId: string) {
+  if (!(await canAccessBoard(boardId))) return json({ error: 'Board not found.' }, 404)
   const missing = () => json({ error: 'Picture not found.' }, 404)
   if (!id.safeParse(boardId).success) return missing()
   const cover = await drizzle(env.DB)
@@ -117,8 +120,8 @@ export async function readCover(request: Request, boardId: string) {
   if (!cover) return missing()
   const etag = `"cover-${boardId}-${cover.updatedAt}"`
   const headers = new Headers({
-    // A board is public, and the version in the ETag pins the bytes.
-    'Cache-Control': 'public, max-age=86400',
+    // Revalidate membership before serving cached board covers.
+    'Cache-Control': 'private, no-cache',
     'Content-Type': cover.mime,
     'Content-Disposition': 'inline',
     'X-Content-Type-Options': 'nosniff',

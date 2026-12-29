@@ -25,7 +25,11 @@ export function applyEvent(state: Snapshot, event: BoardEvent): Snapshot | 'gap'
         cards: state.cards.filter((c) => c.listId !== change.id),
       }
     case 'card.put':
-      return { ...next, cards: put(state.cards, change.card) }
+      // The replay window can still contain cards created before assignments.
+      return {
+        ...next,
+        cards: put(state.cards, { ...change.card, assigneeId: change.card.assigneeId ?? null }),
+      }
     case 'card.delete':
       return { ...next, cards: state.cards.filter((c) => c.id !== change.id) }
   }

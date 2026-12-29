@@ -1,28 +1,33 @@
 import { formatForDisplay } from '@tanstack/react-hotkeys'
+import { Link, useRouteContext } from '@tanstack/react-router'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { authClient } from '../client/auth-client'
 import { navigateResults } from '../client/shortcuts'
 import { noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
+import { AssigneePicker } from './assignee-picker'
 import { BoardMark } from './boards'
 import {
   Check,
   Copy,
   Edit,
   Filter,
-  Globe,
   HelpIcon,
   LinkIcon,
   ListPlus,
   ListTodo,
+  Lock,
   MoveHorizontal,
   Search,
   ShareIcon,
   Trash,
+  Users,
 } from './icons'
 import { ListAppearance } from './list-menu'
 import NewCard from './new-card'
+import { canManage } from './organization-entry'
 import { ListMark, Modal, OperationButtons, useOperation } from './primitives'
-import { Button, CheckLine, Hint, PanelForm } from './ui'
+import { Button, buttonStyle, CheckLine, Hint, PanelForm } from './ui'
 
 const CardEditor = lazy(() => import('./card-editor'))
 
@@ -53,6 +58,7 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> })
       return card ? (
         <Modal
           title="Card details"
+          protectDraft
           onDismiss={close}
           wide
           finalFocus={`[data-card-id="${card.id}"] [data-open-card]`}
@@ -260,12 +266,13 @@ function DeleteItem({
 }
 
 function FindCard() {
-  const { show, cards, lists } = useWorkspace()
+  const { show, cards, lists, roster } = useWorkspace()
   const [query, setQuery] = useState('')
   const results = cards.filter((card) =>
     [
       card.title,
       card.description,
+      card.assigneeId && roster.members?.get(card.assigneeId)?.name,
       ...card.labels.map((label) => label.name),
       ...card.checklist.map((item) => item.text),
     ]
@@ -298,7 +305,14 @@ function FindCard() {
               onClick={() => show({ kind: 'card', id: card.id })}
             >
               <ListMark color={lists.find((list) => list.id === card.listId)?.color ?? 'gray'} />
-              <span>{card.title}</span>
+              <span>
+                {card.title}
+                {card.assigneeId && (
+                  <small className="block text-xs font-normal text-muted">
+                    {roster.name(card.assigneeId)}
+                  </small>
+                )}
+              </span>
               <small>{lists.find((list) => list.id === card.listId)?.title}</small>
             </button>
           ))}
@@ -338,6 +352,14 @@ function Filters() {
             <option value="done">Complete</option>
           </select>
         </label>
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium">Assignee</span>
+          <AssigneePicker
+            filter
+            value={options.assigneeId}
+            change={(assigneeId) => setOptions({ ...options, assigneeId })}
+          />
+        </div>
         <label>
           Label
           <select
@@ -374,7 +396,10 @@ function Filters() {
 }
 
 function Share() {
-  const { board, show } = useWorkspace()
+  const { board, show, viewer } = useWorkspace()
+  const { organizationId } = useRouteContext({ from: '__root__' })
+  const { data } = authClient.useListOrganizations()
+  const team = data?.find((org) => org.id === organizationId)
   const input = useRef<HTMLInputElement>(null)
   const [feedback, setFeedback] = useState<'copied' | 'manual'>()
   const url = new URL(`/b/${board.id}`, window.location.origin).href
@@ -399,18 +424,19 @@ function Share() {
   return (
     <Modal icon={ShareIcon} title="Share board" onDismiss={() => show(null)}>
       <div className="space-y-5">
-        <div className="flex items-center gap-3">
-          <BoardMark board={board} className="h-12 w-17 rounded-xl" />
+        <div className="flex items-center gap-3 rounded-2xl bg-soft p-3">
+          <BoardMark board={board} className="h-14 w-20 rounded-xl shadow-card" />
           <div className="min-w-0">
             <h3 className="text-base font-bold tracking-tight wrap-anywhere">{board.title}</h3>
             <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-              <Globe size={14} /> Public board
+              <Lock size={14} />
+              <span className="truncate">{team?.name ?? 'Organization'} members only</span>
             </div>
           </div>
         </div>
         <div>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold">Anyone with the link</span>
+            <span className="text-[13px] font-semibold">Members of this organization</span>
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
               <Edit size={13} /> Can edit
             </span>
@@ -458,6 +484,34 @@ function Share() {
                 : ''}
           </p>
         </div>
+        {organizationId && (
+          <div className="space-y-3 border-t border-line pt-4">
+            <p className="text-[13px] leading-relaxed text-muted">
+              The link doesn’t grant access. Joining this organization gives someone access to all
+              its boards.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/organizations/$organizationId/settings"
+                params={{ organizationId }}
+                search={{ section: 'Members' }}
+                className={buttonStyle('secondary', 'rounded-full')}
+              >
+                <Users /> Members
+              </Link>
+              {canManage(viewer.role) && (
+                <Link
+                  to="/organizations/$organizationId/settings"
+                  params={{ organizationId }}
+                  search={{ section: 'Invitations' }}
+                  className={buttonStyle('text')}
+                >
+                  Invite people
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </Modal>
   )

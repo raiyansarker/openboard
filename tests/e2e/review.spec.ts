@@ -266,3 +266,80 @@ test('one person keeps one reaction and a new emoji moves theirs', async ({
   await expect(button(page, '👍 1')).toBeVisible()
   await expect(button(page, '❤️ 1')).toHaveCount(0)
 })
+
+test('two members named Robin can react independently across browsers', async ({
+  page,
+  initial,
+  browser,
+  change,
+  url,
+}) => {
+  const listId = required(initial.lists[0]).id
+  const { change: result } = await change({ type: 'card.create', title: 'Team notes', listId })
+  if (result.kind !== 'card.put') throw new Error('Missing card')
+  await change({ type: 'comment.create', cardId: result.card.id, body: fromPlainText('Ready?') })
+  const peer = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
+  try {
+    for (const viewer of [page, peer]) {
+      await viewer.goto(`/b/${initial.board.id}`)
+      await button(viewer, 'Open 1 comment on Team notes').click()
+      await expect(viewer.getByLabel('Comment name')).toHaveValue('Robin')
+      await expect(button(viewer, 'Reply to Robin')).toBeVisible()
+      await button(viewer, 'React to comment').click()
+      await button(viewer, 'React with 👍').click()
+    }
+    await expect(button(page, '👍 2')).toHaveAttribute('aria-pressed', 'true')
+    await expect(button(peer, '👍 2')).toHaveAttribute('aria-pressed', 'true')
+    await button(peer, '👍 2').click()
+    await expect(button(peer, '👍 1')).toHaveAttribute('aria-pressed', 'false')
+    await expect(button(page, '👍 1')).toHaveAttribute('aria-pressed', 'true')
+    const response = await page.request.get(`${url}/cards/${result.card.id}/comments`)
+    const { items } = await response.json()
+    expect(items[0].reactions).toEqual([{ emoji: '👍', author: 'Robin', memberId: 'member' }])
+  } finally {
+    await peer.close()
+  }
+})
+
+test('an older reply draft survives new comments and an accidental close', async ({
+  initial,
+  page,
+  change,
+}) => {
+  const { change: result } = await change({
+    type: 'card.create',
+    listId: required(initial.lists[0]).id,
+    title: 'Thread review',
+  })
+  if (result.kind !== 'card.put') throw new Error('Missing card')
+  const post = (n: number) =>
+    change({
+      type: 'comment.create',
+      cardId: result.card.id,
+      author: `Author ${n}`,
+      body: fromPlainText(`Message ${n}`),
+    })
+  for (let n = 0; n <= 30; n++) await post(n)
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Open 31 comments on Thread review').click()
+  await button(page, 'Show earlier comments').click()
+  await button(page, 'Reply to Author 0').click()
+  const reply = textbox(page, 'Reply')
+  await reply.fill('Keep my older draft')
+  await post(31)
+  await expect(page.getByText('Message 31', { exact: true })).toBeVisible()
+  await expect(reply).toHaveText('Keep my older draft')
+  await button(page, 'Close').click()
+  await expect(button(page, 'Keep editing')).toBeFocused()
+  await button(page, 'Keep editing').click()
+  await expect(reply).toHaveText('Keep my older draft')
+  await reply.press('Meta+Enter')
+  await expect(
+    page.getByRole('article').getByText('Keep my older draft', { exact: true }),
+  ).toBeVisible()
+  await textbox(page, 'Title').fill('Unsaved title')
+  await page.keyboard.press('Escape')
+  await button(page, 'Discard and leave').click()
+  await expect(button(page, 'Thread review')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

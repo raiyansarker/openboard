@@ -2,18 +2,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from '../client/api'
 import { submitOnShortcut } from '../client/shortcuts'
-import { avatarColor, localProfile } from '../client/use-board'
 import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
-import { listPalette, reactions } from '../domain/model'
+import { avatarColor, listPalette, reactions } from '../domain/model'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
 import { AddReaction, ChevronDown, Message, Reply as ReplyIcon, Send, Trash } from './icons'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
 import { Button } from './ui'
-
-const displayName = 'openboard:comment-name'
 
 function CommentForm({
   cardId,
@@ -26,16 +23,17 @@ function CommentForm({
   focusOnMount?: boolean
   onDone?: () => void
 }) {
-  const { submit, board } = useWorkspace()
+  const { submit, board, viewer } = useWorkspace()
   const photos = usePhotos(board.id, cardId)
   const { busy, error, run } = useOperation()
-  // Comments and replies sign with the same person the avatars show, so a
-  // reply does not quietly become "Guest" while the thread reads otherwise.
+  // Keep the optional signature separate for each signed-in membership.
+  // Only remember overrides so a profile rename also changes the default.
+  const displayName = `openboard:comment-name:${viewer.id}`
   const [name, setName] = useState(() => {
     try {
-      return localStorage.getItem(displayName) || localProfile().name
+      return localStorage.getItem(displayName) || viewer.name
     } catch {
-      return localProfile().name
+      return viewer.name
     }
   })
   const [body, setBody] = useState(() => fromPlainText(''))
@@ -51,13 +49,14 @@ function CommentForm({
         event.preventDefault()
         if (empty || busy || photos.preparing) return
         void run(async () => {
-          const author = name.trim() || 'Guest'
+          const author = name.trim() && name.trim() !== viewer.name ? name.trim() : undefined
           await submit(
             { type: 'comment.create', cardId, body, author, parentId },
             photos.uploads(body),
           )
           try {
-            localStorage.setItem(displayName, name.trim())
+            if (author) localStorage.setItem(displayName, author)
+            else localStorage.removeItem(displayName)
           } catch {
             /* Private browsing */
           }
@@ -83,9 +82,9 @@ function CommentForm({
                 className="min-h-8 w-25 truncate rounded-lg border-transparent bg-soft px-2 py-1 text-xs font-medium focus:border-line focus:bg-white md:text-xs"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                maxLength={36}
+                maxLength={80}
                 aria-label="Comment name"
-                placeholder="Guest"
+                placeholder={viewer.name}
                 title="Name shown on your comment"
               />
             )}
@@ -237,13 +236,13 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
 // opens when asked. A chip toggles the person's own reaction, and the server
 // moves it when they pick a different emoji, keeping one reaction per person.
 function Reactions({ comment }: { comment: CardComment }) {
-  const { submit, notify } = useWorkspace()
+  const { submit, notify, viewer } = useWorkspace()
   const [open, setOpen] = useState(false)
-  const me = localProfile().name
+  const mine = comment.reactions.find((entry) => entry.memberId === viewer.id)?.emoji
   const counts = new Map<(typeof reactions)[number], string[]>()
-  for (const { emoji, author } of comment.reactions) {
+  for (const { emoji, author, memberId } of comment.reactions) {
     const authors = counts.get(emoji) ?? []
-    authors.push(author)
+    authors.push(memberId === viewer.id ? `${viewer.name} (you)` : author)
     counts.set(emoji, authors)
   }
 
@@ -255,7 +254,6 @@ function Reactions({ comment }: { comment: CardComment }) {
         cardId: comment.cardId,
         id: comment.id,
         emoji,
-        author: me,
         on,
       })
     } catch (error) {
@@ -272,9 +270,9 @@ function Reactions({ comment }: { comment: CardComment }) {
           aria-label={`${emoji} ${authors.length}`}
           aria-description={authors.join(', ')}
           title={authors.join(', ')}
-          aria-pressed={authors.includes(me)}
+          aria-pressed={mine === emoji}
           className="flex h-7 items-center gap-1.5 rounded-lg border border-line bg-white px-2 text-xs font-semibold hover:border-accent/40 aria-pressed:border-accent/40 aria-pressed:bg-accent/5 aria-pressed:text-accent"
-          onClick={() => void toggle(emoji, !authors.includes(me))}
+          onClick={() => void toggle(emoji, mine !== emoji)}
         >
           <span aria-hidden="true" className="text-sm">
             {emoji}
@@ -301,9 +299,9 @@ function Reactions({ comment }: { comment: CardComment }) {
               key={emoji}
               type="button"
               aria-label={`React with ${emoji}`}
-              aria-pressed={counts.get(emoji)?.includes(me) ?? false}
+              aria-pressed={mine === emoji}
               className="grid size-9 place-items-center rounded-xl text-lg hover:bg-soft aria-pressed:bg-accent/10"
-              onClick={() => void toggle(emoji, !counts.get(emoji)?.includes(me))}
+              onClick={() => void toggle(emoji, mine !== emoji)}
             >
               {emoji}
             </button>
@@ -322,6 +320,7 @@ export function Discussion({
   openComments?: 'read' | 'write'
 }) {
   const [page, setPage] = useState<CommentPage>()
+  const oldest = useRef<number | undefined>(undefined)
   const feed = useRef<HTMLElement>(null)
   useEffect(() => {
     if (openComments === 'read') feed.current?.focus({ preventScroll: true })
@@ -338,14 +337,26 @@ export function Discussion({
       setPage({ items: [], more: false })
       return
     }
-    api
-      .comments(boardId, id)
-      .then((result) => {
-        if (active) setPage(result)
-      })
-      .catch((cause) => {
-        if (active) setProblem(errorText(cause))
-      })
+    // Fetch through the oldest expanded comment before replacing anything.
+    // A new message can push an open reply across a page boundary. Keeping
+    // keyed comments mounted preserves their editors, focus and photo drafts.
+    async function refresh() {
+      let result = await api.comments(boardId, id)
+      const items = [...result.items]
+      while (active && result.more && oldest.current !== undefined) {
+        const cursor = items.at(-1)?.revision
+        if (!cursor || cursor <= oldest.current) break
+        result = await api.comments(boardId, id, cursor)
+        items.push(...result.items)
+      }
+      if (!active) return
+      oldest.current ??= items.at(-1)?.revision
+      setProblem('')
+      setPage({ items, more: result.more })
+    }
+    void refresh().catch((cause) => {
+      if (active) setProblem(errorText(cause))
+    })
     return () => {
       active = false
     }
@@ -373,6 +384,7 @@ export function Discussion({
   async function loadMore() {
     if (!page) return
     const previous = await api.comments(boardId, id, page.items.at(-1)?.revision)
+    oldest.current = previous.items.at(-1)?.revision ?? oldest.current
     setPage((current) =>
       current !== page
         ? current
@@ -384,16 +396,19 @@ export function Discussion({
   }
 
   return (
-    <aside aria-label="Comments" className="flex h-full min-h-0 flex-col bg-[#f7f7f5]">
-      <h3 className="hidden shrink-0 items-center gap-2 px-6 pt-6 pb-3 font-display text-lg font-semibold tracking-tight sheet:flex">
-        Comments
+    <aside
+      aria-label="Comments"
+      className="flex h-full min-h-0 flex-col bg-soft max-sheet:mt-2 sheet:rounded-2xl"
+    >
+      <h3 className="hidden shrink-0 items-center gap-2 px-5 pt-5 pb-3 text-base font-[660] tracking-tight sheet:flex">
+        <Message size={17} className="text-muted" /> Comments
         <span className="comment-count font-sans">{commentCount}</span>
       </h3>
       <h3 className="line-clamp-2 shrink-0 px-4 pt-3 font-display text-base font-semibold tracking-tight wrap-anywhere sheet:hidden">
         {card.title}
       </h3>
       {/* Top padding leaves room for the editor's focus ring; flush would clip it. */}
-      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sheet:pt-1.5">
+      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sheet:pt-1.5">
         <CommentForm
           cardId={id}
           focusOnMount={openComments === 'write'}
@@ -415,13 +430,15 @@ export function Discussion({
           </p>
         ) : page?.items.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted">
-            <Message size={26} />
+            <span className="grid size-11 place-items-center rounded-2xl bg-white text-accent shadow-card">
+              <Message size={21} />
+            </span>
             <p>No comments yet.</p>
           </div>
         ) : !page ? (
           <p className="text-xs text-muted">Loading comments…</p>
         ) : null}
-        <div className="divide-y divide-ink/10 [&>article]:py-4 [&>article:first-child]:pt-1">
+        <div className="space-y-3 [&>article]:rounded-2xl [&>article]:bg-white [&>article]:p-3 [&>article]:shadow-card">
           {roots.map((comment) => (
             <Comment comment={comment} key={comment.id} replies={threads.get(comment.id) ?? []} />
           ))}

@@ -1,10 +1,12 @@
 import { formatForDisplay, matchesKeyboardEvent, useHotkeys } from '@tanstack/react-hotkeys'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { submitOnShortcut } from '../client/shortcuts'
-import { usePhotos } from '../client/use-photos'
+import { preparePhoto, usePhotoPreview, usePhotos } from '../client/use-photos'
 import { matches, useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
 import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
+import { AssigneePicker } from './assignee-picker'
+import { listStyle } from './board-design'
 import { CoverPicker, DueDate, LabelPicker, SelectedLabels } from './card-fields'
 import { Checklist } from './checklist'
 import { Discussion } from './discussion'
@@ -14,10 +16,12 @@ import {
   CheckboxChecked,
   ChevronRight,
   Image,
+  LinkIcon,
   MoveHorizontal,
   Plus,
   Tag as TagIcon,
   Trash,
+  UserIcon,
 } from './icons'
 import { ListMark, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
@@ -30,7 +34,9 @@ function content(card: Card) {
     labels,
     checklist,
     cover,
+    photoCover: card.photoCover,
     dueDate,
+    assigneeId: card.assigneeId,
     completed,
     description: card.descriptionDoc ?? card.description,
   }
@@ -47,14 +53,37 @@ export default function CardEditor({
   const { busy, error, run } = useOperation()
   const [draft, setDraft] = useState(card)
   const photos = usePhotos(board.id, card.id)
+  const [file, setFile] = useState<File | null>(null)
+  const preview = usePhotoPreview(file)
+  const photo = preview || (draft.photoCover ? photoPath(board.id, card.id, draft.photoCover) : '')
   const [addingChecklist, setAddingChecklist] = useState(false)
   const sheet = useRef<HTMLDivElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const [item, setItem] = useState('')
   const [comments, setComments] = useState(!!openComments)
+  const [manualLink, setManualLink] = useState('')
+  const link = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (!manualLink) return
+    link.current?.focus()
+    link.current?.select()
+  }, [manualLink])
+
+  async function copyLink() {
+    const url = new URL(`/b/${board.id}?card=${card.id}`, window.location.origin).href
+    try {
+      await navigator.clipboard.writeText(url)
+      setManualLink('')
+      notify('Card link copied')
+    } catch {
+      setManualLink(url)
+      link.current?.select()
+    }
+  }
   const list = lists.find((entry) => entry.id === card.listId)
   const close = () => show(null)
-  const changed = JSON.stringify(content(draft)) !== JSON.stringify(content(card)) || !!item.trim()
+  const changed =
+    !!file || JSON.stringify(content(draft)) !== JSON.stringify(content(card)) || !!item.trim()
   const conflict = draft.version !== card.version
   const siblings = cards.filter((other) => other.listId === card.listId && matches(other, filter))
   const index = siblings.findIndex((other) => other.id === card.id)
@@ -111,14 +140,20 @@ export default function CardEditor({
     if (locked || hasPendingMessage() || !form.current?.reportValidity()) return
     void run(async () => {
       if (changed) {
+        const files = photos.uploads(draft.descriptionDoc)
+        const fields = { ...content(draft), checklist: withNewItem() }
+        if (file) {
+          fields.photoCover = crypto.randomUUID()
+          files.push({ id: fields.photoCover, file: await preparePhoto(file) })
+        }
         await submit(
           {
             type: 'card.update',
             id: card.id,
             version: draft.version,
-            fields: { ...content(draft), checklist: withNewItem() },
+            fields,
           },
-          photos.uploads(draft.descriptionDoc),
+          files,
         )
       }
       show(move ? { kind: 'move', id: card.id } : null)
@@ -128,6 +163,8 @@ export default function CardEditor({
   return (
     <div
       ref={sheet}
+      data-draft={changed || photos.preparing || undefined}
+      data-saving={busy || undefined}
       tabIndex={-1}
       onKeyDownCapture={(event) => {
         const target = event.target
@@ -157,8 +194,11 @@ export default function CardEditor({
       }}
       className="flex h-full min-h-0 flex-col outline-none focus-visible:outline-none"
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line/80 pr-12 pl-3.5 sm:h-14 sm:gap-4 sm:pr-16 sm:pl-6">
-        <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line/80 bg-soft/80 pr-12 pl-3 sm:h-14 sm:gap-3 sm:pr-16 sm:pl-5">
+        <div
+          style={list ? listStyle(list) : undefined}
+          className="list-heading flex min-w-0 items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 ring-ink/5"
+        >
           {list && (
             <ListMark
               color={list.color}
@@ -171,7 +211,7 @@ export default function CardEditor({
         {index >= 0 && siblings.length > 1 && (
           <nav
             aria-label="Browse cards"
-            className="flex shrink-0 items-center gap-1 border-l border-line pl-1 sm:pl-3"
+            className="flex shrink-0 items-center gap-1 rounded-full bg-white px-0.5 shadow-card"
           >
             <Button
               variant="icon"
@@ -200,7 +240,7 @@ export default function CardEditor({
         )}
         <Button
           variant="icon"
-          className="ml-auto w-auto gap-1.5 px-2 text-xs"
+          className="ml-auto w-auto gap-1.5 rounded-full bg-white px-2 text-xs shadow-card sm:px-3"
           aria-label={changed ? 'Save and move' : 'Move card'}
           title={changed ? 'Save and move' : 'Move card'}
           onClick={() => save(true)}
@@ -209,11 +249,11 @@ export default function CardEditor({
           <MoveHorizontal size={16} />
           <span className="hidden sm:inline">{changed ? 'Save and move' : 'Move card'}</span>
         </Button>
-      </header>
-      <div className="flex h-11 shrink-0 items-stretch gap-5 border-b border-line px-4 sheet:hidden">
+      </div>
+      <div className="mx-3 mt-3 flex h-11 shrink-0 items-stretch gap-1 rounded-xl bg-soft p-1 sheet:hidden">
         <button
           type="button"
-          className="border-b-2 border-transparent text-[13px] font-semibold text-muted aria-pressed:border-accent aria-pressed:text-accent"
+          className="flex-1 rounded-[9px] text-[13px] font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
           aria-pressed={!comments}
           onClick={() => setComments(false)}
         >
@@ -221,7 +261,7 @@ export default function CardEditor({
         </button>
         <button
           type="button"
-          className="border-b-2 border-transparent text-[13px] font-semibold text-muted aria-pressed:border-accent aria-pressed:text-accent"
+          className="flex-1 rounded-[9px] text-[13px] font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
           aria-pressed={comments}
           onClick={() => setComments(true)}
         >
@@ -236,7 +276,7 @@ export default function CardEditor({
           {notice}
         </p>
       )}
-      <div className="grid min-h-0 flex-1 grid-rows-1 sheet:grid-cols-[minmax(0,1fr)_46%]">
+      <div className="grid min-h-0 flex-1 grid-rows-1 sheet:grid-cols-[minmax(0,1fr)_41%]">
         <form
           ref={form}
           onKeyDownCapture={submitOnShortcut}
@@ -247,13 +287,9 @@ export default function CardEditor({
             save()
           }}
         >
-          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:thin] sm:px-7 sm:py-6">
-            {draft.photoCover ? (
-              <img
-                src={photoPath(board.id, card.id, draft.photoCover)}
-                alt=""
-                className="h-28 w-full rounded-xl object-cover sm:h-36"
-              />
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:thin] sm:px-7 sm:py-6">
+            {photo ? (
+              <img src={photo} alt="" className="h-28 w-full rounded-xl object-cover sm:h-36" />
             ) : (
               draft.cover && (
                 <img
@@ -277,11 +313,21 @@ export default function CardEditor({
                 required
                 maxLength={240}
                 value={draft.title}
-                className="field-sizing-content min-h-9 resize-none rounded-lg border-transparent bg-transparent px-1 py-0.5 font-display text-xl/7 font-semibold tracking-tight hover:bg-soft focus:bg-white sm:text-[25px]/8"
+                className="field-sizing-content min-h-9 resize-none rounded-lg border-transparent bg-transparent px-1 py-0.5 font-account text-xl/7 font-[680] tracking-tight hover:bg-soft focus:bg-white sm:text-[25px]/8"
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
               />
             </div>
-            <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 text-[13px] sm:grid-cols-[7.5rem_minmax(0,1fr)] [&>dt]:flex [&>dt]:items-center [&>dt]:gap-2 [&>dt]:font-medium [&>dt]:text-muted">
+            <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 rounded-2xl bg-soft p-3 sm:px-4 text-[13px] sm:grid-cols-[7.5rem_minmax(0,1fr)] [&>dt]:flex [&>dt]:items-center [&>dt]:gap-2 [&>dt]:font-medium [&>dt]:text-muted">
+              <dt>
+                <UserIcon size={16} />
+                Assignee
+              </dt>
+              <dd>
+                <AssigneePicker
+                  value={draft.assigneeId}
+                  change={(assigneeId) => setDraft({ ...draft, assigneeId })}
+                />
+              </dd>
               <dt>
                 <Calendar size={16} />
                 Due date
@@ -313,12 +359,20 @@ export default function CardEditor({
               </dt>
               <dd>
                 <CoverPicker
-                  current={draft.cover}
-                  choose={(cover) => setDraft({ ...draft, cover })}
+                  current={photo ? null : draft.cover}
+                  photo={photo}
+                  upload={(next) => {
+                    setFile(next)
+                    setDraft({ ...draft, cover: null, photoCover: null })
+                  }}
+                  choose={(cover) => {
+                    setFile(null)
+                    setDraft({ ...draft, cover, photoCover: null })
+                  }}
                 />
               </dd>
             </dl>
-            <div className="space-y-3 border-t border-line/80 pt-5">
+            <div className="space-y-2 pt-1">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <AlignLeft size={16} className="text-muted" />
                 Description
@@ -369,6 +423,7 @@ export default function CardEditor({
                 variant="text"
                 onClick={() => {
                   photos.reset()
+                  setFile(null)
                   setDraft(card)
                   setItem('')
                 }}
@@ -378,16 +433,37 @@ export default function CardEditor({
             </div>
           )}
           {error && <div className="px-5 py-2">{error}</div>}
-          <footer className="flex shrink-0 items-center gap-2 border-t border-line px-4 py-3 md:px-5">
+          {manualLink && (
+            <label className="mx-4 mb-3 text-xs text-muted">
+              Copy this link to share with organization members
+              <input
+                ref={link}
+                readOnly
+                value={manualLink}
+                aria-label="Card link"
+                onFocus={(e) => e.target.select()}
+              />
+            </label>
+          )}
+          <footer className="flex shrink-0 items-center gap-1 border-t border-line bg-soft/50 px-2 py-3 sm:gap-2 md:px-5">
             <Button
               variant="danger"
-              className="mr-auto"
+              className="rounded-full bg-white shadow-card"
               aria-label="Delete card"
               onClick={() => show({ kind: 'delete-card', id: card.id })}
             >
               <Trash size={16} />
             </Button>
-            <Button variant="secondary" onClick={close}>
+            <Button
+              variant="icon"
+              className="mr-auto rounded-full bg-white shadow-card"
+              aria-label="Copy card link"
+              title="Copy card link for organization members"
+              onClick={copyLink}
+            >
+              <LinkIcon size={16} />
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={close}>
               Cancel
             </Button>
             <Button
@@ -405,7 +481,7 @@ export default function CardEditor({
         </form>
         <div
           data-hidden={!comments}
-          className="min-h-0 min-w-0 border-line max-sheet:data-[hidden=true]:hidden sheet:border-l"
+          className="min-h-0 min-w-0 max-sheet:data-[hidden=true]:hidden sheet:py-3 sheet:pr-3"
         >
           <Discussion card={card} openComments={openComments} />
         </div>

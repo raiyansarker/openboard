@@ -2,8 +2,11 @@ import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useToday } from '../client/dates'
 import { useBoard } from '../client/use-board'
+import type { Roster } from '../client/use-board-roster'
+import { preparePhoto } from '../client/use-photos'
 import { boardPatterns, boardTones, covers, type Snapshot } from '../domain/model'
 import { groupCards } from '../domain/placement'
+import { BoardUnavailable } from './board-access'
 import {
   boardSurface,
   coverLabels,
@@ -16,17 +19,17 @@ import {
 import { CardFace } from './card-face'
 import { ArrowLeft, Check, Image as ImageIcon, Sliders } from './icons'
 import { ListMark, useOperation } from './primitives'
-import { Button, CenterPage, Hint } from './ui'
+import { Button, Hint } from './ui'
 
-function BoardPreview({ board, lists, cards }: Snapshot) {
+function BoardPreview({ board, lists, cards, roster }: Snapshot & { roster: Roster }) {
   const groups = groupCards(lists, cards)
   const today = useToday()
   const comments = cards.reduce((total, card) => total + card.commentCount, 0)
   return (
-    <figure className="sticky top-0 z-10 min-w-0 bg-ground max-lg:-my-3 max-lg:py-3 lg:top-6 [@media(max-height:490px)]:static">
+    <figure className="sticky top-0 z-10 min-w-0 rounded-[22px] bg-white p-2 shadow-float ring-1 ring-ink/10 lg:top-6 lg:col-start-2 lg:row-start-1 [@media(max-height:490px)]:static">
       <div
         data-settings-preview
-        className="flex h-[clamp(10rem,32dvh,22rem)] flex-col gap-3 overflow-hidden rounded-[20px] shadow-card ring-1 ring-ink/10 lg:h-[clamp(22rem,62dvh,36rem)] lg:gap-4"
+        className="flex h-[clamp(10rem,32dvh,22rem)] flex-col gap-3 overflow-hidden rounded-2xl ring-1 ring-ink/5 lg:h-[clamp(22rem,67dvh,39rem)] lg:gap-4"
         style={boardSurface(board.pattern, board.tone, pictureUrl(board))}
       >
         <div className="mx-auto mt-5 flex max-w-[90%] items-center gap-2 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-white shadow-float">
@@ -43,20 +46,20 @@ function BoardPreview({ board, lists, cards }: Snapshot) {
               const items = groups.get(list.id) ?? []
               return (
                 <div key={list.id} className="min-w-0 snap-start space-y-2" style={listStyle(list)}>
-                  <h3 className="flex h-9 items-center gap-2 px-1 font-display text-base font-bold tracking-tight">
+                  <h3 className="list-heading flex h-10 items-center gap-2 rounded-[14px] px-3 font-account text-[15px] font-[660] shadow-card tracking-tight">
                     <ListMark
                       icon={list.icon}
                       color={list.color}
                       stage={{ index, count: lists.length }}
                     />
                     <span className="truncate">{list.title}</span>
-                    <span className="min-w-5 rounded-md bg-ink/[0.065] px-1 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
+                    <span className="min-w-5 rounded-full bg-white/80 px-1.5 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
                       {items.length}
                     </span>
                   </h3>
                   {items.slice(0, 7).map((card) => (
                     <div className="card-surface" key={card.id}>
-                      <CardFace card={card} today={today} />
+                      <CardFace card={card} today={today} roster={roster} />
                     </div>
                   ))}
                 </div>
@@ -67,7 +70,7 @@ function BoardPreview({ board, lists, cards }: Snapshot) {
           <p className="m-auto text-center text-sm font-medium">Your lists will appear here.</p>
         )}
       </div>
-      <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-xs text-muted">
+      <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 pt-3 pb-1 text-xs text-muted">
         <span className="font-semibold text-ink">Board preview</span>
         <span className="tabular-nums">
           {lists.length} {lists.length === 1 ? 'list' : 'lists'} · {cards.length}{' '}
@@ -83,7 +86,7 @@ type Appearance = Partial<Pick<Snapshot['board'], 'tone' | 'pattern' | 'cover'>>
 
 export function BoardSettings({ initial }: { initial: Snapshot }) {
   const router = useRouter()
-  const { board: saved, lists, cards, submit, status } = useBoard(initial)
+  const { board: saved, lists, cards, submit, end, roster } = useBoard(initial)
   const queued = useRef<Appearance | undefined>(undefined)
   const [preview, setPreview] = useState<Appearance>()
   const board = { ...saved, ...preview }
@@ -95,15 +98,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
     document.title = `${board.title} design · OpenBoard`
   }, [board.title])
 
-  if (status === 'deleted')
-    return (
-      <CenterPage>
-        <h1>This board was deleted</h1>
-        <Link to="/" reloadDocument>
-          Go to OpenBoard
-        </Link>
-      </CenterPage>
-    )
+  if (end) return <BoardUnavailable reason={end} />
 
   // Show choices immediately. While a request is in flight, merge newer choices
   // by field and send them in order. A failed save restores the live board.
@@ -133,18 +128,25 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
 
   const upload = (file: File) =>
     run(async () => {
-      await submit({ type: 'board.cover' }, [{ id: crypto.randomUUID(), file }])
+      await submit({ type: 'board.cover' }, [
+        { id: crypto.randomUUID(), file: await preparePhoto(file) },
+      ])
     })
 
   return (
-    <main className="min-h-dvh bg-ground px-4 py-5 sm:px-8 sm:py-8">
-      <div className="mx-auto flex max-w-7xl flex-col gap-5">
-        <header className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
+    <main className="min-h-dvh px-3 py-4 font-account sm:px-8 sm:py-6">
+      <div className="mx-auto flex max-w-[1220px] flex-col gap-5">
+        <header className="flex items-center gap-3">
+          <img
+            src={pictureUrl(board)}
+            alt=""
+            className="size-12 shrink-0 rounded-2xl object-cover shadow-card ring-1 ring-ink/10"
+          />
+          <div className="min-w-0 flex-1">
             <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
               <Sliders size={14} /> Board settings
             </p>
-            <h1 className="mt-1 truncate font-display text-xl font-semibold tracking-tight sm:text-[28px]/9">
+            <h1 className="truncate text-xl font-[670] tracking-tight sm:text-2xl">
               {board.title}
             </h1>
           </div>
@@ -152,19 +154,19 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
             to="/b/$boardId"
             params={{ boardId: board.id }}
             aria-label="Back to board"
-            className="inline-flex min-h-9.5 shrink-0 items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 text-[13px] font-semibold text-white shadow-float transition-colors hover:bg-ink"
+            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 text-[13px] font-semibold text-white shadow-float transition-colors hover:bg-ink"
           >
             <ArrowLeft size={15} /> Back <span className="hidden sm:inline">to board</span>
           </Link>
         </header>
 
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
-          <BoardPreview board={board} lists={lists} cards={cards} />
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:gap-6 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]">
+          <BoardPreview board={board} lists={lists} cards={cards} roster={roster} />
           <div className="flex min-w-0 flex-col gap-4">
             <fieldset
               disabled={busy && !preview}
               aria-busy={busy}
-              className="flex min-w-0 flex-col gap-4"
+              className="flex min-w-0 flex-col divide-y divide-line overflow-hidden rounded-[22px] bg-white shadow-float ring-1 ring-ink/10 [&>section]:rounded-none [&>section]:shadow-none [&>section]:ring-0"
             >
               <legend className="sr-only">Appearance</legend>
               <Panel title="Picture" note={picture}>
@@ -203,7 +205,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                         <img
                           src={`/covers/${cover}.svg`}
                           alt=""
-                          className="aspect-[1.65] w-full rounded-xl object-cover"
+                          className="aspect-[2.1] w-full rounded-xl object-cover"
                         />
                         {coverOf(board) === cover && (
                           <span className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-white text-ink shadow-card">
@@ -216,7 +218,9 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                 )}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <UploadPicture busy={busy} onPick={upload} />
-                  <span className="flex-1 text-xs text-muted">JPEG, PNG or WebP up to 512 KB</span>
+                  <span className="flex-1 text-xs text-muted">
+                    JPEG, PNG or WebP. Large images are resized.
+                  </span>
                 </div>
               </Panel>
 
@@ -277,10 +281,10 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                   Save name
                 </Button>
               </form>
-              <Hint>Anyone with the link can open and edit this board.</Hint>
+              <Hint>Members of this organization can open and edit this board.</Hint>
             </Panel>
 
-            <section className="flex flex-col items-start gap-3 rounded-2xl border border-danger/20 bg-rose-50/60 px-5 py-4">
+            <section className="flex flex-col items-start gap-3 rounded-[22px] border border-danger/15 bg-white px-5 py-4 shadow-card">
               <h2 className="font-display text-base font-semibold text-danger">Delete board</h2>
               <p className="text-[13px] text-muted">
                 Every list, card and comment goes with it. This cannot be undone.
@@ -304,10 +308,10 @@ function Panel({
   children: React.ReactNode
 }) {
   return (
-    <section className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-ink/5 sm:p-5">
-      <div className="mb-4 flex items-baseline justify-between gap-3 border-b border-line/70 pb-3">
-        <h2 className="font-display text-[15px] font-semibold">{title}</h2>
-        {note ? <p className="text-[11px] text-muted">{note}</p> : null}
+    <section className="rounded-[22px] bg-white p-4 shadow-card ring-1 ring-ink/10 sm:p-5">
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-base font-[650] tracking-tight">{title}</h2>
+        {note ? <p className="text-xs text-muted">{note}</p> : null}
       </div>
       <div className="flex flex-col gap-4">{children}</div>
     </section>
@@ -369,7 +373,7 @@ function Swatch({
     >
       <span
         aria-hidden="true"
-        className="grid aspect-[4/3] w-full place-items-center rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 group-aria-pressed:ring-2 group-aria-pressed:ring-accent"
+        className="grid aspect-[1.65] w-full place-items-center rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 group-aria-pressed:ring-2 group-aria-pressed:ring-accent"
         style={style}
       >
         {selected ? (
@@ -378,7 +382,7 @@ function Swatch({
           </span>
         ) : null}
       </span>
-      <span className="text-[11px] text-muted group-aria-pressed:font-semibold group-aria-pressed:text-ink">
+      <span className="text-xs text-muted group-aria-pressed:font-semibold group-aria-pressed:text-ink">
         {label}
       </span>
     </button>

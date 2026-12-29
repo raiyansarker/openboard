@@ -37,6 +37,7 @@ const card: Card = {
   cover: null,
   photoCover: null,
   dueDate: null,
+  assigneeId: null,
   completed: false,
   version: 1,
 }

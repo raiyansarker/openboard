@@ -8,6 +8,7 @@ export default defineConfig({
   workers: 2,
   use: {
     baseURL,
+    storageState: `${storage}/member.json`,
     viewport: { width: 1440, height: 900 },
     channel: process.env.PLAYWRIGHT_CHANNEL,
     trace: 'retain-on-failure',
@@ -16,10 +17,12 @@ export default defineConfig({
     command: [
       'bun run build',
       `wrangler d1 migrations apply DB --config wrangler.jsonc --local --persist-to ${storage}`,
-      `wrangler dev --config dist/server/wrangler.json --local --port 8791 --inspector-port 0 --persist-to ${storage}`,
+      'bun tests/e2e/setup-auth.ts',
+      `wrangler d1 execute DB --config wrangler.jsonc --local --persist-to ${storage} --file ${storage}/sessions.sql`,
+      `wrangler dev --config dist/server/wrangler.json --local --port 8791 --var BETTER_AUTH_SECRET:$TEST_AUTH_SECRET --var BETTER_AUTH_URL:${baseURL} --var GITHUB_CLIENT_ID:test --var GITHUB_CLIENT_SECRET:test --var GOOGLE_CLIENT_ID:test --var GOOGLE_CLIENT_SECRET:test --inspector-port 0 --persist-to ${storage}`,
     ].join(' && '),
-    env: { WRANGLER_HIDE_BANNER: 'true' },
-    url: `${baseURL}/api/boards`,
+    env: { WRANGLER_HIDE_BANNER: 'true', TEST_AUTH_SECRET: crypto.randomUUID() },
+    url: `${baseURL}/login`,
     timeout: 120000,
   },
 })

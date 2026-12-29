@@ -1,9 +1,11 @@
 @import "tailwindcss" source('./');
 @import "@fontsource-variable/dm-sans/wght.css";
+@import "@fontsource-variable/roboto-flex/standard.css";
 @import "@fontsource-variable/space-grotesk/wght.css";
 
 @theme {
   --font-sans: "DM Sans Variable", system-ui, sans-serif;
+  --font-account: "Roboto Flex Variable", system-ui, sans-serif;
   --font-display: "Space Grotesk Variable", var(--font-sans);
   --color-ground: #f3f3f0;
   --color-ink: #252523;
@@ -38,8 +40,11 @@
   [data-list-id][data-lifted="true"] {
     @apply rounded-xl bg-ground/95 shadow-panel ring-4 ring-ground/95;
   }
+  .list-heading {
+    background-color: color-mix(in srgb, var(--list-color, var(--color-muted)) 12%, #ffffffeb);
+  }
   .card-surface {
-    @apply relative rounded-xl border border-ink/10 bg-white shadow-card;
+    @apply relative rounded-[15px] border border-ink/10 bg-white shadow-card;
   }
   /* Keep the count in the speech bubble so even cards with nothing but a
      discussion need only one row. Tint it with the column's chosen ink. */
@@ -155,5 +160,117 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --default-transition-duration: 0s;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pressable {
+    transition:
+      background-color 150ms,
+      color 150ms,
+      box-shadow 150ms,
+      scale 140ms ease-out;
+  }
+  .pressable:active:not(:disabled) {
+    scale: 0.975;
+  }
+  .popup-surface {
+    transform-origin: var(--transform-origin, top center);
+    animation: popup-enter 155ms ease-out;
+  }
+}
+
+@keyframes popup-enter {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.switcher {
+  --picker-width: min(22rem, calc(100vw - 1.5rem));
+  --pill-height: 2.25rem;
+}
+.switcher[data-board="true"] {
+  --picker-width: min(35rem, calc(100vw - 1.5rem));
+}
+/* Give a wide picker the whole header on phones. Keep the grid tracks
+   intact so the pill stays centered when the side controls return. */
+@media (width < 30rem) {
+  header:has(.switcher[data-expanded="true"]) > :is(:first-child, :last-child) {
+    visibility: hidden;
+  }
+}
+@media (width < 49rem) {
+  header:has(.switcher[data-board="true"][data-expanded="true"]) > :is(:first-child, :last-child) {
+    visibility: hidden;
+  }
+}
+@media (pointer: coarse) {
+  .switcher {
+    --pill-height: 2.5rem;
+  }
+}
+.switcher-shell {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: 100%;
+  padding-top: var(--pill-height);
+  overflow: hidden;
+  border-radius: calc(var(--pill-height) / 2);
+  background: var(--color-charcoal);
+  box-shadow: var(--shadow-float);
+}
+.switcher[data-expanded="true"] .switcher-shell {
+  width: max(100%, var(--picker-width));
+  border-radius: 30px;
+  background: #1e1e20;
+  box-shadow:
+    0 16px 40px #15151a33,
+    0 4px 12px #15151a1a,
+    inset 0 1px #ffffff21;
+}
+.switcher-body {
+  position: relative;
+  left: 50%;
+  translate: -50% 0;
+  width: max(calc(100% - 10px), calc(var(--picker-width) - 10px));
+  margin-bottom: 8px;
+  color-scheme: dark;
+  color: #fafafa;
+  --color-ink: #fafafa;
+  --color-muted: #b4b4bf;
+  --color-soft: #ffffff10;
+  --color-line: #ffffff1c;
+  --color-accent: #c7baff;
+  --color-danger: #ffa5af;
+  scrollbar-width: thin;
+}
+.switcher-body :focus-visible {
+  outline-offset: -2px;
+}
+.switcher-body input::placeholder {
+  color: var(--color-muted);
+}
+.switcher-body form {
+  --color-white: #39393e;
+}
+.switcher-body form button[type="submit"] {
+  background: #c7baff;
+  color: #1e1e20;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .switcher-shell {
+    transition:
+      width 340ms cubic-bezier(0.22, 0.82, 0.22, 1),
+      border-radius 220ms,
+      background 180ms,
+      box-shadow 200ms;
   }
 }

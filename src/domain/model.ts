@@ -76,6 +76,31 @@ export const avatarColors = [
   'plum',
 ] as const satisfies readonly ListColor[]
 
+export function avatarColor(seed: string) {
+  let hash = 0
+  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return avatarColors[hash % avatarColors.length] ?? 'plum'
+}
+
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0]?.toUpperCase() ?? '')
+    .join('')
+}
+
+// Imported account names can be longer than the editable profile field.
+export function boardName(name: string) {
+  return (
+    name
+      .trim()
+      .slice(0, 80)
+      .replace(/[\uD800-\uDBFF]$/, '') || 'Member'
+  )
+}
+
 export const listIcons = [
   'none',
   'inbox',
@@ -122,6 +147,14 @@ export const listIcons = [
   'trophy',
 ] as const
 export type ListIcon = (typeof listIcons)[number]
+
+export const workflowLists = [
+  { title: 'To do', color: 'gray', icon: 'empty' },
+  { title: 'In progress', color: 'orange', icon: 'half' },
+  { title: 'In review', color: 'violet', icon: 'threequarter' },
+  { title: 'Done', color: 'green', icon: 'check' },
+] as const
+
 export const covers = ['fold', 'bloom', 'orbit', 'tide', 'summit', 'weave'] as const
 // Board appearance: the paper the columns sit on and the texture printed over
 // it. Both live on the board row so every client paints the same surface.
@@ -177,6 +210,7 @@ export type Card = {
   // uses the preset above, if any.
   photoCover: string | null
   dueDate: string | null
+  assigneeId: string | null
   completed: boolean
   checklist: CheckItem[]
 }
@@ -204,7 +238,12 @@ export type RoomMessage =
 
 // A small fixed set keeps the row compact and the picker honest.
 export const reactions = ['👍', '❤️', '🎉', '👀'] as const
-export type Reaction = { emoji: (typeof reactions)[number]; author: string }
+export type Reaction = {
+  emoji: (typeof reactions)[number]
+  author: string
+  // Historic reactions only have a label. Never guess their owner from that label.
+  memberId?: string
+}
 
 export type CardComment = {
   id: string

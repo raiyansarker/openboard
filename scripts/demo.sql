@@ -1,6 +1,6 @@
 -- A local sample for exploring OpenBoard. Never run as part of a deployment.
-INSERT OR IGNORE INTO boards (id, title, created_at, updated_at)
-VALUES ('24a74107-eb8d-48ad-b387-ddd0acd76c0a', 'Studio launch', unixepoch() * 1000, unixepoch() * 1000);
+INSERT OR IGNORE INTO boards (id, title, created_at, updated_at, organization_id)
+VALUES ('24a74107-eb8d-48ad-b387-ddd0acd76c0a', 'Studio launch', unixepoch() * 1000, unixepoch() * 1000, (SELECT id FROM organization WHERE (SELECT count(*) FROM organization)=1));
 
 WITH starter(id, title, color, position) AS (VALUES
   ('01101100-0000-4000-8000-000000000001', 'Backlog',     'gray',   'a0'),
@@ -34,7 +34,7 @@ INSERT OR IGNORE INTO cards
   (id, board_id, list_id, position, title, description, labels, cover, due_date, completed, checklist)
 SELECT printf('10000000-0000-4000-8000-%012d', num), boards.id,
   printf('01101100-0000-4000-8000-%012d', list_num), pos, starter.title,
-  description, labels, cover, due, done, checklist
+  description, labels, starter.cover, due, done, checklist
 FROM starter, boards WHERE boards.id='24a74107-eb8d-48ad-b387-ddd0acd76c0a' AND boards.revision=0;
 
 -- Seed a discussion once on an untouched demo board. Subsequent runs preserve edits.

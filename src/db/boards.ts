@@ -1,29 +1,46 @@
-import { and, desc, eq, lt } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, lt } from 'drizzle-orm'
 import type { DrizzleD1Database } from 'drizzle-orm/d1'
 import type { CreateBoardInput } from '../domain/commands'
-import type { Board, BoardList, CommentPage, Snapshot } from '../domain/model'
+import {
+  type Board,
+  type BoardList,
+  type CommentPage,
+  type Snapshot,
+  workflowLists,
+} from '../domain/model'
 import { between } from '../domain/order'
 import { boardCovers, boards, cards, comments, lists } from './schema'
 
 export type Database = DrizzleD1Database
 
-export async function directory(db: Database): Promise<Board[]> {
+// Ownership is a server-side constraint. Keep the wire format identical for creates, reads and events.
+const { organizationId: _scope, ...boardFields } = getTableColumns(boards)
+
+export async function directory(db: Database, organizationId: string): Promise<Board[]> {
   const rows = await db
-    .select({ board: boards, coverVersion: boardCovers.updatedAt })
+    .select({ board: boardFields, coverVersion: boardCovers.updatedAt })
     .from(boards)
     .leftJoin(boardCovers, eq(boardCovers.boardId, boards.id))
+    .where(eq(boards.organizationId, organizationId))
     .orderBy(desc(boards.updatedAt), desc(boards.id))
   return rows.map(({ board, coverVersion }) => ({ ...board, coverVersion: coverVersion ?? null }))
 }
 
 export function findBoard(db: Database, id: string) {
-  return db.select().from(boards).where(eq(boards.id, id)).get()
+  return db.select(boardFields).from(boards).where(eq(boards.id, id)).get()
 }
 
-export async function loadBoard(db: Database, id: string): Promise<Snapshot | null> {
+export async function loadBoard(
+  db: Database,
+  id: string,
+  organizationId: string,
+): Promise<Snapshot | null> {
   // A single D1 batch keeps the revision, list order and cards consistent.
   const [[board], boardLists, boardCards, cover] = await db.batch([
-    db.select().from(boards).where(eq(boards.id, id)),
+    db
+      .select(boardFields)
+      .from(boards)
+      .where(and(eq(boards.id, id), eq(boards.organizationId, organizationId))),
     db.select().from(lists).where(eq(lists.boardId, id)).orderBy(lists.position),
     db.select().from(cards).where(eq(cards.boardId, id)).orderBy(cards.listId, cards.position),
     db
@@ -39,7 +56,11 @@ export async function loadBoard(db: Database, id: string): Promise<Snapshot | nu
   }
 }
 
-export async function createBoard(db: Database, input: CreateBoardInput): Promise<Snapshot> {
+export async function createBoard(
+  db: Database,
+  input: CreateBoardInput,
+  organizationId: string,
+): Promise<Snapshot> {
   const now = Date.now()
   const board: Board = {
     id: crypto.randomUUID(),
@@ -52,16 +73,10 @@ export async function createBoard(db: Database, input: CreateBoardInput): Promis
     cover: null,
     coverVersion: null,
   }
-  const insert = db.insert(boards).values(board)
-  const defaults = [
-    { title: 'To do', color: 'gray', icon: 'empty' },
-    { title: 'In progress', color: 'orange', icon: 'half' },
-    { title: 'In review', color: 'violet', icon: 'threequarter' },
-    { title: 'Done', color: 'green', icon: 'check' },
-  ] as const
+  const insert = db.insert(boards).values({ ...board, organizationId })
   const initial: BoardList[] = []
   if (input.template !== 'blank') {
-    for (const list of defaults) {
+    for (const list of workflowLists) {
       const position = between(initial.at(-1)?.position ?? null, null)
       initial.push({ ...list, id: crypto.randomUUID(), boardId: board.id, position })
     }

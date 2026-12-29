@@ -127,7 +127,8 @@ const locateSlot: CollisionDetection = ({
 }
 
 export function Columns() {
-  const { lists, cards, board, filter, show, submit, notify, today, singleKeys } = useWorkspace()
+  const { lists, cards, board, filter, show, submit, notify, today, singleKeys, roster } =
+    useWorkspace()
   const [dragging, setDragging] = useState<string>()
   const [preview, setPreview] = useState<Placement>()
   const [pending, setPending] = useState<Move>()
@@ -353,7 +354,7 @@ export function Columns() {
           </SortableContext>
           <button
             type="button"
-            className="flex h-8.5 w-32 shrink-0 snap-end items-center justify-center gap-1.5 rounded-lg border border-dashed border-stone-300 bg-white/40 text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
+            className="flex h-10 w-32 shrink-0 snap-end items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-ink/20 bg-white/60 text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
             onClick={() => show({ kind: 'list' })}
           >
             <Plus size={17} /> Add a list
@@ -371,7 +372,7 @@ export function Columns() {
                 className="card-surface lifted-card"
                 style={destination && listStyle(destination)}
               >
-                <CardFace card={active} today={today} />
+                <CardFace card={active} today={today} roster={roster} />
               </div>
             )}
           </DragOverlay>
@@ -452,7 +453,7 @@ function Column({
     >
       <header
         data-landed={!!landed}
-        className="mb-2.5 flex h-9 shrink-0 items-center rounded-xl transition-colors duration-300 data-[landed=true]:bg-white/85 data-[landed=true]:text-accent [&>button]:size-7 pointer-coarse:[&>button]:size-9"
+        className="list-heading mb-2.5 flex h-10 shrink-0 items-center rounded-[14px] pr-1 pl-1.5 shadow-card ring-1 ring-ink/5 backdrop-blur-sm transition-colors duration-300 data-[landed=true]:bg-white/85 data-[landed=true]:text-accent [&>button]:size-7 pointer-coarse:[&>button]:size-9"
       >
         <h2 className="min-w-0 flex-1">
           <button
@@ -469,7 +470,7 @@ function Column({
                 : 'Edit list'
             }
             className={twMerge(
-              'flex h-9 w-full items-center gap-2 rounded-lg px-1 text-left font-display text-base font-bold tracking-tight select-none hover:bg-ink/5 [-webkit-touch-callout:none]',
+              'flex h-9 w-full items-center gap-2 rounded-[10px] px-1.5 text-left font-account text-[15px] font-[660] tracking-tight select-none hover:bg-ink/5 [-webkit-touch-callout:none]',
               sortable && 'cursor-grab active:cursor-grabbing',
             )}
             onClick={() => show({ kind: 'list', id: list.id })}
@@ -481,7 +482,7 @@ function Column({
               stage={{ index: lists.indexOf(list), count: lists.length }}
             />
             <span className="truncate">{list.title}</span>
-            <span className="min-w-5 shrink-0 rounded-md bg-ink/[0.065] px-1 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
+            <span className="min-w-5 shrink-0 rounded-full bg-white/80 px-1.5 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
               {items.length}
             </span>
           </button>
@@ -515,8 +516,8 @@ function Column({
             <button
               type="button"
               className={twMerge(
-                'flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium text-muted hover:bg-white/65 hover:text-ink',
-                !items.length && 'h-12 border border-dashed border-ink/20 bg-white/30',
+                'flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-white/40 text-[13px] font-medium text-muted hover:bg-white/85 hover:text-ink',
+                !items.length && 'h-12 border border-dashed border-ink/20 bg-white/45',
               )}
               data-new-card
               onClick={add}
@@ -559,7 +560,7 @@ function CardTile({
   landed: boolean
   navigate: Navigate
 }) {
-  const { show, submit, notify, today, singleKeys } = useWorkspace()
+  const { show, submit, notify, today, singleKeys, roster } = useWorkspace()
   const { isDragging, setNodeRef, listeners } = useDraggable({
     id: card.id,
     disabled,
@@ -609,6 +610,7 @@ function CardTile({
       >
         <CardFace
           card={card}
+          roster={roster}
           today={today}
           actions={{
             open: {

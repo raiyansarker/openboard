@@ -1,6 +1,8 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useLayoutEffect } from 'react'
 import { BoardPage } from '../components/board'
+import { BoardSwitch } from '../components/board-access'
+import { linkedCard } from '../domain/board-path'
 import { boardSnapshot } from '../server/queries'
 
 // Cards are visible before the client bundle arrives. The parser runs this
@@ -21,6 +23,9 @@ if (!document.body) {
 }`
 
 export const Route = createFileRoute('/b/$boardId')({
+  validateSearch: (search): { card?: string } => ({
+    card: linkedCard(search.card),
+  }),
   loader: async ({ params }) => {
     const state = await boardSnapshot({ data: params.boardId })
     if (!state) throw notFound()
@@ -28,15 +33,24 @@ export const Route = createFileRoute('/b/$boardId')({
   },
   head: ({ loaderData }) => ({
     scripts: [{ children: captureCardIntent }],
-    meta: [{ title: loaderData ? `${loaderData.board.title} · OpenBoard` : 'OpenBoard' }],
+    meta: [
+      {
+        title:
+          loaderData && 'board' in loaderData
+            ? `${loaderData.board.title} · OpenBoard`
+            : 'OpenBoard',
+      },
+    ],
   }),
   component: BoardRoute,
 })
 
 function BoardRoute() {
   const initial = Route.useLoaderData()
+  const { card } = Route.useSearch()
   useLayoutEffect(() => {
     document.dispatchEvent(new Event('openboard:ready'))
   }, [])
-  return <BoardPage key={initial.board.id} initial={initial} />
+  if ('switchTo' in initial) return <BoardSwitch organization={initial.switchTo} />
+  return <BoardPage key={initial.board.id} initial={initial} linkedCard={card} />
 }

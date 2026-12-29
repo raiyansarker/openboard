@@ -33,6 +33,7 @@ import { twMerge } from 'tailwind-merge'
 import { addDays, dueLabel, localDay } from '../client/dates'
 import { useWorkspace } from '../client/workspace'
 import { type Card, type Color, type Cover, covers, type Label } from '../domain/model'
+import { AssigneePicker } from './assignee-picker'
 import { coverLabels } from './board-design'
 import {
   ArrowLeft,
@@ -72,10 +73,14 @@ function PickerHeading({ title }: { title: string }) {
 export function CoverPicker({
   compact,
   current,
+  photo,
+  upload,
   choose,
 }: {
   compact?: boolean
   current: Cover | null
+  photo?: string
+  upload?: (file: File) => void
   choose: (cover: Cover | null) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -95,7 +100,12 @@ export function CoverPicker({
       }}
     >
       <PopoverTrigger aria-label="Cover" className={fieldButton}>
-        {current ? (
+        {photo ? (
+          <>
+            <img className="h-5 w-8 rounded object-cover" src={photo} alt="" />
+            Photo <ChevronDown size={14} />
+          </>
+        ) : current ? (
           <>
             <img className="h-5 w-8 rounded object-cover" src={`/covers/${current}.svg`} alt="" />
             {coverLabels[current]} <ChevronDown size={14} />
@@ -114,10 +124,10 @@ export function CoverPicker({
         className={twMerge(fieldPopup, 'w-96')}
       >
         <PickerHeading title="Cover" />
-        {current && displayed && (
+        {(current || photo) && (
           <img
-            src={`/covers/${displayed}.svg`}
-            alt={coverLabels[displayed]}
+            src={displayed ? `/covers/${displayed}.svg` : photo}
+            alt={displayed ? coverLabels[displayed] : 'Cover photo'}
             className="mb-3 aspect-[2.55] w-full rounded-xl object-cover"
           />
         )}
@@ -149,11 +159,36 @@ export function CoverPicker({
             </button>
           ))}
         </div>
-        {current && (
-          <Button variant="text" className="mt-2 px-1 py-1.5 text-muted" onClick={() => pick(null)}>
-            <Close size={14} /> Remove cover
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          {upload && (
+            <label className="mt-2 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-soft px-2.5 text-[13px] font-semibold hover:bg-ink/10 has-focus-visible:ring-2 has-focus-visible:ring-accent">
+              <Image size={15} />
+              {photo ? 'Replace photo' : 'Upload photo'}
+              <input
+                aria-label="Upload cover photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  if (!file) return
+                  upload(file)
+                  setOpen(false)
+                  setPreview(undefined)
+                }}
+              />
+            </label>
+          )}
+          {(current || photo) && (
+            <Button
+              variant="text"
+              className="mt-2 px-1 py-1.5 text-muted"
+              onClick={() => pick(null)}
+            >
+              <Close size={14} /> Remove cover
+            </Button>
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )
@@ -289,7 +324,7 @@ export function LabelPicker({ selected, change, compact }: LabelProps & { compac
   )
 }
 
-export type NewCardOptions = Pick<Card, 'cover' | 'labels' | 'dueDate'>
+export type NewCardOptions = Pick<Card, 'cover' | 'labels' | 'dueDate' | 'assigneeId'>
 
 export function NewCardFields({
   options,
@@ -308,6 +343,11 @@ export function NewCardFields({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2">
+        <AssigneePicker
+          compact
+          value={options.assigneeId}
+          change={(assigneeId) => change({ ...options, assigneeId })}
+        />
         <DueDate
           compact
           value={dueDate}

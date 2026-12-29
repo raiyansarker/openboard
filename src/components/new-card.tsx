@@ -6,10 +6,10 @@ import {
   SelectItemIndicator,
   SelectTrigger,
 } from '@ui-sdk/react/select'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { preparePhoto, usePhotoPreview } from '../client/use-photos'
 import { noFilter, useWorkspace } from '../client/workspace'
 import type { BoardList } from '../domain/model'
-import { maxPhotoBytes } from '../domain/rich-text'
 import { CardTitleInput } from './card-composer'
 import type { NewCardOptions } from './card-fields'
 import { Check, ChevronDown, Close, Enter, Image as ImageIcon, PlusSquare } from './icons'
@@ -79,30 +79,23 @@ export default function NewCard({ listId }: { listId?: string }) {
   const { lists, show, submit, setFilter } = useWorkspace()
   const [destination, setDestination] = useState(listId ?? lists[0]?.id)
   const [title, setTitle] = useState('')
-  const [options, setOptions] = useState<NewCardOptions>({ labels: [], dueDate: null, cover: null })
+  const [options, setOptions] = useState<NewCardOptions>({
+    labels: [],
+    dueDate: null,
+    cover: null,
+    assigneeId: null,
+  })
   const [photo, setPhoto] = useState<File | null>(null)
-  const [preview, setPreview] = useState('')
+  const preview = usePhotoPreview(photo)
   const { busy, run, error } = useOperation()
   const list = lists.find((entry) => entry.id === destination) ?? lists[0]
-  // A chosen photo previews locally and rides along with the create command;
-  // it wins over a preset cover, so picking either clears the other.
-  useEffect(() => {
-    if (!photo) {
-      setPreview('')
-      return
-    }
-    const url = URL.createObjectURL(photo)
-    setPreview(url)
-    return () => URL.revokeObjectURL(url)
-  }, [photo])
   if (!list) return null
   const disabled = busy || !title.trim()
 
   function create(open: boolean) {
     if (disabled || !list) return
     void run(async () => {
-      if (photo && photo.size > maxPhotoBytes) throw new Error('Photo is too large.')
-      const file = photo && { id: crypto.randomUUID(), file: photo }
+      const file = photo && { id: crypto.randomUUID(), file: await preparePhoto(photo) }
       const { change } = await submit(
         { type: 'card.create', listId: list.id, title, ...options },
         file ? [file] : undefined,
@@ -116,11 +109,23 @@ export default function NewCard({ listId }: { listId?: string }) {
     <Modal
       icon={PlusSquare}
       title="New card"
-      className="max-w-[31rem]"
+      protectDraft
+      className="max-w-[32rem]"
       onDismiss={() => show(null)}
       headerActions={<Destination lists={lists} current={list} change={setDestination} />}
     >
       <form
+        data-draft={
+          !!(
+            title.trim() ||
+            options.labels.length ||
+            options.cover ||
+            options.dueDate ||
+            options.assigneeId ||
+            photo
+          ) || undefined
+        }
+        data-saving={busy || undefined}
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
@@ -155,19 +160,22 @@ export default function NewCard({ listId }: { listId?: string }) {
           />
         </Suspense>
         <div className="flex items-center gap-2">
-          <label className="flex min-h-9 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 text-[13px] font-medium text-muted transition-colors hover:border-ink/30 hover:text-ink">
+          <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-ink/20 bg-soft px-3 text-[13px] font-medium text-muted transition-colors hover:border-ink/30 hover:text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent">
             <ImageIcon size={15} aria-hidden="true" />
             <span className="truncate">{photo ? photo.name : 'Add a photo cover'}</span>
             <input
               aria-label="Card photo"
               type="file"
+              disabled={busy}
               accept="image/png,image/jpeg,image/webp"
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null
                 event.target.value = ''
-                setPhoto(file)
-                if (file) setOptions((current) => ({ ...current, cover: null }))
+                if (file) {
+                  setPhoto(file)
+                  setOptions((current) => ({ ...current, cover: null }))
+                }
               }}
             />
           </label>

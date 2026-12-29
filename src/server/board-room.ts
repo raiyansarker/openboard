@@ -1,9 +1,17 @@
 import { DurableObject } from 'cloudflare:workers'
+import { and, eq, gt, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { findBoard } from '../db/boards'
 import { BoardError, mutate } from '../db/mutate'
+import { boards, member, session, user } from '../db/schema'
 import type { Command } from '../domain/commands'
-import { type BoardEvent, listColors, type Participant, type RoomMessage } from '../domain/model'
+import {
+  avatarColor,
+  type BoardEvent,
+  boardName,
+  type Participant,
+  type RoomMessage,
+} from '../domain/model'
 import type { PhotoUpload } from '../domain/rich-text'
 import { canReplay } from '../domain/sync'
 
@@ -20,13 +28,20 @@ export class BoardRoom extends DurableObject<Env> {
   }
 
   // D1 awaits would otherwise allow two writers to read the same neighbors.
-  apply(boardId: string, command: Command, files: PhotoUpload[] = []): Promise<Result> {
+  apply(
+    boardId: string,
+    sessionId: string,
+    command: Command,
+    files: PhotoUpload[] = [],
+  ): Promise<Result> {
     if (!this.ctx.id.equals(this.env.BOARD_ROOMS.idFromName(boardId))) {
       throw new Error('Board room mismatch')
     }
     return this.ctx.blockConcurrencyWhile(async (): Promise<Result> => {
       try {
-        const event = await mutate(drizzle(this.env.DB), boardId, command, files)
+        const { sockets, viewer } = await this.roomMembers(boardId, sessionId)
+        if (!viewer) return { error: 'Board not found.', status: 404 }
+        const event = await mutate(drizzle(this.env.DB), boardId, command, viewer, files)
         const message = JSON.stringify(event)
         const { revision } = event.board
         const deleted = event.change.kind === 'board.delete'
@@ -42,7 +57,7 @@ export class BoardRoom extends DurableObject<Env> {
         } catch (error) {
           console.error('Could not persist replay history', error)
         }
-        for (const ws of this.ctx.getWebSockets()) {
+        for (const ws of sockets.keys()) {
           this.send(ws, message)
           if (deleted) ws.close(1000, 'Board deleted')
         }
@@ -65,11 +80,17 @@ export class BoardRoom extends DurableObject<Env> {
     // Join the room and catch up under the same gate as broadcasts. No event can
     // slip between the revision check and socket registration.
     return this.ctx.blockConcurrencyWhile(async () => {
-      const board = await findBoard(drizzle(this.env.DB), boardId)
-      if (!board) return new Response(null, { status: 404 })
+      const sessionId = request.headers.get('x-openboard-session')
+      if (!sessionId) return new Response(null, { status: 404 })
+      const [board, { sockets, viewer }] = await Promise.all([
+        findBoard(drizzle(this.env.DB), boardId),
+        this.roomMembers(boardId, sessionId),
+      ])
+      if (!board || !viewer) return new Response(null, { status: 404 })
       const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
       this.ctx.acceptWebSocket(server)
-      server.serializeAttachment(identity(url))
+      server.serializeAttachment({ sessionId, boardId })
+      sockets.set(server, viewer)
       const { revision } = board
       const rows =
         Number.isSafeInteger(since) &&
@@ -89,7 +110,7 @@ export class BoardRoom extends DurableObject<Env> {
       } else {
         this.send(server, { type: 'refresh' })
       }
-      this.presence()
+      this.presence(sockets)
       return new Response(null, { status: 101, webSocket: client })
     })
   }
@@ -103,15 +124,61 @@ export class BoardRoom extends DurableObject<Env> {
     }
   }
 
-  private presence(exclude?: WebSocket) {
-    const sockets = this.ctx.getWebSockets().filter((ws) => ws !== exclude && ws.readyState === 1)
-    const people = new Map<string, Participant>()
-    for (const ws of sockets) {
-      const person = personOf(ws)
-      if (person && !people.has(person.id)) people.set(person.id, person)
+  // Resolve only sessions in this room, including the requester. A hibernated
+  // socket retains its session ID but never grants access on its own.
+  private async roomMembers(boardId: string, requester?: string, exclude?: WebSocket) {
+    const clients = new Map<WebSocket, string>()
+    const sessionIds = new Set<string>()
+    if (requester) sessionIds.add(requester)
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude || ws.readyState !== 1) continue
+      const id = ws.deserializeAttachment()?.sessionId
+      if (typeof id !== 'string') {
+        ws.close(1008, 'Access expired')
+        continue
+      }
+      clients.set(ws, id)
+      sessionIds.add(id)
     }
+    const sockets = new Map<WebSocket, Participant>()
+    if (!sessionIds.size) return { sockets, viewer: undefined }
+    const rows = await drizzle(this.env.DB)
+      .select({ sessionId: session.id, id: member.id, name: user.name })
+      .from(session)
+      .innerJoin(user, eq(user.id, session.userId))
+      .innerJoin(member, eq(member.userId, session.userId))
+      .innerJoin(boards, eq(boards.organizationId, member.organizationId))
+      .where(
+        and(
+          eq(boards.id, boardId),
+          // One bound value also works when a room has many connected tabs.
+          sql`${session.id} in (select value from json_each(${JSON.stringify([...sessionIds])}))`,
+          gt(session.expiresAt, new Date()),
+          sql`${boards.organizationId} = coalesce(
+        (select m.organization_id from member m where m.user_id=${session.userId} and m.organization_id=${session.activeOrganizationId} limit 1),
+        (select m.organization_id from member m where m.user_id=${session.userId} order by m.created_at, m.id limit 1)
+      )`,
+        ),
+      )
+    const allowed = new Map(
+      rows.map(
+        ({ sessionId, id, name }) =>
+          [sessionId, { id, name: boardName(name), color: avatarColor(id) }] as const,
+      ),
+    )
+    for (const [ws, id] of clients) {
+      const person = allowed.get(id)
+      if (person) sockets.set(ws, person)
+      else ws.close(1008, 'Access expired')
+    }
+    return { sockets, viewer: requester ? allowed.get(requester) : undefined }
+  }
+
+  private presence(sockets: Map<WebSocket, Participant>) {
+    const people = new Map<string, Participant>()
+    for (const person of sockets.values()) people.set(person.id, person)
     const message: RoomMessage = { type: 'presence', people: [...people.values()] }
-    for (const ws of sockets) this.send(ws, message)
+    for (const ws of sockets.keys()) this.send(ws, message)
   }
 
   webSocketMessage(ws: WebSocket) {
@@ -119,35 +186,13 @@ export class BoardRoom extends DurableObject<Env> {
     ws.close(1008, 'Unexpected message')
   }
 
-  webSocketClose(ws: WebSocket) {
+  async webSocketClose(ws: WebSocket) {
     ws.close()
-    this.presence(ws)
+    const boardId = ws.deserializeAttachment()?.boardId
+    if (boardId) this.presence((await this.roomMembers(boardId, undefined, ws)).sockets)
   }
 
   webSocketError(ws: WebSocket) {
-    this.presence(ws)
-  }
-}
-
-// Presence identity travels on the upgrade so it survives hibernation. The
-// values only label a socket; there are no accounts behind them.
-function identity(url: URL): Participant {
-  const id = url.searchParams.get('id') ?? ''
-  const color = url.searchParams.get('color') ?? ''
-  return {
-    id: id.length <= 64 && /^[\w-]+$/.test(id) ? id : crypto.randomUUID(),
-    name: (url.searchParams.get('name') ?? '').trim().slice(0, 24) || 'Guest',
-    color: (listColors as readonly string[]).includes(color)
-      ? (color as Participant['color'])
-      : 'gray',
-  }
-}
-
-function personOf(ws: WebSocket): Participant | null {
-  try {
-    const person = ws.deserializeAttachment() as Participant | null
-    return person?.id ? person : null
-  } catch {
-    return null
+    return this.webSocketClose(ws)
   }
 }

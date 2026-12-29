@@ -5,6 +5,7 @@ import { createBoard, directory, loadBoard, loadComments } from '../db/boards'
 import { boardCommand, type Command, createBoardInput, id } from '../domain/commands'
 import { type PhotoUpload, photosIn, type RichDocument } from '../domain/rich-text'
 import { cacheUploads } from './photos'
+import { canAccessBoard, currentWorkspace } from './scope'
 import { json, jsonLimit, parseUploads, readBody, uploadLimit } from './uploads'
 
 function sameOrigin(request: Request) {
@@ -50,8 +51,7 @@ function documentOf(command: Command): RichDocument | null {
 }
 
 /**
- * A photo may only arrive with a document that references it, so a blob can never
- * be stored without the image node that points at it.
+ * Every upload belongs to either a document or the picture on a board or card.
  */
 function photoMismatch(command: Command, files: PhotoUpload[]) {
   if (!files.length) return null
@@ -63,9 +63,9 @@ function photoMismatch(command: Command, files: PhotoUpload[]) {
   if (command.type === 'card.create') {
     return files.length === 1 ? null : 'Choose one photo for the card.'
   }
-  const document = documentOf(command)
-  if (!document) return 'Photos can only be added to a card or a comment.'
-  const referenced = new Set(photosIn(document).map((photo) => photo.attrs.id))
+  const referenced = new Set(photosIn(documentOf(command)).map((photo) => photo.attrs.id))
+  if (command.type === 'card.update' && command.fields.photoCover)
+    referenced.add(command.fields.photoCover)
   return files.every((file) => referenced.has(file.id))
     ? null
     : 'A photo is missing from the document.'
@@ -108,27 +108,45 @@ async function parseCommand(
   return { command: result.data, files }
 }
 
-export async function listBoards() {
-  return json(await directory(drizzle(env.DB)))
+// The active team lives on the session and can change in another tab. This
+// optional precondition never lets a caller choose the scope of a request.
+async function directoryScope(request: Request) {
+  const { organizationId } = await currentWorkspace()
+  const expected = request.headers.get('X-OpenBoard-Organization')
+  return expected !== null && expected !== organizationId
+    ? json({ error: 'Your active organization changed. Reload this page before continuing.' }, 409)
+    : organizationId
+}
+
+export async function listBoards(request: Request) {
+  const scope = await directoryScope(request)
+  return scope instanceof Response ? scope : json(await directory(drizzle(env.DB), scope))
 }
 
 export async function newBoard(request: Request) {
   const input = await parseJson(request, createBoardInput)
   if (input instanceof Response) return input
-  return json(await createBoard(drizzle(env.DB), input), 201)
+  const scope = await directoryScope(request)
+  return scope instanceof Response
+    ? scope
+    : json(await createBoard(drizzle(env.DB), input, scope), 201)
 }
 
 export async function readBoard(boardId: string) {
-  const snapshot = id.safeParse(boardId).success ? await loadBoard(drizzle(env.DB), boardId) : null
+  const snapshot = id.safeParse(boardId).success
+    ? await loadBoard(drizzle(env.DB), boardId, (await currentWorkspace()).organizationId)
+    : null
   return snapshot ? json(snapshot) : json({ error: 'Board not found.' }, 404)
 }
 
 export async function changeBoard(request: Request, boardId: string) {
-  if (!id.safeParse(boardId).success) return json({ error: 'Board not found.' }, 404)
+  if (!id.safeParse(boardId).success || !(await canAccessBoard(boardId)))
+    return json({ error: 'Board not found.' }, 404)
   const parsed = await parseCommand(request)
   if (parsed instanceof Response) return parsed
   const result = await env.BOARD_ROOMS.getByName(boardId).apply(
     boardId,
+    (await currentWorkspace()).sessionId,
     parsed.command,
     parsed.files,
   )
@@ -140,18 +158,22 @@ export async function changeBoard(request: Request, boardId: string) {
   return json(result.event)
 }
 
-export function connect(request: Request, boardId: string) {
-  if (!id.safeParse(boardId).success) return json({ error: 'Board not found.' }, 404)
+export async function connect(request: Request, boardId: string) {
+  if (!id.safeParse(boardId).success || !(await canAccessBoard(boardId)))
+    return json({ error: 'Board not found.' }, 404)
   if (!sameOrigin(request)) return json({ error: 'Unexpected origin.' }, 403)
   if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return json({ error: 'Expected a WebSocket upgrade.' }, 426)
   }
   const url = new URL(request.url)
   url.searchParams.set('board', boardId)
-  return env.BOARD_ROOMS.getByName(boardId).fetch(new Request(url, request))
+  const upgrade = new Request(url, request)
+  upgrade.headers.set('x-openboard-session', (await currentWorkspace()).sessionId)
+  return env.BOARD_ROOMS.getByName(boardId).fetch(upgrade)
 }
 
 export async function readComments(request: Request, boardId: string, cardId: string) {
+  if (!(await canAccessBoard(boardId))) return json({ error: 'Board not found.' }, 404)
   const before = new URL(request.url).searchParams.get('before')
   if (before !== null && (!Number.isSafeInteger(Number(before)) || Number(before) < 1)) {
     return json({ error: 'Invalid comment cursor.' }, 400)

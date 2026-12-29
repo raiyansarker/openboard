@@ -12,11 +12,16 @@ import { errorText, type PhotoFiles } from './api'
 
 // Preserve small originals. Larger camera images are reduced in the browser
 // before they enter the same bounded multipart request as the document.
-async function prepare(file: File) {
+export async function preparePhoto(file: File) {
   if (!photoTypes.some((type) => type === file.type))
     throw new Error('Choose a JPEG, PNG or WebP photo.')
   const image = await createImageBitmap(file).catch(() => null)
-  if (!image) throw new Error('This photo could not be opened. Choose another image.')
+  if (!image)
+    throw new Error(
+      file.size > maxPhotoBytes
+        ? 'Photo is too large.'
+        : 'This photo could not be opened. Choose another image.',
+    )
   try {
     if (file.size <= maxPhotoBytes) return file
     const canvas = document.createElement('canvas')
@@ -39,6 +44,20 @@ async function prepare(file: File) {
   } finally {
     image.close()
   }
+}
+
+export function usePhotoPreview(file: File | null) {
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (!file) {
+      setPreview('')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  return file ? preview : ''
 }
 
 export function usePhotos(boardId: string, cardId: string) {
@@ -64,7 +83,7 @@ export function usePhotos(boardId: string, cardId: string) {
       if (photosIn(editor.getJSON() as RichDocument).length + files.length > maxPhotos)
         throw new Error(`Add up to ${maxPhotos} photos.`)
       const ready: File[] = []
-      for (const file of files) ready.push(await prepare(file))
+      for (const file of files) ready.push(await preparePhoto(file))
       if (editor.isDestroyed) return
       const nodes = ready.map((file) => {
         const id = crypto.randomUUID()

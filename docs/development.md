@@ -26,9 +26,13 @@ Local state lives in `.wrangler/state` and is gitignored. To start from an empty
 
 ## Authentication
 
+Use `BETTER_AUTH_URL=http://localhost:5173` in `.dev.vars` for the default Vite server. If the host or port changes, update this value and both provider callbacks together, then restart Vite. Set the deployed origin separately in the Worker environment.
+
 Sign-in runs through [Better Auth](https://www.better-auth.com) with GitHub and Google as the only providers. There is no email or password provider, so nothing needs verification. The Worker serves every `/api/auth/*` request from `src/server/auth.ts`, mounted in `src/server.ts` before the router.
 
 Set the credentials locally in `.dev.vars` (copy `.dev.vars.example`) and in production with `wrangler secret put`: `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Until they exist, the auth handler answers `503` with the missing names. Callback URLs are `{origin}/api/auth/callback/github` and `{origin}/api/auth/callback/google`.
+
+The sign-in callback checks current membership. A signed-in user with no memberships must finish `/onboarding`. Existing members use `/organizations/new` to create another organization. An active organization ID alone does not grant workspace access.
 
 The `user`, `session`, `account` and `verification` tables come from `src/db/auth-schema.ts`, plus the organization plugin's `organization`, `member` and `invitation` tables; all migrate with the rest. Pages start sign-in and read the session through `authClient` in `src/client/auth-client.ts`.
 
@@ -70,10 +74,11 @@ When upgrading, run `bun run db:migrate` to apply pending local migrations. Migr
 bun run test:e2e
 ```
 
-Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two workers share the suite. Run `bun run check` and then `bun run test:e2e` in sequence because both build into `dist/`.
+Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. The test setup creates local Better Auth sessions with a temporary test secret. Two workers share the suite. Run `bun run check` and then `bun run test:e2e` in sequence because both build into `dist/`.
 
 | Browser test                            | Coverage                                                                                         |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `account.spec.ts`                       | Membership checks, first organization, profile photos and organization settings                  |
 | `board.spec.ts`, `interactions.spec.ts` | Collaboration, board actions, drag and touch                                                     |
 | `keyboard.spec.ts`                      | Input composition, modifier handling, focus restoration, filtering and the single-key preference |
 | `hydration.spec.ts`                     | Opening a card and starting entry before the client bundle loads                                 |

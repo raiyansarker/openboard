@@ -1,14 +1,21 @@
 import handler from '@tanstack/react-start/server-entry'
-import { authHandler } from './server/auth'
+import { authHandler, workspaceAccess } from './server/auth'
+import { json } from './server/uploads'
 
 export { BoardRoom } from './server/board-room'
 
 export default {
-  fetch(request: Request, env: Env) {
+  async fetch(request: Request, env: Env) {
     // Better Auth owns /api/auth/*, including the OAuth callbacks, and
     // needs the raw env for its bindings and credentials.
-    if (new URL(request.url).pathname.startsWith('/api/auth/')) {
+    const path = new URL(request.url).pathname
+    if (path.startsWith('/api/auth/')) {
       return authHandler(request, env)
+    }
+    if (path.toLowerCase().startsWith('/api/')) {
+      const access = await workspaceAccess(request, env)
+      if (access === 'guest') return json({ error: 'Sign in to continue.' }, 401)
+      if (access === 'onboarding') return json({ error: 'An organization is required.' }, 403)
     }
     return handler.fetch(request)
   },

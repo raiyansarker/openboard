@@ -3,7 +3,9 @@ import { maxPhotoBytes, maxPhotos, type PhotoUpload } from '../domain/rich-text'
 
 export const jsonLimit = 128 * 1024
 // Leave room for multipart boundaries and the JSON command as well as the files.
-export const uploadLimit = jsonLimit + maxPhotos * maxPhotoBytes + 16 * 1024
+// A card edit may upload a cover alongside a full six-photo description.
+const maxFiles = maxPhotos + 1
+export const uploadLimit = jsonLimit + maxFiles * maxPhotoBytes + 16 * 1024
 
 export function json(value: unknown, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -77,7 +79,7 @@ export async function parseUploads(body: Blob, contentType?: string | null) {
     if (
       typeof file === 'string' ||
       !id.safeParse(key).success ||
-      files.length >= maxPhotos ||
+      files.length >= maxFiles ||
       files.some((upload) => upload.id === key)
     )
       return json({ error: 'Invalid photo upload.' }, 400)

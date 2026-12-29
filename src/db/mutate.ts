@@ -1,11 +1,11 @@
 import { and, desc, eq, inArray, isNull, lt, ne, notInArray, or, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { Command } from '../domain/commands'
-import type { Board, BoardEvent, BoardList, Card, Change } from '../domain/model'
+import type { Board, BoardEvent, BoardList, Card, Change, Participant } from '../domain/model'
 import { between } from '../domain/order'
 import { type PhotoUpload, photosIn, plainText, type RichDocument } from '../domain/rich-text'
 import { type Database, findBoard } from './boards'
-import { boardCovers, boards, cards, comments, lists, photos } from './schema'
+import { boardCovers, boards, cards, comments, lists, member, photos } from './schema'
 
 export class BoardError extends Error {
   constructor(
@@ -49,6 +49,7 @@ export async function mutate(
   db: Database,
   boardId: string,
   command: Command,
+  actor: Participant,
   files: PhotoUpload[] = [],
 ): Promise<BoardEvent> {
   const [current, cover] = await Promise.all([
@@ -84,6 +85,18 @@ export async function mutate(
     return card
   }
 
+  async function checkAssignee(id: string | null | undefined) {
+    if (!id) return
+    const assigned = await db
+      .select({ id: member.id })
+      .from(member)
+      .innerJoin(boards, eq(boards.organizationId, member.organizationId))
+      .where(and(eq(member.id, id), eq(boards.id, boardId)))
+      .get()
+    if (!assigned)
+      throw new BoardError(409, 'This person is no longer available. Choose another assignee.')
+  }
+
   async function commit(change: Change, ...writes: BatchItem<'sqlite'>[]): Promise<BoardEvent> {
     const bump = db
       .update(boards)
@@ -107,8 +120,10 @@ export async function mutate(
     cardId: string,
     commentId: string | null,
     document: RichDocument | null,
+    coverId?: string | null,
   ): Promise<BatchItem<'sqlite'>[]> {
     const ids = photosIn(document).map(({ attrs }) => attrs.id)
+    if (coverId && files.some((file) => file.id === coverId)) ids.push(coverId)
     const stored = ids.length
       ? await db
           .select({ id: photos.id, cardId: photos.cardId, commentId: photos.commentId })
@@ -125,6 +140,9 @@ export async function mutate(
     }
     const writes: BatchItem<'sqlite'>[] = []
     if (!commentId) {
+      // Card covers and description images share storage. Always keep a
+      // retained cover, including when the description becomes plain text.
+      if (coverId && !ids.includes(coverId)) ids.push(coverId)
       writes.push(
         db
           .delete(photos)
@@ -227,6 +245,7 @@ export async function mutate(
     }
     case 'card.create': {
       await getList(command.listId)
+      await checkAssignee(command.assigneeId)
       if (files.length > 1) throw new BoardError(400, 'Choose one photo for the card.')
       const file = files[0]
       if (
@@ -249,6 +268,7 @@ export async function mutate(
         cover: command.cover ?? null,
         checklist: [],
         dueDate: command.dueDate ?? null,
+        assigneeId: command.assigneeId ?? null,
         completed: false,
         photoCover: file?.id ?? null,
       }
@@ -289,6 +309,7 @@ export async function mutate(
       }
       // Moving a card never invalidates an open editor or changes the content version.
       const { description, ...fields } = command.fields
+      if (fields.assigneeId !== existing.assigneeId) await checkAssignee(fields.assigneeId)
       const patch = {
         ...fields,
         ...(description === undefined
@@ -298,16 +319,18 @@ export async function mutate(
             : { description: plainText(description), descriptionDoc: description }),
         version: existing.version + 1,
       }
+      const card = { ...existing, ...patch }
+      const coverChanged = card.photoCover !== existing.photoCover
+      if (coverChanged && card.photoCover && !files.some((file) => file.id === card.photoCover))
+        throw new BoardError(400, 'Attach the new cover photo before saving.')
+      const attachments =
+        description !== undefined || coverChanged || files.length
+          ? await photoWrites(command.id, null, card.descriptionDoc, card.photoCover)
+          : []
       return commit(
-        { kind: 'card.put', card: { ...existing, ...patch } },
+        { kind: 'card.put', card },
         db.update(cards).set(patch).where(cardMatch(command.id)),
-        ...(description === undefined
-          ? []
-          : await photoWrites(
-              command.id,
-              null,
-              typeof description === 'string' ? null : description,
-            )),
+        ...attachments,
       )
     }
     case 'comment.create':
@@ -345,7 +368,7 @@ export async function mutate(
         write = db.insert(comments).values({
           id: commentId,
           cardId: existing.id,
-          author: command.author,
+          author: command.author ?? actor.name,
           body: command.body,
           createdAt: board.updatedAt,
           revision: board.revision,
@@ -374,16 +397,13 @@ export async function mutate(
       const match = and(eq(comments.id, command.id), eq(comments.cardId, existing.id))
       const comment = await db.select().from(comments).where(match).get()
       if (!comment) throw new BoardError(404, 'Comment not found on this card.')
-      const rest = comment.reactions.filter((entry) =>
-        // One reaction per person: a new emoji moves theirs, replacing the
-        // previous one instead of stacking a second reaction on the comment.
-        command.on
-          ? entry.author !== command.author
-          : !(entry.emoji === command.emoji && entry.author === command.author),
+      // A name can change or be shared by two people. Only the signed-in
+      // membership can replace its reaction, including from a second device.
+      const reactions = comment.reactions.filter(
+        (entry) => entry.memberId !== actor.id || (!command.on && entry.emoji !== command.emoji),
       )
-      const reactions = command.on
-        ? [...rest, { emoji: command.emoji, author: command.author }]
-        : rest
+      if (command.on)
+        reactions.push({ emoji: command.emoji, author: actor.name, memberId: actor.id })
       const patch = { commentsRevision: board.revision }
       return commit(
         { kind: 'card.put', card: { ...existing, ...patch } },

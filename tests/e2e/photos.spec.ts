@@ -231,3 +231,77 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
   await change({ type: 'card.delete', id })
   expect((await request.get(path)).status()).toBe(404)
 })
+
+test('cover drafts, replacements, preset changes and removal leave inline photos alone', async ({
+  initial,
+  page,
+  change,
+  snapshot,
+  request,
+  url,
+}) => {
+  const listId = required(initial.lists[0]).id
+  await change({ type: 'card.create', listId, title: 'Summer plans' })
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.goto(`/b/${initial.board.id}`)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const open = button('Summer plans')
+  const save = async () => {
+    await button('Save changes').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    return required((await snapshot()).cards[0])
+  }
+  const upload = async () => {
+    await button('Cover').click()
+    await page.getByLabel('Upload cover photo').setInputFiles(png)
+    await expect(page.getByRole('dialog').locator('img[src^="blob:"]').first()).toHaveJSProperty(
+      'naturalWidth',
+      1,
+    )
+  }
+  await open.click()
+  await upload()
+  await page.getByLabel('Add photo', { exact: true }).setInputFiles(png)
+  await expect(page.locator('img[data-photo]')).toHaveCount(1)
+  const first = await save()
+  const src = (id: string | null) =>
+    photoPath(initial.board.id, first.id, required(id ?? undefined))
+  const inline = src(required(photosIn(first.descriptionDoc)[0]).attrs.id)
+  const cover = src(first.photoCover)
+  expect(cover).not.toEqual(inline)
+  expect((await request.get(cover)).status()).toBe(200)
+  expect((await request.get(inline)).status()).toBe(200)
+  const command = {
+    type: 'card.update',
+    id: first.id,
+    version: first.version,
+    fields: { photoCover: crypto.randomUUID() },
+  }
+  expect((await request.post(url, { data: command })).status()).toBe(400)
+  expect((await snapshot()).board.revision).toBe(2)
+  await open.click()
+  await upload()
+  await button('Cancel').click()
+  expect((await snapshot()).cards[0]).toEqual(first)
+  await open.click()
+  await upload()
+  const second = await save()
+  expect(second.photoCover).not.toBe(first.photoCover)
+  expect((await request.get(cover)).status()).toBe(404)
+  expect((await request.get(src(second.photoCover))).status()).toBe(200)
+  await open.click()
+  await button('Cover').click()
+  await button('Choose tide cover').click()
+  expect(await save()).toMatchObject({ cover: 'tide', photoCover: null })
+  expect((await request.get(src(second.photoCover))).status()).toBe(404)
+  await open.click()
+  await upload()
+  const third = await save()
+  expect(third.cover).toBeNull()
+  await open.click()
+  await button('Cover').click()
+  await button('Remove cover').click()
+  expect(await save()).toMatchObject({ cover: null, photoCover: null })
+  expect((await request.get(src(third.photoCover))).status()).toBe(404)
+  expect((await request.get(inline)).status()).toBe(200)
+})

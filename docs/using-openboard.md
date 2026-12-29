@@ -1,5 +1,25 @@
 # Using OpenBoard
 
+## Manage your workspace
+
+Sign in with Google or GitHub. If you have no memberships, accept a pending invitation or create an organization. Select the organization name at the top of Home to switch teams. Use **Organization settings** beside the boards list to edit the active organization, or choose the gear beside another team in the switcher.
+
+Choose **Members** on Home to search by name, email or role. Owners and admins can select **Invite people** from the roster. On a board, open the board title and choose **Members** in the organizations pane to view the selected team.
+
+- **Members** can work on all boards in the selected organization. Use Home in the left toolbar to return to the gallery.
+- **Admins** can also edit organization settings, invite people and manage members and admins.
+- **Owners** can also grant or remove ownership. Promote another owner before leaving if you are the only one.
+
+Under **Invitations**, enter an email and choose a role. The recipient can review the invitation in OpenBoard with the matching verified account. To contact them directly, copy the link or send the prepared email from your email app. You can revoke pending invitations here.
+
+On Home, open your account menu and choose **Settings**. **My profile** lets you change your name or photo. **Organizations** lists your teams and links to their settings.
+
+## Find and switch boards
+
+On Home, use the three dots on a board tile to copy its link or open **Board settings**. Sharing the link still requires the recipient to have access to that organization.
+
+On a board, press `B` or select the board title to search. On a phone, use **Back to organizations** to see your teams. Browsing a team leaves the current board open. Choosing one of its boards switches organizations and opens that board. To create a board in another team, select **Switch to** for that team, then choose **Create board** on Home.
+
 ## Review a list
 
 Open a card by its title. The number beside the arrows in the header shows your position in the list. Select an arrow or press `←` or `→` to read the previous or next visible card. If you filter the board, the arrows skip hidden cards. Save your edits before changing cards.

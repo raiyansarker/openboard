@@ -1,5 +1,5 @@
 import { useHotkeys } from '@tanstack/react-hotkeys'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -7,35 +7,38 @@ import type { PhotoFiles } from '../client/api'
 import { type BoardTarget, focusItem } from '../client/board-navigation'
 import { useToday } from '../client/dates'
 import { useSingleKeys } from '../client/shortcuts'
-import { avatarColor, isAvatarColor, localProfile, useBoard } from '../client/use-board'
+import { useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import {
   avatarColors,
+  initials,
   type ListColor,
   listPalette,
   type Participant,
   type Snapshot,
 } from '../domain/model'
+import { BoardUnavailable } from './board-access'
 import { boardSurface, pictureUrl } from './board-design'
 import { BoardSwitcher } from './boards'
 import { Columns } from './columns'
 import {
   Close,
   Filter,
+  Folder,
   HelpIcon,
-  Home,
   LinkIcon,
   ListPlus,
-  MenuIcon,
   PlusSquare,
   Search,
   Sliders,
 } from './icons'
 import { Panels } from './panels'
-import { buttonStyle, CenterPage } from './ui'
+import { RailTip, railItem, ToolRail } from './tool-rail'
 
-export function BoardPage({ initial }: { initial: Snapshot }) {
+export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCard?: string }) {
+  const { viewer } = useRouteContext({ from: '__root__' })
+  const navigate = useNavigate({ from: '/b/$boardId' })
   const live = useBoard(initial)
   const today = useToday()
   const shortcuts = useSingleKeys()
@@ -43,15 +46,27 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
     document.title = `${live.board.title} · OpenBoard`
   }, [live.board.title])
   const [panel, setPanel] = useState<Panel | null>(null)
+  useEffect(() => {
+    if (linkedCard) setPanel({ kind: 'card', id: linkedCard })
+  }, [linkedCard])
   const [filter, setFilter] = useState(noFilter)
   const [reveal, setReveal] = useState<BoardTarget>()
   const [notice, setNotice] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const show = useCallback((next: Panel | null) => {
-    setNotice('')
-    if (next?.kind === 'card') setReveal(undefined)
-    setPanel(next)
-  }, [])
+  const show = useCallback(
+    (next: Panel | null) => {
+      setNotice('')
+      if (next?.kind === 'card') setReveal(undefined)
+      setPanel(next)
+      // Consume a shared card link once. Closing it should return focus to
+      // that card and a later reload should open the board normally.
+      if (linkedCard && (next?.kind !== 'card' || next.id !== linkedCard)) {
+        if (!next) setReveal({ type: 'card', id: linkedCard })
+        void navigate({ to: '.', search: {}, replace: true, resetScroll: false })
+      }
+    },
+    [navigate, linkedCard],
+  )
   const notify = useCallback((message: string) => {
     clearTimeout(timer.current)
     setNotice(message)
@@ -136,19 +151,23 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
     return () => cancelAnimationFrame(frame)
   }, [reveal, panel])
 
-  if (live.status === 'deleted')
-    return (
-      <CenterPage>
-        <h1>This board was deleted</h1>
-        <Link to="/" className={buttonStyle()} reloadDocument>
-          Go to OpenBoard
-        </Link>
-      </CenterPage>
-    )
+  if (!viewer) return null
+  if (live.end) return <BoardUnavailable reason={live.end} />
 
   return (
     <BoardContext
-      value={{ ...live, ...shortcuts, today, submit, show, notify, notice, filter, setFilter }}
+      value={{
+        ...live,
+        ...shortcuts,
+        viewer,
+        today,
+        submit,
+        show,
+        notify,
+        notice,
+        filter,
+        setFilter,
+      }}
     >
       <div
         className="isolate flex h-dvh flex-col overflow-hidden"
@@ -174,23 +193,14 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   )
 }
 
-const railItem =
-  'group relative grid size-10 place-items-center rounded-xl text-stone-300 md:size-9 hover:bg-white/15 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white'
-
-function RailTip({ label }: { label: string }) {
-  return (
-    <span className="pointer-events-none absolute left-14 w-max rounded-lg bg-ink px-2.5 py-1.5 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100">
-      {label}
-    </span>
-  )
-}
-
 function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
-  const { status, people, show, filter, setFilter, board, singleKeys } = useWorkspace()
+  const { status, people, show, filter, setFilter, board, singleKeys, viewer, roster } =
+    useWorkspace()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const filtering = filter.done !== 'all' || !!filter.label || filter.dated
+  const filtering =
+    filter.done !== 'all' || !!filter.label || filter.dated || filter.assigneeId !== undefined
   const actions = [
-    { label: 'All boards', Icon: Home, panel: 'boards', keys: singleKeys ? 'B' : undefined },
+    { label: 'All boards', Icon: Folder, panel: 'boards', keys: singleKeys ? 'B' : undefined },
     { label: 'Search cards', Icon: Search, panel: 'search', keys: 'Control+K Meta+K' },
     { label: 'Filter cards', Icon: Filter, panel: 'filter' },
     {
@@ -213,15 +223,48 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
   return (
     <>
       <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-3.5 md:h-19 md:px-5">
-        <button
-          type="button"
-          aria-label="Board tools"
-          aria-expanded={mobileOpen}
-          className="grid size-10 place-items-center rounded-full bg-charcoal text-white shadow-float md:hidden"
-          onClick={() => setMobileOpen(!mobileOpen)}
-        >
-          {mobileOpen ? <Close /> : <MenuIcon />}
-        </button>
+        <ToolRail mobileOpen={mobileOpen} setMobileOpen={setMobileOpen}>
+          {actions.map(({ label, Icon, ...item }) => (
+            <div key={label} className="flex flex-col items-center gap-1">
+              {'divider' in item && <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />}
+              {'to' in item ? (
+                <Link
+                  to="/b/$boardId/settings"
+                  params={{ boardId: board.id }}
+                  aria-label={label}
+                  className={railItem}
+                  activeProps={{ 'data-active': true }}
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Icon size={18} />
+                  <RailTip label={label} />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={label}
+                  className={railItem}
+                  data-active={
+                    (item.panel === 'filter' && filtering) ||
+                    (item.panel === 'boards' && boardsOpen) ||
+                    undefined
+                  }
+                  data-new-card={item.panel === 'new-card' || undefined}
+                  aria-keyshortcuts={'keys' in item ? item.keys : undefined}
+                  data-board-toggle={item.panel === 'boards' || undefined}
+                  aria-expanded={item.panel === 'boards' ? boardsOpen : undefined}
+                  onClick={() => {
+                    setMobileOpen(false)
+                    show(item.panel === 'boards' && boardsOpen ? null : { kind: item.panel })
+                  }}
+                >
+                  <Icon size={18} />
+                  <RailTip label={label} />
+                </button>
+              )}
+            </div>
+          ))}
+        </ToolRail>
         <BoardSwitcher open={boardsOpen} />
         <div className="flex items-center gap-4 justify-self-end">
           <span
@@ -247,75 +290,24 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
           </button>
         </div>
       </header>
-      {mobileOpen && (
-        <button
-          type="button"
-          className="fixed inset-0 z-10 bg-ink/10 md:hidden"
-          aria-label="Close tools"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-      <nav
-        aria-label="Board actions"
-        className={twMerge(
-          'fixed top-1/2 left-3.5 z-20 hidden max-h-[94dvh] w-13 -translate-y-1/2 flex-col items-center gap-0.5 rounded-[19px] bg-charcoal py-2 md:w-12 text-white shadow-float md:flex max-[480px]:left-3 [@media(max-height:470px)]:overflow-y-auto',
-          mobileOpen && 'flex',
-        )}
-      >
-        <img alt="OpenBoard" src="/mark.svg" width="24" height="22" className="my-1.5 shrink-0" />
-        <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />
-        {actions.map(({ label, Icon, ...item }) => (
-          <div key={label} className="flex flex-col items-center gap-1">
-            {'divider' in item && <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />}
-            {'to' in item ? (
-              <Link
-                to="/b/$boardId/settings"
-                params={{ boardId: board.id }}
-                aria-label={label}
-                className={railItem}
-                activeProps={{ 'data-active': true }}
-                onClick={() => setMobileOpen(false)}
-              >
-                <Icon size={18} />
-                <RailTip label={label} />
-              </Link>
-            ) : (
-              <button
-                type="button"
-                aria-label={label}
-                className={railItem}
-                data-active={
-                  (item.panel === 'filter' && filtering) ||
-                  (item.panel === 'boards' && boardsOpen) ||
-                  undefined
-                }
-                data-new-card={item.panel === 'new-card' || undefined}
-                aria-keyshortcuts={'keys' in item ? item.keys : undefined}
-                data-board-toggle={item.panel === 'boards' || undefined}
-                aria-expanded={item.panel === 'boards' ? boardsOpen : undefined}
-                onClick={() => {
-                  setMobileOpen(false)
-                  show(item.panel === 'boards' && boardsOpen ? null : { kind: item.panel })
-                }}
-              >
-                <Icon size={18} />
-                <RailTip label={label} />
-              </button>
-            )}
-          </div>
-        ))}
-      </nav>
       {filtering && (
         <div className="mx-auto mb-4 flex max-w-[90vw] items-center rounded-full bg-violet-100 p-1 text-[13px] font-semibold text-accent [&_button]:flex [&_button]:items-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:px-2 [&_button]:py-1 hover:[&_button]:bg-violet-200">
-          <button type="button" onClick={() => show({ kind: 'filter' })}>
-            <Filter size={15} />{' '}
-            {[
-              filter.done === 'all' ? '' : filter.done === 'done' ? 'Complete' : 'Incomplete',
-              filter.label,
-              filter.dated && 'Has a due date',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+          <button type="button" className="min-w-0" onClick={() => show({ kind: 'filter' })}>
+            <Filter size={15} className="shrink-0" />
+            <span className="truncate">
+              {[
+                filter.done === 'all' ? '' : filter.done === 'done' ? 'Complete' : 'Incomplete',
+                filter.assigneeId === undefined
+                  ? ''
+                  : filter.assigneeId === viewer.id
+                    ? 'Assigned to me'
+                    : roster.name(filter.assigneeId),
+                filter.label,
+                filter.dated && 'Has a due date',
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
           </button>
           <button type="button" onClick={() => setFilter(noFilter)} aria-label="Clear filters">
             <Close size={15} />
@@ -349,30 +341,20 @@ function Reconnecting({ connecting }: { connecting: boolean }) {
   )
 }
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('')
-}
-
-// Presence shows people, not sockets: one avatar per person, initials as the
-// image because there are no accounts or uploaded portraits yet. The readable
-// count lives in an sr-only line; the stack itself is decorative.
+// Merge devices by membership and reserve a spot for the current user.
 function People({ people }: { people: Participant[] }) {
-  // Nobody else here: presence stays invisible until someone joins.
+  const { viewer } = useWorkspace()
   if (people.length <= 1) return null
-  const self = localProfile().id
-  const shown = people.slice(0, 4)
+  const self = viewer.id
+  const shown = people.toSorted((a, b) => Number(b.id === self) - Number(a.id === self)).slice(0, 4)
   const names = shown.map((person) => (person.id === self ? `${person.name} (you)` : person.name))
-  const count = `${people.length} ${people.length === 1 ? 'person' : 'people'} online`
-  // Names are random and colours are hashed, so two people can land on the same
+  const count = `${people.length} people online`
+  // Colours are hashed, so two people can land on the same
   // hue. Neighbours in the stack should be distinguishable: the first arrival
   // keeps its colour and a clash moves to the next free entry in the palette.
   const taken = new Set<ListColor>()
   const chips = shown.map((person) => {
-    const stored = isAvatarColor(person.color) ? person.color : avatarColor(person.id)
+    const stored = person.color
     const color = taken.has(stored)
       ? (avatarColors.find((candidate) => !taken.has(candidate)) ?? stored)
       : stored

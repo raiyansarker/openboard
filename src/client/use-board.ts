@@ -1,89 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
-import {
-  avatarColors,
-  type BoardEvent,
-  type ListColor,
-  type Participant,
-  type RoomMessage,
-  type Snapshot,
-} from '../domain/model'
+import type { BoardEvent, Participant, RoomMessage, Snapshot } from '../domain/model'
 import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
+import { useBoardRoster } from './use-board-roster'
 
-const names = [
-  'Ada',
-  'Grace',
-  'Alan',
-  'Linus',
-  'Margaret',
-  'Ken',
-  'Barbara',
-  'Dennis',
-  'Radia',
-  'Edsger',
-]
-
-// A stable hue per browser, derived from its id so a profile keeps its colour
-// across reloads and after migrating away from a palette that has since gone.
-export function avatarColor(seed: string) {
-  let hash = 0
-  for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return avatarColors[hash % avatarColors.length] ?? 'plum'
-}
-
-export function isAvatarColor(color: ListColor) {
-  return (avatarColors as readonly ListColor[]).includes(color)
-}
-
-function saveProfile(profile: Participant) {
-  try {
-    localStorage.setItem('openboard:profile', JSON.stringify(profile))
-  } catch {
-    // A private-mode browser still gets a name for this session.
-  }
-}
-
-// There are no accounts, so a person is a browser: a random name and a palette
-// colour kept in local storage, shared by that browser's tabs.
-export function localProfile(): Participant {
-  try {
-    const stored = JSON.parse(
-      localStorage.getItem('openboard:profile') ?? 'null',
-    ) as Participant | null
-    if (stored?.id && stored.name && stored.color) {
-      // Profiles saved before the avatar palette existed hold a pale list tint
-      // that white initials cannot sit on, so re-pick one and keep it.
-      if (isAvatarColor(stored.color)) return stored
-      const profile = { ...stored, color: avatarColor(stored.id) }
-      saveProfile(profile)
-      return profile
-    }
-  } catch {
-    // Fall through to a fresh profile when storage is unavailable.
-  }
-  const profile: Participant = {
-    id: crypto.randomUUID(),
-    name: names[Math.floor(Math.random() * names.length)] ?? 'Guest',
-    color: avatarColors[Math.floor(Math.random() * avatarColors.length)] ?? 'plum',
-  }
-  saveProfile(profile)
-  return profile
-}
+export type BoardEnd = 'deleted' | 'signed-out' | 'unavailable'
 
 export function useBoard(initial: Snapshot) {
   const [state, setState] = useState(initial)
   const latest = useRef(initial)
-  const deleted = useRef(false)
+  const ended = useRef(false)
   const [people, setPeople] = useState<Participant[]>([])
-  const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | 'deleted'>('connecting')
+  const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | BoardEnd>('connecting')
   const boardId = initial.board.id
+  const roster = useBoardRoster(boardId, state.cards)
   const reconnect = useRef<() => void>(() => {})
 
   const receive = useCallback((event: BoardEvent) => {
     const next = applyEvent(latest.current, event)
     if (next === 'deleted') {
-      deleted.current = true
+      ended.current = true
       setStatus('deleted')
     } else if (next === 'gap') reconnect.current()
     else if (next !== latest.current) {
@@ -112,7 +49,7 @@ export function useBoard(initial: Snapshot) {
 
     function retryLater() {
       disconnect()
-      if (stopped || deleted.current) return
+      if (stopped || ended.current) return
       setStatus('offline')
       const wait = Math.min(15000, 400 * 2 ** attempts++) + Math.random() * 350
       retry = setTimeout(connect, wait)
@@ -135,17 +72,19 @@ export function useBoard(initial: Snapshot) {
         else connect()
       } catch (error) {
         if (client !== socket) return
-        if (error instanceof ApiError && error.status === 404) {
+        // A 404 can mean a different active team, a revoked membership,
+        // or a removed board. Only an explicit delete event proves deletion.
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) {
           disconnect()
-          deleted.current = true
-          setStatus('deleted')
+          ended.current = true
+          setStatus(error.status === 401 ? 'signed-out' : 'unavailable')
         } else retryLater()
       }
     }
 
     function connect() {
       disconnect()
-      if (stopped || deleted.current) return
+      if (stopped || ended.current) return
       if (!navigator.onLine) {
         setStatus('offline')
         return
@@ -153,10 +92,6 @@ export function useBoard(initial: Snapshot) {
       const url = new URL(`/api/boards/${boardId}/live`, window.location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       url.searchParams.set('since', String(latest.current.board.revision))
-      const profile = localProfile()
-      url.searchParams.set('id', profile.id)
-      url.searchParams.set('name', profile.name)
-      url.searchParams.set('color', profile.color)
       const client = new WebSocket(url)
       socket = client
       // A stalled upgrade can sit in CONNECTING without ever firing open or
@@ -197,12 +132,12 @@ export function useBoard(initial: Snapshot) {
             break
         }
       }
-      client.onclose = () => {
+      client.onclose = (event) => {
         if (socket !== client) return
         clearTimeout(handshake)
         // A board can be deleted while this tab is offline. A failed upgrade
         // doesn't expose its HTTP status to the browser.
-        if (attempts % 3 === 1) void refresh(client, true)
+        if (event.code === 1008 || attempts % 3 === 1) void refresh(client, true)
         else retryLater()
       }
     }
@@ -218,7 +153,7 @@ export function useBoard(initial: Snapshot) {
     }
 
     function offline() {
-      if (deleted.current) return
+      if (ended.current) return
       disconnect()
       setStatus('offline')
     }
@@ -245,12 +180,21 @@ export function useBoard(initial: Snapshot) {
 
   const submit = useCallback(
     async (command: Command, files?: PhotoFiles) => {
-      const event = await api.change(boardId, command, files)
-      receive(event)
-      return event
+      try {
+        const event = await api.change(boardId, command, files)
+        receive(event)
+        return event
+      } catch (error) {
+        // Recheck the snapshot rather than assuming a missing card means
+        // the entire board is gone.
+        if (error instanceof ApiError && [401, 403, 404].includes(error.status)) reconnect.current()
+        throw error
+      }
     },
     [boardId, receive],
   )
 
-  return { ...state, submit, status, people }
+  const end =
+    status === 'deleted' || status === 'signed-out' || status === 'unavailable' ? status : undefined
+  return { ...state, submit, status, people, end, roster }
 }

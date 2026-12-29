@@ -1,9 +1,29 @@
-import { createRootRoute, HeadContent, Link, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, Link, redirect, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Button, buttonStyle, CenterPage } from '../components/ui'
+import { boardPath } from '../domain/board-path'
+import { accessState } from '../server/queries'
 import styles from '../styles.css?url'
 
 export const Route = createRootRoute({
+  beforeLoad: async ({ location }) => {
+    const { state: access, organizationId, viewer } = await accessState()
+    const path = location.pathname.replace(/\/+$/, '') || '/'
+    const invite = path.match(/^\/invitations\/([a-zA-Z0-9_-]{1,128})$/)?.[1]
+    if (invite) {
+      if (access === 'guest') throw redirect({ to: '/login', search: { invite }, replace: true })
+      return { organizationId, viewer }
+    }
+    const next = boardPath(path + location.searchStr) ?? boardPath(path)
+    if (access === 'guest' && next)
+      throw redirect({ to: '/login', search: { next }, replace: true })
+    const destination =
+      access === 'guest' ? '/login' : access === 'onboarding' ? '/onboarding' : null
+    if (destination && path !== destination) throw redirect({ to: destination, replace: true })
+    if (!destination && (path === '/login' || path === '/onboarding'))
+      throw redirect({ to: '/', replace: true })
+    return { organizationId, viewer }
+  },
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -20,7 +40,7 @@ export const Route = createRootRoute({
   notFoundComponent: () => (
     <CenterPage>
       <h1>Board not found</h1>
-      <p>The link may be incorrect or the board may have been deleted.</p>
+      <p>Check the link or ask an organization owner to confirm your access.</p>
       <Link className={buttonStyle()} to="/">
         Return to OpenBoard
       </Link>

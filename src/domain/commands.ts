@@ -37,7 +37,9 @@ const cardFields = z.strictObject({
       'Label names must be unique.',
     ),
   cover: z.enum(covers).nullable(),
+  photoCover: id.nullable(),
   dueDate: z.iso.date().nullable(),
+  assigneeId: z.string().trim().min(1).max(128).nullable(),
   completed: z.boolean(),
   checklist: z
     .array(item)
@@ -90,6 +92,7 @@ export const boardCommand = z.discriminatedUnion('type', [
     labels: cardFields.shape.labels.optional(),
     cover: cardFields.shape.cover.optional(),
     dueDate: cardFields.shape.dueDate.optional(),
+    assigneeId: cardFields.shape.assigneeId.optional(),
   }),
   z.strictObject({
     type: z.literal('card.update'),
@@ -102,7 +105,7 @@ export const boardCommand = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('comment.create'),
     cardId: id,
-    author: z.string().trim().min(1).max(36),
+    author: z.string().trim().min(1).max(80).optional(),
     body: documentInput.refine(hasContent, 'Write a comment or add a photo first.'),
     parentId: id.optional(),
   }),
@@ -112,7 +115,7 @@ export const boardCommand = z.discriminatedUnion('type', [
     cardId: id,
     id,
     emoji: z.enum(reactions),
-    author: z.string().trim().min(1).max(36),
+    author: z.string().trim().min(1).max(80).optional(),
     on: z.boolean(),
   }),
 ])

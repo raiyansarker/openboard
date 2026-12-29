@@ -19,12 +19,17 @@ import {
 } from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
+import { organization } from './auth-schema'
+
 export * from './auth-schema'
 
 export const boards = sqliteTable(
   'boards',
   {
     id: text('id').primaryKey(),
+    organizationId: text('organization_id').references(() => organization.id, {
+      onDelete: 'restrict',
+    }),
     title: text('title').notNull(),
     revision: integer('revision').notNull().default(0),
     createdAt: integer('created_at').notNull(),
@@ -33,7 +38,10 @@ export const boards = sqliteTable(
     tone: text('tone', { enum: boardTones }).notNull().default('paper'),
     cover: text('cover', { enum: covers }),
   },
-  (t) => [uniqueIndex('board_recency').on(t.updatedAt, t.id)],
+  (t) => [
+    index('board_organization').on(t.organizationId, t.updatedAt),
+    uniqueIndex('board_recency').on(t.updatedAt, t.id),
+  ],
 )
 
 export const lists = sqliteTable(
@@ -71,6 +79,9 @@ export const cards = sqliteTable(
     cover: text('cover', { enum: covers }),
     photoCover: text('photo_cover'),
     dueDate: text('due_date'),
+    // An auth-side deletion must not mutate card content outside the room's
+    // revision log. A missing membership is displayed as a former member.
+    assigneeId: text('assignee_id'),
     completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
     checklist: text('checklist', { mode: 'json' }).$type<CheckItem[]>().notNull().default([]),
   },
@@ -80,6 +91,7 @@ export const cards = sqliteTable(
       foreignColumns: [lists.boardId, lists.id],
     }).onDelete('cascade'),
     uniqueIndex('card_order').on(t.boardId, t.listId, t.position),
+    index('card_assignee').on(t.assigneeId, t.boardId),
   ],
 )
 

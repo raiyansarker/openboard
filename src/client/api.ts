@@ -15,11 +15,13 @@ export type PhotoFiles = { id: string; file: File }[]
 async function request<T>(
   path: string,
   body?: Command | CreateBoardInput,
-  files?: PhotoFiles,
+  { files, organizationId }: { files?: PhotoFiles; organizationId?: string } = {},
 ): Promise<T> {
   let response: Response
   try {
-    const init: RequestInit = { cache: 'no-store' }
+    const headers = new Headers()
+    if (organizationId) headers.set('X-OpenBoard-Organization', organizationId)
+    const init: RequestInit = { cache: 'no-store', headers }
     if (body && files?.length) {
       // Multipart: the browser sets the boundary, so no Content-Type here.
       const form = new FormData()
@@ -27,10 +29,10 @@ async function request<T>(
       for (const photo of files) form.set(photo.id, photo.file)
       response = await fetch(`/api/boards${path}`, { ...init, method: 'POST', body: form })
     } else if (body) {
+      headers.set('Content-Type', 'application/json')
       response = await fetch(`/api/boards${path}`, {
         ...init,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
     } else {
@@ -51,11 +53,12 @@ export const api = {
     request<CommentPage>(
       `/${boardId}/cards/${cardId}/comments${before ? `?before=${before}` : ''}`,
     ),
-  boards: () => request<Board[]>(''),
-  create: (input: CreateBoardInput) => request<Snapshot>('', input),
+  boards: (organizationId: string) => request<Board[]>('', undefined, { organizationId }),
+  create: (input: CreateBoardInput, organizationId: string) =>
+    request<Snapshot>('', input, { organizationId }),
   read: (id: string) => request<Snapshot>(`/${id}`),
   change: (id: string, command: Command, files?: PhotoFiles) =>
-    request<BoardEvent>(`/${id}`, command, files),
+    request<BoardEvent>(`/${id}`, command, { files }),
 }
 
 export function errorText(error: unknown) {

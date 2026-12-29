@@ -2,11 +2,13 @@
 
 The API is served by the same Worker as the UI. JSON responses carry `Cache-Control: no-store`. Photo responses use private browser caching with revalidation.
 
+Board requests and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Guests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Boards outside it return `404`. Without a valid active selection the earliest current membership is used.
+
 ## Conventions
 
 - Use `application/json` for commands or `multipart/form-data` for commands that include new photos.
 - The JSON limit is 128 KiB. Multipart requests allow another 6 × 512 KiB for files and 16 KiB for framing. The Worker checks both `Content-Length` and bytes read.
-- `POST` requests must be same-origin: the `Origin` header, when present, has to match the request's own origin, otherwise `403`. This blocks naive cross-site writes without a token, because there are no accounts to tie a token to.
+- `POST` requests must be same-origin: the `Origin` header, when present, has to match the request's own origin, otherwise `403`.
 - Boards and cards are addressed by UUID. A malformed id is reported as `404` rather than `400` so probing tells you nothing.
 - Errors are `{ "error": "<human readable message>" }`.
 
@@ -164,7 +166,7 @@ Notes:
 - `card.create` also carries at most one photo file, keyed by a fresh id. The file becomes the card's picture cover, stored in `photos` for that card, and the card's `photoCover` names it. The picture cover wins over a preset cover in the interface.
 - A card can have up to six labels with distinct names, compared without regard to case. Label names are trimmed and limited to 32 characters. Use a calendar day such as `"2026-09-18"` for `dueDate`, or `null` to clear it.
 - `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
-- `author` is a free-form display name, 1–36 characters. There is no authentication.
+- `author` is a free-form display name, 1–36 characters. The client supplies this field independently of the account name.
 - `comment.create.body` must contain visible text or an image.
 - `comment.create.parentId` must name a comment on the same card; anything else is `404`.
 - `comment.delete` on a root deletes its replies in the same batch and lowers `commentCount` by the whole thread.
@@ -186,7 +188,7 @@ Connect with the board revision you already hold:
 wss://<host>/api/boards/<boardId>/live?since=<revision>
 ```
 
-`since` is `-1` when you have no snapshot. The server then either replays what you missed or tells you to refresh. `id`, `name` and `color` label the connection for presence; there are no accounts, so the browser owns its values. Frames are JSON objects on the server side, and a bare string from the client.
+`since` is `-1` when you have no snapshot. The server then either replays what you missed or tells you to refresh. `id`, `name` and `color` label the connection for presence and come from the local browser profile. Frames are JSON objects on the server side, and a bare string from the client.
 
 ### Server to client
 

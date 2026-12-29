@@ -35,7 +35,7 @@ test('two independent browsers edit, move and resync without refreshing', async 
   browser,
   snapshot,
 }) => {
-  const peer = await browser.newPage()
+  const peer = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   const failures: string[] = []
   for (const viewer of [page, peer]) {
     viewer.on('pageerror', (error) => failures.push(error.message))
@@ -144,6 +144,7 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
   await page.goto(`/b/${initial.board.id}`)
   await button(page, 'All boards').click()
   await button(page, 'Create board').click()
+  await expect(page.getByRole('heading', { name: /^New board in Stone/ })).toBeVisible()
   const title = `Blank ${crypto.randomUUID().slice(0, 8)}`
   await page.getByLabel('Board name').fill(title)
   await page.getByLabel('Start with four workflow lists').uncheck()
@@ -222,7 +223,7 @@ test('rich descriptions and live formatted comments are independent', async ({
   browser,
   snapshot,
 }) => {
-  const other = await browser.newPage()
+  const other = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   await page.goto(`/b/${initial.board.id}`)
   await addCard(page, 'Test discussion')
   await other.goto(page.url())
@@ -320,7 +321,7 @@ test('lists without an icon fall back to a stage mark, not a colour chip', async
     .toEqual(['empty', 'quarter', 'half', 'check'])
 })
 
-test('a profile saved before the avatar palette keeps readable initials', async ({
+test('the signed-in identity replaces a legacy browser profile and keeps readable initials', async ({
   page,
   initial,
   browser,
@@ -330,32 +331,36 @@ test('a profile saved before the avatar palette keeps readable initials', async 
     localStorage.setItem('openboard:profile', JSON.stringify(profile))
   }, legacy)
   await page.goto(`/b/${initial.board.id}`)
-  const guest = await browser.newPage()
+  const guest = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   await guest.goto(`/b/${initial.board.id}`)
   const own = page.locator('[data-status] span[aria-hidden="true"] > span[title*="you"]')
-  await expect(own).toHaveAttribute('title', 'Ada (you)')
+  await expect(own).toHaveAttribute('title', 'Robin (you)')
   // Violet is a pale list tint; the avatar must repaint with a deep palette hue.
   const background = await own.evaluate((node) => getComputedStyle(node).backgroundColor)
   expect(background).not.toBe('rgb(218, 202, 250)')
-  const stored = await page.evaluate(() => localStorage.getItem('openboard:profile'))
-  expect(JSON.parse(required(stored ?? undefined)).color).not.toBe('violet')
+  await expect(own).toHaveText('R')
   await guest.close()
 })
 
-test('avatars in the stack never repeat a hue', async ({ page, initial, browser }) => {
-  const seed = () => (value: unknown) =>
-    localStorage.setItem('openboard:profile', JSON.stringify(value))
-  const mine = { id: '22222222-2222-4222-8222-222222222222', name: 'Twin', color: 'navy' }
-  const theirs = { id: '33333333-3333-4333-8333-333333333333', name: 'Twin two', color: 'navy' }
-  await page.addInitScript(seed(), mine)
+test('multiple tabs share one presence while members with the same name stay distinct', async ({
+  page,
+  initial,
+  browser,
+}) => {
+  const other = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   const guest = await browser.newPage()
-  await guest.addInitScript(seed(), theirs)
   await guest.goto(`/b/${initial.board.id}`)
   await page.goto(`/b/${initial.board.id}`)
+  await expect(guest.locator('[data-status]')).toHaveAttribute('data-status', 'live')
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
+  await other.goto(page.url())
   const chips = page.locator('[data-status] [data-avatar]')
   await expect(chips).toHaveCount(2)
+  await expect(page.getByText('2 people online')).toBeVisible()
   const hues = await chips.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-avatar')))
   expect(new Set(hues).size).toBe(2)
+  await other.close()
+  await expect(chips).toHaveCount(0)
   await guest.close()
 })
 
@@ -380,7 +385,7 @@ test('board design applies from settings and paints every viewer', async ({
   browser,
 }) => {
   await page.goto(`/b/${initial.board.id}`)
-  const peer = await browser.newPage()
+  const peer = await browser.newPage({ storageState: '.wrangler/test-state/peer.json' })
   await peer.goto(`/b/${initial.board.id}`)
   await page.getByRole('link', { name: 'Board settings' }).click()
   await expect(page.getByLabel('Board name')).toHaveValue(initial.board.title)
@@ -614,4 +619,29 @@ test('a reply threads under its comment and leaves with the thread', async ({
   await sheet.getByRole('button', { name: 'Delete comment' }).first().click()
   await sheet.getByRole('button', { name: 'Delete the thread' }).click()
   await expect.poll(count).toBe(0)
+})
+
+test('long board names keep the phone switcher centered and reachable', async ({
+  page,
+  initial,
+  change,
+}) => {
+  const title = 'Long title '.repeat(9).trim()
+  await change({ type: 'board.rename', title })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.goto(`/b/${initial.board.id}`)
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
+  const trigger = button(page, `Switch boards, current board: ${title}`)
+  await trigger.click()
+  const picker = page.getByRole('navigation', { name: 'Boards by organization' })
+  await expect(picker.getByRole('link', { name: title })).toBeVisible()
+  for (const item of [trigger, picker]) {
+    const rect = required((await item.boundingBox()) ?? undefined)
+    expect(Math.abs(rect.x + rect.width / 2 - 160)).toBeLessThan(2)
+    expect(rect.width).toBeLessThan(320)
+  }
+  await picker.getByRole('button', { name: 'Back to organizations' }).click()
+  await expect(picker.locator('button[aria-pressed=true]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
 })

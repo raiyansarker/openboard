@@ -1,10 +1,23 @@
 import type { ComponentProps } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { dueLabel } from '../client/dates'
-import type { Card } from '../domain/model'
+import type { Roster } from '../client/use-board-roster'
+import { avatarColor, type Card, initials, listPalette } from '../domain/model'
 import { photoPath, photosIn } from '../domain/rich-text'
 import { Calendar, Check, Image as ImageIcon } from './icons'
 import { Tag } from './primitives'
+
+export function MemberMark({ id, name }: { id: string; name?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-white"
+      style={name ? { backgroundColor: listPalette[avatarColor(id)] } : undefined}
+    >
+      {name ? initials(name) : '?'}
+    </span>
+  )
+}
 
 type CardActions = {
   open: ComponentProps<'button'>
@@ -17,10 +30,12 @@ type CardActions = {
 // completion and discussion as independent buttons, outside the drag handle.
 export function CardFace({
   card,
+  roster,
   actions,
   today = '',
 }: {
   card: Card
+  roster: Roster
   actions?: CardActions
   today?: string
 }) {
@@ -31,6 +46,7 @@ export function CardFace({
     photoCover,
     labels,
     dueDate,
+    assigneeId,
     checklist,
     commentCount,
     description,
@@ -52,7 +68,7 @@ export function CardFace({
   const name = (
     <span
       className={twMerge(
-        'block text-[14.5px]/5 font-[580] tracking-[-0.014em] text-pretty wrap-anywhere',
+        'block font-account text-[15px]/5 font-[590] tracking-[-0.014em] text-pretty wrap-anywhere',
         completed && 'text-muted line-through decoration-stone-400',
       )}
     >
@@ -64,7 +80,7 @@ export function CardFace({
     <>
       {photoCover ? (
         <img
-          className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[8px] object-cover"
+          className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[10px] object-cover"
           draggable={false}
           src={photoPath(card.boardId, card.id, photoCover)}
           alt=""
@@ -72,7 +88,7 @@ export function CardFace({
       ) : (
         cover && (
           <img
-            className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[8px] object-cover"
+            className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[10px] object-cover"
             draggable={false}
             src={`/covers/${cover}.svg`}
             alt=""
@@ -140,8 +156,8 @@ export function CardFace({
             ))}
           </div>
         )}
-        {(dueDate || checklist.length > 0 || photos > 0) && (
-          <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1">
+        {(dueDate || checklist.length > 0 || photos > 0 || assigneeId) && (
+          <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/65 pt-2 text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1">
             {dueDate && (
               <span
                 className={twMerge(
@@ -177,6 +193,15 @@ export function CardFace({
               <span title="Photos">
                 <ImageIcon size={14} />
                 {photos}
+              </span>
+            )}
+            {assigneeId && (
+              <span className="ml-auto min-w-0 max-w-full" title={roster.name(assigneeId)}>
+                <MemberMark id={assigneeId} name={roster.members?.get(assigneeId)?.name} />
+                <span className="truncate">
+                  <span className="sr-only">Assigned to </span>
+                  {roster.name(assigneeId)}
+                </span>
               </span>
             )}
           </div>

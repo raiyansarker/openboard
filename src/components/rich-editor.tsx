@@ -76,7 +76,7 @@ export function RichEditor({
           'max-h-60 min-h-21 cursor-text overflow-y-auto overscroll-contain px-3 py-2.5 whitespace-pre-wrap outline-none focus-visible:outline-none',
           // The description sits on the same off-white paper as the board, so a
           // long note reads as a page rather than as another input.
-          actions ? 'min-h-15 max-h-[min(9rem,20dvh)] [&_img]:max-h-22' : 'min-h-24 bg-[#faf9f6]',
+          actions ? 'min-h-15 max-h-[min(9rem,20dvh)] [&_img]:max-h-22' : 'min-h-24 bg-white',
         ),
       },
     },
@@ -92,12 +92,12 @@ export function RichEditor({
     <div
       className={twMerge(
         'flex flex-col overflow-hidden rounded-xl border border-line transition-shadow focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10',
-        actions ? 'bg-white' : 'bg-[#faf9f6]',
+        'bg-white shadow-xs',
       )}
     >
       <div className="relative">
         {empty && (
-          <span className="pointer-events-none absolute top-2.5 left-3 text-sm/5.5 text-muted/85">
+          <span className="pointer-events-none absolute top-2.5 left-3 text-sm/5.5 text-muted">
             {placeholder}
           </span>
         )}
@@ -125,7 +125,7 @@ export function RichEditor({
       <div
         className={twMerge(
           'flex flex-wrap items-center gap-0.5 border-t border-line/60 p-1.5',
-          actions ? 'bg-white' : 'bg-[#faf9f6]',
+          actions ? 'bg-white' : 'bg-soft/60',
         )}
       >
         <fieldset aria-label={`${label} formatting`} className="flex items-center gap-0.5">

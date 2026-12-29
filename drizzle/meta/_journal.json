@@ -92,6 +92,20 @@
       "when": 1798552950007,
       "tag": "0012_mysterious_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798555965821,
+      "tag": "0013_board_organizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798569666187,
+      "tag": "0014_card_assignee",
+      "breakpoints": true
     }
   ]
 }
