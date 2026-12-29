@@ -3,13 +3,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { authClient } from '../client/auth-client'
-import { ArrowLeft, Check, ChevronDown, LogOut, Plus, SettingsIcon, UserIcon, Users } from './icons'
+import { Check, ChevronDown, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
 import { Switcher } from './switcher'
-import { buttonStyle } from './ui'
 
-type User = typeof authClient.$Infer.Session.user
+type User = Pick<typeof authClient.$Infer.Session.user, 'name' | 'image' | 'email'>
 const popover =
   'popup-surface z-40 max-h-(--available-height) overflow-y-auto rounded-[18px] border border-line bg-white p-1.5 font-account shadow-panel'
 const row =
@@ -51,51 +50,28 @@ export function Avatar({
   )
 }
 
-export function WorkspaceHeader() {
-  return (
-    <header className="grid h-16 grid-cols-[1fr_auto_1fr] items-center px-3.5 md:h-19 md:px-5">
-      <Link
-        to="/"
-        aria-label="Back to boards"
-        className={buttonStyle('primary', 'w-fit rounded-full shadow-float')}
-      >
-        <ArrowLeft />
-        <span className="hidden sm:inline">Boards</span>
-      </Link>
-      <WorkspaceMenus />
-    </header>
-  )
+const workspacePages: Record<string, string> = {
+  '/': 'Boards',
+  '/work': 'My work',
+  '/settings/profile': 'My profile',
+  '/settings': 'Settings',
+  '/settings/organizations': 'Organizations',
+  '/settings/organizations/new': 'Create organization',
 }
 
-export function WorkspaceMenus() {
-  const { organizationId } = useRouteContext({ from: '__root__' })
-  const { data, isPending } = authClient.useSession()
+export function WorkspaceMenus({ path }: { path: string }) {
+  const page =
+    workspacePages[path] ?? (path.startsWith('/b/') ? 'Board settings' : 'Organization settings')
+  const { organizationId, navigation } = useRouteContext({ from: '__root__' })
+  const { data } = authClient.useSession()
+  if (!navigation) return null
   return (
     <>
       <div className="col-start-2 justify-self-center">
-        {data ? (
-          <OrganizationMenu activeId={organizationId} />
-        ) : (
-          <span className="flex h-10 items-center rounded-full bg-charcoal px-5 font-semibold text-white shadow-float">
-            OpenBoard
-          </span>
-        )}
+        <OrganizationMenu activeId={organizationId} initial={navigation.organization} page={page} />
       </div>
       <div className="justify-self-end">
-        {data ? (
-          <AccountMenu user={data.user} />
-        ) : (
-          !isPending && (
-            <div className="flex items-center gap-4">
-              <Link to="/login" className="hidden text-sm font-medium hover:underline sm:block">
-                Sign up
-              </Link>
-              <Link to="/login" className={buttonStyle('primary', 'rounded-full shadow-float')}>
-                Sign in
-              </Link>
-            </div>
-          )
-        )}
+        <AccountMenu user={data?.user ?? navigation.account} />
       </div>
     </>
   )
@@ -132,12 +108,12 @@ function AccountMenu({ user }: { user: User }) {
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
         </div>
-        <Link className={row} to="/profile" onClick={() => setOpen(false)}>
+        <Link className={row} to="/settings/profile" onClick={() => setOpen(false)}>
           <UserIcon />
           My profile
         </Link>
         <Link className={row} to="/settings" onClick={() => setOpen(false)}>
-          <SettingsIcon />
+          <Sliders />
           Settings
         </Link>
         <button
@@ -162,7 +138,15 @@ function AccountMenu({ user }: { user: User }) {
   )
 }
 
-function OrganizationMenu({ activeId }: { activeId?: string | null }) {
+function OrganizationMenu({
+  activeId,
+  initial,
+  page,
+}: {
+  activeId?: string | null
+  initial: { name: string; logo: string | null }
+  page: string
+}) {
   const navigateAccount = useAccountNavigation()
   const [open, setOpen] = useState(false)
   const {
@@ -171,7 +155,7 @@ function OrganizationMenu({ activeId }: { activeId?: string | null }) {
     error: listError,
     refetch,
   } = authClient.useListOrganizations()
-  const active = organizations?.find((org) => org.id === activeId)
+  const active = organizations ? organizations.find((org) => org.id === activeId) : initial
   const label =
     active?.name ?? (organizations?.length === 0 ? 'Organizations' : 'Select organization')
   const { run, error, busy } = useOperation()
@@ -188,6 +172,12 @@ function OrganizationMenu({ activeId }: { activeId?: string | null }) {
             <Users size={17} />
           )}
           <span className="truncate">{label}</span>
+          <span aria-hidden="true" className="hidden text-white/40 sm:inline">
+            /
+          </span>
+          <span key={page} className="workspace-arrival hidden shrink-0 text-white/80 sm:inline">
+            {page}
+          </span>
         </>
       }
     >
@@ -205,7 +195,7 @@ function OrganizationMenu({ activeId }: { activeId?: string | null }) {
               <button
                 type="button"
                 disabled={busy}
-                className={twMerge(row, 'min-w-0 flex-1 py-2 aria-pressed:bg-white/10')}
+                className={twMerge(row, 'min-w-0 h-10 flex-1 py-0 aria-pressed:bg-white/10')}
                 aria-pressed={org.id === activeId}
                 onClick={() =>
                   void run(async () => {
@@ -224,20 +214,22 @@ function OrganizationMenu({ activeId }: { activeId?: string | null }) {
               >
                 <Avatar name={org.name} image={org.logo} square className="text-violet-800" />
                 <span className="min-w-0 flex-1 text-left">
-                  <span className="block truncate">{org.name}</span>
-                  <span className="block truncate text-xs font-normal text-muted">@{org.slug}</span>
+                  <span className="block truncate text-[13px]/[17px]">{org.name}</span>
+                  <span className="block truncate text-[11px]/4 font-normal text-muted">
+                    @{org.slug}
+                  </span>
                 </span>
                 {org.id === activeId && <Check className="text-accent" strokeWidth={2} />}
               </button>
               <Link
-                to="/organizations/$organizationId/settings"
-                params={{ organizationId: org.id }}
+                to="/settings/organization"
+                search={{ org: org.id === activeId ? undefined : org.id }}
                 onClick={() => setOpen(false)}
                 aria-label={`Settings for ${org.name}`}
                 title="Organization settings"
                 className="grid size-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-soft hover:text-ink"
               >
-                <SettingsIcon size={17} />
+                <Sliders size={17} />
               </Link>
             </div>
           ))
@@ -247,19 +239,18 @@ function OrganizationMenu({ activeId }: { activeId?: string | null }) {
           {active && (
             <Link
               className={row}
-              to="/organizations/$organizationId/settings"
-              params={{ organizationId: active.id }}
+              to="/settings/organization"
               search={{ section: 'Members' }}
               onClick={() => setOpen(false)}
             >
               <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
             </Link>
           )}
-          <Link className={row} to="/organizations" onClick={() => setOpen(false)}>
-            <SettingsIcon />
+          <Link className={row} to="/settings/organizations" onClick={() => setOpen(false)}>
+            <Sliders />
             Manage organizations
           </Link>
-          <Link className={row} to="/organizations/new" onClick={() => setOpen(false)}>
+          <Link className={row} to="/settings/organizations/new" onClick={() => setOpen(false)}>
             <Plus />
             Create organization
           </Link>
