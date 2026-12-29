@@ -202,11 +202,11 @@ function OrganizationMenu({
           </button>
         ) : (
           organizations?.map((org) => (
-            <div key={org.id} className="flex items-center gap-1">
+            <div key={org.id} className="relative">
               <button
                 type="button"
                 disabled={busy}
-                className={twMerge(menuRow, 'min-w-0 h-10 flex-1 py-0 aria-pressed:bg-white/10')}
+                className={twMerge(menuRow, 'min-w-0 h-10 w-full py-0 pr-11 aria-pressed:bg-white/10')}
                 aria-pressed={org.id === activeId}
                 onClick={() =>
                   void run(async () => {
@@ -238,7 +238,7 @@ function OrganizationMenu({
                 onClick={() => setOpen(false)}
                 aria-label={`Settings for ${org.name}`}
                 title="Organization settings"
-                className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink"
+                className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-white/10 hover:text-ink"
               >
                 <Sliders size={17} />
               </Link>
@@ -247,9 +247,6 @@ function OrganizationMenu({
         )}
         {error}
         <div className="mt-1 border-t border-line pt-1">
-          {/* Stop at the organization rows' rail so every hover band shares
-              the same right edge, clear of the settings button column. */}
-          <div className="pr-11">
             {active && (
               <Link
                 className={menuRow}
@@ -272,7 +269,6 @@ function OrganizationMenu({
               <Plus />
               Create organization
             </Link>
-          </div>
         </div>
       </div>
     </Switcher>
