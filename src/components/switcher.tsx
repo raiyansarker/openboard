@@ -1,4 +1,5 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
+import { useHydrated } from '@tanstack/react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ChevronDown } from './icons'
@@ -20,6 +21,7 @@ export function Switcher({
   title: ReactNode
   children: ReactNode
 }) {
+  const hydrated = useHydrated()
   const trigger = useRef<HTMLButtonElement>(null)
   const anchor = useRef<HTMLDivElement>(null)
   const id = useId()
@@ -74,6 +76,7 @@ export function Switcher({
         <button
           type="button"
           ref={trigger}
+          disabled={!hydrated}
           className="relative z-10 flex h-9 max-w-[calc(100vw-9rem)] items-center gap-2 rounded-full px-3 text-[13px] font-semibold text-white pointer-coarse:h-10 sm:max-w-[43vw] sm:gap-2.5 sm:px-4"
           onClick={() => onChange(!open)}
           aria-label={label}

@@ -83,6 +83,7 @@ function WorkspaceHome() {
                 className={railItem}
                 type="button"
                 aria-label={label}
+                disabled={!hydrated}
                 onClick={() => {
                   setMobileOpen(false)
                   run()

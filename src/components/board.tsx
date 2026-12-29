@@ -1,5 +1,5 @@
 import { useHotkeys } from '@tanstack/react-hotkeys'
-import { Link, useNavigate, useRouteContext } from '@tanstack/react-router'
+import { Link, useHydrated, useNavigate, useRouteContext } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -194,6 +194,7 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
 }
 
 function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
+  const hydrated = useHydrated()
   const { status, people, show, filter, setFilter, board, singleKeys, viewer, roster } =
     useWorkspace()
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -244,6 +245,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
                   type="button"
                   aria-label={label}
                   className={railItem}
+                  disabled={!hydrated && item.panel !== 'new-card'}
                   data-active={
                     (item.panel === 'filter' && filtering) ||
                     (item.panel === 'boards' && boardsOpen) ||
@@ -283,6 +285,7 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
             type="button"
             className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink"
             onClick={() => show({ kind: 'share' })}
+            disabled={!hydrated}
             aria-label="Share board"
           >
             <LinkIcon size={17} />
