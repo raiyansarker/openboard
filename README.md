@@ -15,10 +15,11 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 - **Live collaboration** — changes fan out through a hibernating Durable Object WebSocket, and the header shows how many people are viewing.
 - **No lost updates** — the server stamps each board with a monotonic revision, and card edits carry a version, so a stale editor gets a clear conflict instead of silently overwriting a teammate.
 - **Reconnecting resumes** — a bounded event log replays the gap; if the gap is too large, one snapshot read catches up.
-- **Rich cards** — edit descriptions, labels, covers, due dates and checklists. Paste, drop or choose photos in descriptions and comments.
+- **Rich cards** — set a list, labels, cover and due date when creating a card. Add a formatted description, photos and a sortable checklist.
+- **Card review** — open a comment count to read the discussion. Reply in a thread, react to a message and browse the visible cards in a list without closing the sheet.
 - **Custom lists** — drag a heading to reorder a column. Open its three-dot menu to choose a color or icon, rename the list or move it one place.
 - **Keyboard navigation** — use arrows to navigate, `Shift` + arrows to move, `Enter` to open and `M` to choose a card destination. Press `N` in a list and use `Enter` to add cards in succession. `Esc` finishes entry.
-- **Shortcuts** — `⌘K` / `Ctrl K` to search, `B` for boards, `?` for help.
+- **[Keyboard shortcuts](docs/using-openboard.md#keyboard-shortcuts)** — press `⌘ / Ctrl + K` to search, `B` for boards, `C` on a card to comment and `?` for help. Single-key shortcuts can be switched off in Help.
 - **Edge native** — SSR, API and WebSockets served by one Worker. No origin server, no polling.
 
 ## Stack
@@ -31,6 +32,7 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 | Styling       | Tailwind CSS v4                           |
 | Editor        | Tiptap                                    |
 | UI primitives | UI SDK                                    |
+| Shortcuts     | TanStack Hotkeys                          |
 | Tooling       | Bun, Vite, Biome, Vitest, Playwright, Zod |
 
 ## Quick start
@@ -63,6 +65,7 @@ For an existing installation, run `bun run db:migrate` locally or `bun run db:mi
 
 ## Documentation
 
+- [Using OpenBoard](docs/using-openboard.md) — create, review and discuss cards, use keyboard shortcuts and change board appearance
 - [Architecture](docs/architecture.md) — how a write travels from the UI to D1 and back out to every tab
 - [HTTP and WebSocket API](docs/api.md) — endpoints, commands, event stream
 - [Data model](docs/data-model.md) — schema, invariants, ordering

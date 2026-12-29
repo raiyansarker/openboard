@@ -51,6 +51,7 @@ When upgrading, run `bun run db:migrate` to apply pending local migrations. Migr
 
 | File                      | Covers                                                            |
 | ------------------------- | ----------------------------------------------------------------- |
+| `tests/dates.test.ts`     | Calendar arithmetic, local dates and relative due date labels     |
 | `tests/order.test.ts`     | Fractional index insertion and rejection of unordered input       |
 | `tests/rich-text.test.ts` | Document validation, depth limits, plain-text projection          |
 | `tests/sync.test.ts`      | Event application, staleness, gaps, deletions, replay feasibility |
@@ -61,7 +62,20 @@ When upgrading, run `bun run db:migrate` to apply pending local migrations. Migr
 bun run test:e2e
 ```
 
-Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two workers share the suite. `board.spec.ts` and `interactions.spec.ts` cover board actions, drag, touch and keyboard navigation. `photos.spec.ts` covers uploads, cache responses and deletion. `worker.spec.ts` exercises HTTP and WebSocket behavior directly.
+Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Two workers share the suite. Run `bun run check` and then `bun run test:e2e` in sequence because both build into `dist/`.
+
+| Browser test                            | Coverage                                                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `board.spec.ts`, `interactions.spec.ts` | Collaboration, board actions, drag and touch                                                     |
+| `keyboard.spec.ts`                      | Input composition, modifier handling, focus restoration, filtering and the single-key preference |
+| `hydration.spec.ts`                     | Opening a card and starting entry before the client bundle loads                                 |
+| `new-card.spec.ts`                      | Creation with optional fields, keyboard submission and rejected writes                           |
+| `review.spec.ts`                        | Pinned comment box, drafts, replies, pickers, checklist dragging and phone calendar              |
+| `settings.spec.ts`                      | Live preview and appearance on small screens                                                     |
+| `photos.spec.ts`                        | Uploads, cache responses and deletion                                                            |
+| `worker.spec.ts`                        | HTTP and WebSocket behavior                                                                      |
+
+To run just the keyboard and review cases, use `bun run test:e2e keyboard.spec.ts review.spec.ts`. When changing shortcuts, update the [user guide](using-openboard.md) and the Help panel in `src/components/panels.tsx` together.
 
 Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed browser instead of the bundled one.
 

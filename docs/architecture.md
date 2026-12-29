@@ -94,9 +94,19 @@ Each GET verifies ownership and the upload revision in D1 before returning a cac
 
 ## Interface primitives
 
-Dialogs come from [UI SDK](https://ui-sdk.dev). `Modal` in `src/components/primitives.tsx` wraps its `Dialog`, `DialogBackdrop` and `DialogViewport` parts, so focus trapping, Escape, outside presses, scroll locking and returning focus are the library's job. Everything is styled with Tailwind classes on the parts; there is no styled component library, and `Modal` keeps its original props so every panel calls it unchanged.
+The [UI SDK](https://ui-sdk.dev) dialog handles focus trapping, dismissal and scroll locking through `Modal` in `src/components/primitives.tsx`. The card sheet sets the focus destination to the last card viewed. The editor and creation form share the calendar, label combobox and cover picker in `src/components/card-fields.tsx`. The new card title is ready while the optional fields load.
+
+`CardFace` renders each card in the list, drag overlay and settings preview. Only the live list passes the click and drag handlers. Settings uses the same `useBoard` subscription as the board. Relative due dates use one local date per view, with a fixed calendar label for the server render.
 
 Cards use `@dnd-kit/core` and list headings use `@dnd-kit/sortable`. During a list drag the pointer selects the nearest horizontal slot. `projectLists` keeps a drop visible while waiting for the server. Dragging, menu actions and keyboard moves all submit the same `beforeId` commands.
+
+## Keyboard and startup behavior
+
+Board and sheet commands use [TanStack Hotkeys](https://tanstack.com/hotkeys/latest/docs/framework/react/guides/hotkeys). Board shortcuts pause when a panel, menu or drag owns the keyboard. The sheet scopes its navigation keys to its own element. Text fields keep editing keys. List and card buttons pass navigation to `boardStep`, which operates on the visible, filtered rows.
+
+`src/client/shortcuts.ts` handles the single-key preference, search result navigation and form submission. Each card, comment and reply form handles its own submit shortcut before the rich editor can interpret the key as a line break. The handler checks DOM containment because events from a portaled picker can reach the React parent form. Keep the [keyboard guide](using-openboard.md#keyboard-shortcuts), Help panel and keyboard tests in sync.
+
+During initial rendering, the board route briefly listens for clicks on server-rendered card, comment and add-card buttons. It replays the last pending click once the board mounts, provided the original button is still connected. It never queues a data change. The hydration tests delay script requests so this path runs reliably.
 
 ## Source map
 

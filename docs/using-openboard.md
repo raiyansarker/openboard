@@ -1,0 +1,56 @@
+# Using OpenBoard
+
+## Review a list
+
+Open a card by its title. The number beside the arrows in the header shows your position in the list. Select an arrow or press `←` or `→` to read the previous or next visible card. If you filter the board, the arrows skip hidden cards. Save your edits before changing cards.
+
+To go straight to a discussion, select the speech bubble on a card. Its count includes replies. On a wide screen you can edit details beside the conversation. Below 900 pixels, use **Details** and **Comments** to switch views. Both keep your draft while the card is open.
+
+The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions. Select a reaction again to remove yours.
+
+Posting a message and saving card details are separate actions. A draft message blocks browsing, saving and moving until you post or clear it. Closing or canceling the sheet discards unsubmitted changes.
+
+## Create a card
+
+- For quick entry, use **+** in a list or press `N` with a card or list heading focused. Type a title and press `Enter` to add it and start another. **Add** finishes entry. **Add and open** takes you straight to the editor.
+- For a card with more detail, choose **New card** in the board tools. Pick a list beside the heading, type the title and optionally choose a date, labels or cover. **Add card** saves everything together. **Add and open** also opens the new card for a description, photos or a checklist.
+- In either title field, use `Shift + Enter` for a new line and `⌘ / Ctrl + Enter` to add and open. Adding a card clears active filters so you can find it.
+
+## Edit a card
+
+| Field       | How to use it                                                                                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Due date    | Select a shortcut or move around the calendar with the arrow keys and press `Enter`. The date follows your local calendar. Use the × beside the date to clear it. |
+| Labels      | Search by name. Select a result or choose a color and create a new label. Each card can have six different labels. Use the × on a label to remove it.             |
+| Cover       | Pick an illustration. Open the picker again to preview a replacement or remove the cover.                                                                         |
+| Description | Write and format text. Paste, drop or select photos. The same tools work in comments and replies.                                                                 |
+| Checklist   | Press `Enter` after each new item. Drag a row by its handle or press `Alt + ↑` or `Alt + ↓` while editing it. Checking off items updates the progress bar.        |
+
+## Keyboard shortcuts
+
+Press `?` or open **Help & shortcuts** in the board tools. Turn off **Single-key shortcuts** there to disable `B`, `C`, `M`, `N` and `?` in this browser. Arrow navigation and shortcuts that use modifiers still work. Use **Help & shortcuts** to turn them back on.
+
+| Where                         | Keys                    | Action                                                                       |
+| ----------------------------- | ----------------------- | ---------------------------------------------------------------------------- |
+| Board                         | Arrow keys              | Start at the first list heading or move between visible cards and lists.     |
+| Board                         | `Home` / `End`          | Jump to the first or last card in a list, or the first or last list heading. |
+| Card or list heading          | `Alt + ←` / `Alt + →`   | Jump to the adjacent list heading.                                           |
+| Card or list heading          | `Enter`                 | Open the card or edit the list.                                              |
+| Card or list heading          | `Shift` + arrows        | Move the card. On a heading, left and right move the list.                   |
+| Card                          | `M`                     | Pick a destination list and position.                                        |
+| Board                         | `N`                     | Start a card in the focused list. Outside a list, open **New card**.         |
+| Board                         | `⌘ / Ctrl + K`          | Search card titles, descriptions, labels and checklist items.                |
+| Board                         | `B`                     | Open the board switcher.                                                     |
+| Search or switcher            | `↑` / `↓`, then `Enter` | Choose a result. Press `Enter` in the search field to open the first match.  |
+| Focused or open card          | `C`                     | Focus the comment box, including on a card with no comments yet.             |
+| Open card                     | `←` / `→`               | Browse cards in the list when outside an editor.                             |
+| Card details                  | `⌘ / Ctrl + Enter`      | Save changes.                                                                |
+| Comment or reply              | `⌘ / Ctrl + Enter`      | Post the message and leave the card open.                                    |
+| Description, comment or reply | `Esc`                   | Leave the text editor and return to the open card.                           |
+| Picker, dialog or quick entry | `Esc`                   | Close the active control or cancel entry.                                    |
+
+While typing, the arrow keys move the cursor and letters stay in the field. In a calendar or a menu, the arrows move through the available choices.
+
+## Board appearance
+
+Open **Board settings** to change the picture, paper color or pattern. The preview shows the first few cards in each list and follows other people's edits. Scroll across to inspect more lists. Appearance choices save automatically for everyone on the board. Use **Save name** separately to rename it.

@@ -137,33 +137,37 @@ Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A match
 
 All commands are discriminated on `type` and validated with strict Zod objects, so unknown keys are rejected.
 
-| Command              | Fields                                            |
-| -------------------- | ------------------------------------------------- |
-| `board.rename`       | `title`                                           |
-| `board.design`       | at least one of `pattern`, `tone`, `cover`        |
-| `board.cover`        | one uploaded image in a multipart body            |
-| `board.cover.remove` | —                                                 |
-| `board.delete`       | —                                                 |
-| `list.create`        | `title`, `color`, optional `icon`                 |
-| `list.update`        | `id` and at least one of `title`, `color`, `icon` |
-| `list.move`          | `id`, `beforeId`                                  |
-| `list.delete`        | `id`                                              |
-| `card.create`        | `listId`, `title`                                 |
-| `card.update`        | `id`, `version`, `fields`                         |
-| `card.move`          | `id`, `listId`, `beforeId`                        |
-| `card.delete`        | `id`                                              |
-| `comment.create`     | `cardId`, `author`, `body`, optional `parentId`   |
-| `comment.delete`     | `cardId`, `id`                                    |
+| Command              | Fields                                                   |
+| -------------------- | -------------------------------------------------------- |
+| `board.rename`       | `title`                                                  |
+| `board.design`       | at least one of `pattern`, `tone`, `cover`               |
+| `board.cover`        | one uploaded image in a multipart body                   |
+| `board.cover.remove` | —                                                        |
+| `board.delete`       | —                                                        |
+| `list.create`        | `title`, `color`, optional `icon`                        |
+| `list.update`        | `id` and at least one of `title`, `color`, `icon`        |
+| `list.move`          | `id`, `beforeId`                                         |
+| `list.delete`        | `id`                                                     |
+| `card.create`        | `listId`, `title`, optional `labels`, `cover`, `dueDate` |
+| `card.update`        | `id`, `version`, `fields`                                |
+| `card.move`          | `id`, `listId`, `beforeId`                               |
+| `card.delete`        | `id`                                                     |
+| `comment.create`     | `cardId`, `author`, `body`, optional `parentId`          |
+| `comment.delete`     | `cardId`, `id`                                           |
+| `comment.react`      | `cardId`, `id`, `emoji`, `author`, `on`                  |
 
 Notes:
 
 - `beforeId` is the id of the sibling the item should precede, or `null` for the end. Siblings keep their relative order; only the moved item's position changes.
 - List appearance uses the keys of `listPalette` and values of `listIcons` in [the shared model](../src/domain/model.ts). New lists default to `icon: "none"`. Label colors use the separate `colors` array. Omitted fields in list updates keep their current values.
+- `card.create` accepts the same label, cover and date values as an edit. Omitted labels default to `[]`. The cover and date default to `null`. All fields are validated and inserted together. The resulting `card.put` has version 1 and consumes one board revision.
+- A card can have up to six labels with distinct names, compared without regard to case. Label names are trimmed and limited to 32 characters. Use a calendar day such as `"2026-09-18"` for `dueDate`, or `null` to clear it.
 - `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
 - `author` is a free-form display name, 1–36 characters. There is no authentication.
 - `comment.create.body` must contain visible text or an image.
 - `comment.create.parentId` must name a comment on the same card; anything else is `404`.
-- `comment.delete` on a root takes its replies with it and lowers `commentCount` by the whole thread.
+- `comment.delete` on a root deletes its replies in the same batch and lowers `commentCount` by the whole thread.
+- `comment.react` sets or clears the author's reaction with `on: true` or `on: false`. Choose an emoji from `reactions` in the [shared model](../src/domain/model.ts). Reactions refresh the discussion without changing the comment count.
 
 Example:
 
