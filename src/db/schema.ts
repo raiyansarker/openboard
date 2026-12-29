@@ -19,6 +19,8 @@ import {
 } from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
+export * from './auth-schema'
+
 export const boards = sqliteTable(
   'boards',
   {

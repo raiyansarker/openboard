@@ -1,0 +1,18 @@
+# Copy to .dev.vars and fill in real values. Production sets the same
+# variables with `wrangler secret put <NAME>`.
+#
+# Better Auth signs session cookies; make it long and random.
+BETTER_AUTH_SECRET=
+# Optional absolute origin of this deployment, e.g. http://localhost:5173.
+# Leave unset to infer it from the incoming request.
+# BETTER_AUTH_URL=http://localhost:5173
+#
+# GitHub OAuth app: https://github.com/settings/developers
+# Callback URL: http://localhost:5173/api/auth/callback/github
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+#
+# Google OAuth client: https://console.cloud.google.com/apis/credentials
+# Redirect URI: http://localhost:5173/api/auth/callback/google
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=

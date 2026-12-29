@@ -1,0 +1,5 @@
+import { createAuthClient } from 'better-auth/react'
+
+// Points at /api/auth on the same origin. The login and onboarding
+// pages use this to start OAuth sign-in and read the session.
+export const authClient = createAuthClient()
