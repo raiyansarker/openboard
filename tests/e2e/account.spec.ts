@@ -52,7 +52,13 @@ test('home creates a board on mobile', async ({ page, request }) => {
 
 test('onboarding is required until an organization exists', async ({ page, initial }) => {
   await setSession(page, 'first')
-  for (const path of ['/', '/login', '/profile', '/organizations/new', `/b/${initial.board.id}`]) {
+  for (const path of [
+    '/',
+    '/login',
+    '/profile',
+    '/settings/organizations/new',
+    `/b/${initial.board.id}`,
+  ]) {
     await page.goto(path)
     await expect(page).toHaveURL('/onboarding')
   }
@@ -75,7 +81,7 @@ test('onboarding is required until an organization exists', async ({ page, initi
   await expect(page).toHaveURL('/')
   await page.getByRole('button', { name: /Switch organization/ }).click()
   await page.getByRole('link', { name: 'Create organization' }).click()
-  await expect(page).toHaveURL('/organizations/new')
+  await expect(page).toHaveURL('/settings/organizations/new')
   await page.getByLabel('Organization name').fill('Second Team')
   await page.getByRole('button', { name: 'Create organization' }).click()
   await expect(page.getByRole('button', { name: /Switch organization/ })).toContainText(
@@ -126,8 +132,11 @@ test('account dropdown shows provider photo, edits a profile and signs out', asy
   const account = page.getByRole('button', { name: 'Account', exact: true })
   await expect(account.locator('img')).toHaveAttribute('src', '/covers/tide.svg')
   await account.click()
-  await page.getByRole('link', { name: 'My profile' }).click()
-  await expect(page).toHaveURL('/profile')
+  await page
+    .getByRole('dialog', { name: 'Account options' })
+    .getByRole('link', { name: 'My profile' })
+    .click()
+  await expect(page).toHaveURL('/settings/profile')
   await page
     .getByLabel('Choose photo')
     .setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') })
@@ -144,6 +153,12 @@ test('account dropdown shows provider photo, edits a profile and signs out', asy
   await expect(page.locator('main form img')).toHaveJSProperty('naturalWidth', 192)
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(account).toContainText('Robin Hill')
+  await expect(page.getByText('Profile saved')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0)
+  const displayName = page.getByLabel('Display name')
+  await displayName.fill('Temporary draft')
+  await page.getByRole('button', { name: 'Discard changes' }).click()
+  await expect(displayName).toHaveValue('Robin Hill')
   await expect(account.locator('img')).toHaveAttribute('src', /^data:image\/webp/)
   await page.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('button', { name: 'Save changes' }).click()
@@ -172,7 +187,7 @@ test('organization switcher, creation link and independent settings on mobile', 
   await toggle.click()
   await expect(page.getByRole('link', { name: 'Create organization' })).toHaveAttribute(
     'href',
-    '/organizations/new',
+    '/settings/organizations/new',
   )
   await page.getByRole('button', { name: /Ocean/ }).click()
   await expect(toggle).toContainText('Ocean')
@@ -238,8 +253,8 @@ test('invite a new user, promote them and remove board access', async ({
   url,
   change,
 }) => {
-  await page.goto('/organizations/one/settings')
-  await page.getByRole('button', { name: 'Invitations' }).click()
+  await page.goto('/settings/organization')
+  await page.getByRole('link', { name: 'Invitations' }).click()
   const email = 'invited@example.com'
   await page.getByLabel('Email address').fill(email)
   await page.getByRole('button', { name: 'Invite', exact: true }).click()
@@ -259,8 +274,9 @@ test('invite a new user, promote them and remove board access', async ({
         })
       ).ok(),
     ).toBe(false)
-    await page.getByRole('button', { name: 'Members', exact: true }).click()
-    await page.getByLabel(`Role for ${email}`).selectOption('admin')
+    await page.getByRole('link', { name: 'Members', exact: true }).click()
+    await page.getByLabel(`Role for ${email}`).click()
+    await page.getByRole('option', { name: 'Admin', exact: true }).click()
     await page.getByRole('button', { name: 'Change role' }).click()
     await expect(page.getByText('Role updated.')).toBeVisible()
     await guest.evaluate(
@@ -310,20 +326,26 @@ test('tile actions, account settings and organization directory', async ({ page,
   await page.getByRole('button', { name: 'Account', exact: true }).click()
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await expect(page).toHaveURL('/settings')
-  await page.getByRole('link', { name: /Organizations/ }).click()
+  await page
+    .getByRole('navigation', { name: 'Settings pages' })
+    .getByRole('link', { name: /Organizations/ })
+    .click()
   await expect(page.getByRole('heading', { name: 'Organizations' })).toBeVisible()
   await page.getByRole('link', { name: 'Members', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Members', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  await expect(page.getByRole('link', { name: 'Members', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
   )
   await page.getByRole('link', { name: 'Overview' }).click()
   await page.getByRole('link', { name: 'Invitations', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Invitations', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  await expect(page.getByRole('link', { name: 'Invitations', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
   )
-  await page.getByRole('link', { name: 'Organizations', exact: true }).click()
+  await page
+    .getByRole('navigation', { name: 'Settings pages' })
+    .getByRole('link', { name: 'Organizations', exact: true })
+    .click()
   await page.getByRole('link', { name: /Settings for/ }).click()
-  await expect(page).toHaveURL('/organizations/one/settings')
+  await expect(page).toHaveURL('/settings/organization')
 })

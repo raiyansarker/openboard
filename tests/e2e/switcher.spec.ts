@@ -46,13 +46,13 @@ test('Home opens the active roster and its invitation controls', async ({ page }
   const navigation = page.getByRole('navigation', { name: 'Organization', exact: true })
   await expect(navigation.getByRole('link', { name: 'Organization settings' })).toHaveAttribute(
     'href',
-    '/organizations/one/settings',
+    '/settings/organization',
   )
   await navigation.getByRole('link', { name: 'Members' }).click()
   await expect(page.getByRole('searchbox', { name: 'Find members' })).toBeVisible()
-  await page.getByRole('link', { name: 'Invite people' }).click()
-  await expect(page.getByRole('button', { name: 'Invitations', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
+  await page.getByRole('link', { name: 'Invitations' }).click()
+  await expect(page.getByRole('link', { name: 'Invitations', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
   )
 })

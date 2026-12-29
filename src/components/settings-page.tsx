@@ -1,85 +1,169 @@
-import { Link, useLocation } from '@tanstack/react-router'
-import { type ReactNode, useRef } from 'react'
+import { Link, useLocation, useRouteContext } from '@tanstack/react-router'
+import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { type ReactNode, useRef, useState } from 'react'
 import { authClient } from '../client/auth-client'
 import { photoTypes } from '../domain/rich-text'
-import { ImagePlus, SettingsIcon, UserIcon, Users } from './icons'
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  ImagePlus,
+  Inbox,
+  SettingsIcon,
+  Shapes,
+  UserIcon,
+  Users,
+} from './icons'
+import { useOrganizationRole } from './organization-entry'
 import { useOperation } from './primitives'
-import { SettingsGuard } from './settings-draft'
 import { Button } from './ui'
-import { Avatar, WorkspaceHeader } from './workspace-menus'
+import { Avatar } from './workspace-menus'
 
-const sections = [
-  { to: '/settings', label: 'Overview', icon: SettingsIcon },
-  { to: '/profile', label: 'My profile', icon: UserIcon },
-  { to: '/organizations', label: 'Organizations', icon: Users },
-] as const
+const groupTitle = 'mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-muted'
+const navRow =
+  'relative flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted motion-safe:transition hover:bg-white hover:text-ink hover:shadow-card focus-visible:bg-white focus-visible:text-ink [&:hover_svg]:text-accent data-[current=true]:bg-ink/[0.07] data-[current=true]:before:absolute data-[current=true]:before:left-0 data-[current=true]:before:h-4 data-[current=true]:before:w-0.5 data-[current=true]:before:rounded-full data-[current=true]:before:bg-accent data-[current=true]:font-semibold data-[current=true]:text-ink lg:min-h-9 pointer-coarse:min-h-11'
+
+export function organizationSection(requested: unknown, manage: boolean) {
+  return requested === 'Members' || (requested === 'Invitations' && manage) ? requested : 'General'
+}
+
+function SettingsNavigation({ manage }: { manage?: boolean }) {
+  const { organizationId } = useRouteContext({ from: '__root__' })
+  const active = useOrganizationRole(manage === undefined ? organizationId : undefined)
+  const canInvite = manage ?? active.manage
+  const { pathname, search } = useLocation()
+  const [open, setOpen] = useState(false)
+  const organization = pathname === '/settings/organization'
+  const org = organization ? search.org : undefined
+  const current = organization
+    ? organizationSection(search.section, canInvite)
+    : pathname === '/settings/profile'
+      ? 'My profile'
+      : pathname === '/settings'
+        ? 'Overview'
+        : 'Organizations'
+  function row(label: string) {
+    const selected = current === label
+    return {
+      className: navRow,
+      'data-current': selected,
+      'aria-current': selected ? ('page' as const) : undefined,
+      activeOptions: { exact: true, includeSearch: true },
+      onClick: () => setOpen(false),
+    }
+  }
+  const links = (
+    <nav aria-label="Settings pages">
+      <h2 className={groupTitle}>Account</h2>
+      <Link to="/settings" {...row('Overview')}>
+        <Shapes />
+        Overview
+      </Link>
+      <Link to="/settings/profile" {...row('My profile')}>
+        <UserIcon />
+        My profile
+      </Link>
+      <Link to="/settings/organizations" {...row('Organizations')}>
+        <Folder />
+        Organizations
+      </Link>
+      <h2 className={`${groupTitle} mt-6`}>Workspace</h2>
+      <Link to="/settings/organization" search={{ org }} {...row('General')}>
+        <SettingsIcon />
+        General
+      </Link>
+      <Link to="/settings/organization" search={{ org, section: 'Members' }} {...row('Members')}>
+        <Users />
+        Members
+      </Link>
+      {canInvite && (
+        <Link
+          to="/settings/organization"
+          search={{ org, section: 'Invitations' }}
+          {...row('Invitations')}
+        >
+          <Inbox /> Invitations
+        </Link>
+      )}
+    </nav>
+  )
+  return (
+    <>
+      <aside className="sticky top-10 hidden lg:block">
+        <Link
+          to="/"
+          aria-label="Return to workspace"
+          className="mb-6 inline-flex items-center gap-1.5 py-1 text-lg font-semibold tracking-tight transition-colors hover:text-accent focus-visible:text-accent"
+        >
+          <ChevronRight className="rotate-180" /> Settings
+        </Link>
+        {links}
+      </aside>
+      <div className="mb-5 lg:hidden">
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger className="flex min-h-10 items-center gap-2 font-medium text-muted hover:text-accent">
+            Settings{' '}
+            <span aria-hidden="true" className="text-muted/50">
+              /
+            </span>
+            <span className="text-ink">{current}</span>
+            <ChevronDown size={14} />
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            sideOffset={4}
+            collisionPadding={10}
+            aria-label="Settings navigation"
+            className="z-30 max-h-(--available-height) w-56 overflow-y-auto rounded-2xl border border-line bg-white px-2 py-4 font-account shadow-panel"
+          >
+            {links}
+          </PopoverContent>
+        </Popover>
+      </div>
+    </>
+  )
+}
 
 export function SettingsPage({
   title,
   children,
-  wide = false,
   action,
+  manage,
 }: {
   title: string
   children: ReactNode
-  wide?: boolean
   action?: ReactNode
+  manage?: boolean
 }) {
-  const path = useLocation({ select: (location) => location.pathname })
   const { data, isPending, error, refetch } = authClient.useSession()
   return (
-    <SettingsGuard>
-      <div className="min-h-dvh font-account">
-        <WorkspaceHeader />
-        <main
-          className={`mx-auto px-3 pt-4 pb-12 sm:px-6 md:pt-10 ${wide ? 'max-w-[980px]' : 'max-w-[900px]'}`}
-        >
-          <div className="grid items-start gap-3 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-6">
-            <aside className="rounded-full bg-white/75 p-1 shadow-card md:sticky md:top-6 md:rounded-none md:bg-transparent md:p-0 md:shadow-none">
-              <div className="mx-2 mb-5 mt-3 hidden items-center gap-2.5 md:flex">
-                <span className="grid size-8 place-items-center rounded-[10px] bg-charcoal shadow-card">
-                  <img alt="" src="/mark.svg" width="19" />
-                </span>
-                <span className="font-display text-base font-bold tracking-tight">OpenBoard</span>
-              </div>
-              <nav aria-label="Settings pages" className="flex gap-1 md:flex-col">
-                {sections.map(({ to, label, icon: Icon }) => (
-                  <Link
-                    key={to}
-                    to={to}
-                    aria-current={path.startsWith(to) ? 'page' : undefined}
-                    data-current={path.startsWith(to)}
-                    className="flex min-h-10 flex-1 items-center justify-center gap-2 rounded-full px-1 text-xs font-medium text-muted transition-colors hover:bg-white/70 hover:text-ink data-[current=true]:bg-white data-[current=true]:font-semibold data-[current=true]:text-ink data-[current=true]:shadow-card sm:text-[13px] md:justify-start md:gap-3 md:px-3 data-[current=true]:[&_svg]:text-accent"
-                  >
-                    <Icon className="hidden min-[410px]:block" />
-                    {label}
-                  </Link>
-                ))}
-              </nav>
-            </aside>
-            <section className="min-w-0 rounded-[24px] border border-ink/10 bg-white p-4 shadow-float sm:p-7">
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-2xl font-[670] tracking-tight">{title}</h1>
-                {data && action}
-              </div>
-              {data ? (
-                children
-              ) : isPending ? (
-                <p role="status">Loading…</p>
-              ) : error ? (
-                <Button variant="secondary" onClick={() => void refetch()}>
-                  Retry loading account
-                </Button>
-              ) : (
-                <Link to="/login" className="font-medium text-accent">
-                  Sign in to continue
-                </Link>
-              )}
-            </section>
-          </div>
-        </main>
-      </div>
-    </SettingsGuard>
+    <main
+      data-settings-page
+      className="mx-auto w-full max-w-3xl px-4 pt-3 pb-16 font-account sm:px-8 md:pt-9 lg:grid lg:max-w-[1008px] lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-12 lg:pt-12"
+    >
+      <SettingsNavigation manage={manage} />
+      <section className="min-w-0">
+        <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-[30px] font-[670] tracking-[-0.03em] leading-tight [font-stretch:105%]">
+            {title}
+          </h1>
+          {data && action}
+        </div>
+        {data ? (
+          children
+        ) : isPending ? (
+          <p role="status">Loading…</p>
+        ) : error ? (
+          <Button variant="secondary" onClick={() => void refetch()}>
+            Retry loading account
+          </Button>
+        ) : (
+          <Link to="/login" className="font-medium text-accent">
+            Sign in to continue
+          </Link>
+        )}
+      </section>
+    </main>
   )
 }
 
@@ -139,11 +223,7 @@ export function PhotoField({
           name={name}
           image={value}
           square={square}
-          className={
-            square
-              ? 'size-20 rounded-2xl text-3xl'
-              : 'size-16 sm:size-19 text-2xl ring-4 ring-white shadow-float'
-          }
+          className={square ? 'size-20 rounded-2xl text-3xl' : 'size-16 sm:size-20 text-2xl'}
         />
         <div className="min-w-0">
           {!square && (

@@ -1,7 +1,14 @@
-import { Link } from '@tanstack/react-router'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+} from '@ui-sdk/react/select'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
-import { Check, Copy, Plus, Search, Trash } from './icons'
+import { Check, ChevronDown, Copy, HelpIcon, Plus, Search, Trash } from './icons'
 import { MemberWork, useMemberWork } from './member-work'
 import { canManage } from './organization-entry'
 import { Modal, useOperation } from './primitives'
@@ -9,6 +16,103 @@ import { Button, buttonStyle, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
 type Role = 'member' | 'admin' | 'owner'
+const roleLabels = {
+  all: 'All roles',
+  owner: 'Owners',
+  admin: 'Admins',
+  member: 'Members',
+} satisfies Record<Role | 'all', string>
+const inviteRoles = { member: 'Member', admin: 'Admin' }
+const memberRoles = { ...inviteRoles, owner: 'Owner' }
+
+function RoleSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+  compact,
+}: {
+  label: string
+  value: string
+  options: Partial<Record<T, string>>
+  onChange: (role: T) => void
+  disabled?: boolean
+  compact?: boolean
+}) {
+  const keys = Object.keys(options) as T[]
+  const selected = keys.find((key) => key === value)
+  return (
+    <Select
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        const role = keys.find((key) => key === next)
+        if (role && role !== value) onChange(role)
+      }}
+    >
+      <SelectTrigger
+        aria-label={label}
+        className={`flex shrink-0 items-center justify-between gap-2 rounded-full border border-line bg-white px-3 text-[13px] font-medium shadow-card motion-safe:transition enabled:hover:border-ink/25 enabled:hover:shadow-float aria-expanded:border-accent disabled:opacity-50 ${compact ? 'h-8 w-26 pointer-coarse:h-10' : 'h-10 min-w-29'}`}
+      >
+        {selected ? options[selected] : value}
+        <ChevronDown size={15} className="text-muted" />
+      </SelectTrigger>
+      <SelectContent
+        align="end"
+        sideOffset={6}
+        collisionPadding={8}
+        className="z-30 max-h-(--available-height) w-40 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 font-account shadow-panel"
+      >
+        {keys.map((value) => (
+          <SelectItem
+            key={value}
+            value={value}
+            label={options[value]}
+            className="flex min-h-10 cursor-pointer items-center justify-between rounded-xl px-2.5 text-[13px] font-medium data-highlighted:bg-accent/10 data-highlighted:text-accent"
+          >
+            {options[value]}
+            <SelectItemIndicator className="text-accent">
+              <Check size={16} />
+            </SelectItemIndicator>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function RoleHelp() {
+  return (
+    <Tooltip toggleable>
+      <TooltipTrigger
+        type="button"
+        aria-label="What can each role do?"
+        className="grid size-7 place-items-center rounded-full text-muted hover:bg-accent/10 hover:text-accent"
+      >
+        <HelpIcon size={16} />
+      </TooltipTrigger>
+      <TooltipContent
+        sideOffset={6}
+        collisionPadding={12}
+        className="z-40 w-72 max-w-[calc(100vw-1.5rem)] space-y-2 rounded-xl bg-charcoal p-4 font-account text-[13px] leading-relaxed text-white shadow-panel"
+      >
+        <p>
+          <strong>Members</strong> can view and edit boards.
+        </p>
+        <p>
+          <strong>Admins</strong> can also edit settings, invite people, and change member and admin
+          roles.
+        </p>
+        <p>
+          <strong>Owners</strong> can also grant or revoke ownership. The last owner must promote
+          someone else before leaving.
+        </p>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 type Member = {
   id: string
   userId: string
@@ -33,7 +137,7 @@ export function People({ id, role }: { id: string; role: string }) {
   const manage = canManage(role)
   const [members, setMembers] = useState<Member[]>([])
   const [search, setSearch] = useState('')
-  const [roleFilter, setRoleFilter] = useState('')
+  const [roleFilter, setRoleFilter] = useState<Role | 'all'>('all')
   const [change, setChange] = useState<Change>()
   const [review, setReview] = useState<Member | null>()
   const work = useMemberWork(id)
@@ -67,7 +171,7 @@ export function People({ id, role }: { id: string; role: string }) {
   const filtered = members
     .filter(
       (m) =>
-        (!roleFilter || m.role.split(',').includes(roleFilter)) &&
+        (roleFilter === 'all' || m.role.split(',').includes(roleFilter)) &&
         [m.user.name, m.user.email, m.role].some((value) => value.toLowerCase().includes(query)),
     )
     .sort(
@@ -90,31 +194,17 @@ export function People({ id, role }: { id: string; role: string }) {
     )
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight">
-          Members
-          <span
-            className="rounded-lg bg-soft px-2 py-0.5 text-[13px] tabular-nums text-muted"
-            aria-live="polite"
-          >
-            {filtered.length === members.length
-              ? members.length
-              : `${filtered.length} of ${members.length}`}
-          </span>
-        </h2>
-        {manage && (
-          <Link
-            to="/organizations/$organizationId/settings"
-            params={{ organizationId: id }}
-            search={{ section: 'Invitations' }}
-            className={buttonStyle('primary', 'rounded-full')}
-          >
-            <Plus /> Invite people
-          </Link>
-        )}
+      <div className="flex items-center gap-2">
+        <span className="text-[13px] text-muted" aria-live="polite">
+          {filtered.length === members.length
+            ? members.length
+            : `${filtered.length} of ${members.length}`}{' '}
+          {members.length === 1 ? 'member' : 'members'}
+        </span>
+        <RoleHelp />
       </div>
       <div className="flex items-center gap-2">
-        <label className="relative flex-1">
+        <label className="relative min-w-0 flex-1">
           <Search className="absolute top-3 left-3 text-muted" />
           <input
             type="search"
@@ -125,17 +215,12 @@ export function People({ id, role }: { id: string; role: string }) {
             className="rounded-full pl-9"
           />
         </label>
-        <select
-          aria-label="Filter by role"
-          className="w-auto rounded-full text-[13px] font-medium"
+        <RoleSelect<Role | 'all'>
+          label="Filter by role"
           value={roleFilter}
-          onChange={(event) => setRoleFilter(event.target.value)}
-        >
-          <option value="">All roles</option>
-          <option value="owner">Owners</option>
-          <option value="admin">Admins</option>
-          <option value="member">Members</option>
-        </select>
+          options={roleLabels}
+          onChange={setRoleFilter}
+        />
       </div>
       {notice && (
         <p role="status" className="text-success">
@@ -164,7 +249,7 @@ export function People({ id, role }: { id: string; role: string }) {
           return (
             <li
               key={member.id}
-              className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+              className="-mx-2 grid rounded-lg px-2 transition-colors hover:bg-white/90 focus-within:bg-white/90 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
               <Avatar name={member.user.name} image={member.user.image} className="size-9" />
               <div className="min-w-0">
@@ -189,16 +274,13 @@ export function People({ id, role }: { id: string; role: string }) {
                 )}
                 {edit ? (
                   <>
-                    <select
-                      aria-label={`Role for ${member.user.email}`}
-                      className="w-auto min-h-8 rounded-full bg-soft py-1 text-[13px] font-medium pointer-coarse:min-h-10"
+                    <RoleSelect<Role>
+                      compact
+                      label={`Role for ${member.user.email}`}
                       value={member.role}
-                      onChange={(e) => setChange({ member, action: e.target.value as Role })}
-                    >
-                      <option value="member">Member</option>
-                      <option value="admin">Admin</option>
-                      {owner && <option value="owner">Owner</option>}
-                    </select>
+                      options={owner ? memberRoles : inviteRoles}
+                      onChange={(action) => setChange({ member, action })}
+                    />
                     <Button
                       variant="danger"
                       aria-label={`Remove ${member.user.email}`}
@@ -234,21 +316,14 @@ export function People({ id, role }: { id: string; role: string }) {
             variant="text"
             onClick={() => {
               setSearch('')
-              setRoleFilter('')
+              setRoleFilter('all')
             }}
           >
             Clear filters
           </Button>
         </div>
       )}
-      <details className="rounded-xl bg-soft p-4 text-[13px] leading-relaxed">
-        <summary className="cursor-pointer font-semibold">What can each role do?</summary>
-        <p className="mt-2">
-          Members can work on boards. Admins can also manage settings, invite people and change
-          member and admin roles. Owners can grant and revoke ownership. The last owner must promote
-          another owner before leaving.
-        </p>
-      </details>
+
       {review !== undefined && (
         <MemberWork
           organizationId={id}
@@ -363,6 +438,46 @@ function ConfirmChange({
   )
 }
 
+function EmptyInvitations() {
+  return (
+    <div className="flex flex-col items-center border-t border-line px-3 pt-8 pb-4 text-center">
+      <svg viewBox="0 0 216 120" className="mb-3 w-48" aria-hidden="true">
+        <ellipse cx="104" cy="108" rx="60" ry="5" fill="#252523" opacity=".06" />
+        <path
+          d="M12 70c24 24 54-12 28-15-24-3 2 46 82-9 17-12 20-17 40-20"
+          stroke="#9586bd"
+          strokeWidth="1.5"
+          strokeDasharray="3 5"
+          fill="none"
+          strokeLinecap="round"
+        />
+        <g transform="rotate(-7 102 69)" className="drop-shadow-sm">
+          <path d="M57 54l39-28q6-4 12 0l39 28v42H57Z" fill="#8c75cc" />
+          <rect x="66" y="29" width="72" height="62" rx="7" fill="white" stroke="#e5e1ed" />
+          <rect x="90" y="34" width="24" height="24" rx="6" fill="#6850ba" />
+          <image href="/mark.svg" x="94" y="38" width="16" height="16" />
+          <path d="M82 64h40m-33 6h26" stroke="#ded9ee" strokeWidth="3" strokeLinecap="round" />
+          <path d="M57 54l46 29 44-29v39q0 9-9 9H66q-9 0-9-9Z" fill="#c2b4ef" />
+          <path d="M58 98l39-23q5-3 10 0l39 23q-2 5-9 5H67q-7 0-9-5" fill="#e0d8fb" />
+        </g>
+        <path fill="#5d479e" d="M161 29l6 12 27-34Z" />
+        <path fill="#997ee2" d="M144 22l50-15-33 22Z" />
+        <path fill="#795bc5" d="M167 32l27-25-11 34Z" />
+        <path
+          d="M48 24v10m-5-5h10m119 43v8m-4-4h8"
+          stroke="#e88a46"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+        />
+      </svg>
+      <h2 className="text-base font-semibold tracking-tight">No pending invitations.</h2>
+      <p className="mt-1 max-w-xs text-[13px] leading-5 text-muted">
+        Invitations stay here until they’re accepted, revoked or expire.
+      </p>
+    </div>
+  )
+}
+
 export function Invitations({ id, name }: { id: string; name: string }) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
@@ -444,25 +559,27 @@ export function Invitations({ id, name }: { id: string; name: string }) {
               }}
             />
           </label>
-          <label>
-            Role
-            <select
+          <div className="flex flex-col gap-1">
+            <div className="flex items-center text-[13px] font-medium">
+              Role
+              <RoleHelp />
+            </div>
+            <RoleSelect<keyof typeof inviteRoles>
+              label="Invitation role"
               value={role}
+              options={inviteRoles}
               disabled={busy}
-              onChange={(e) => setRole(e.target.value === 'admin' ? 'admin' : 'member')}
-            >
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
-            </select>
-          </label>
+              onChange={setRole}
+            />
+          </div>
           <Button type="submit" disabled={busy || !email.trim()} className="h-10">
             <Plus />
             Invite
           </Button>
         </div>
         <Hint>
-          This gives access to every board in {name}. Invitations appear in OpenBoard. To notify
-          someone by email, send the draft yourself.
+          Invitees can access every board in {name}. Invitations appear in OpenBoard. You can also
+          send the link by email.
         </Hint>
         {error}
         {notice && (
@@ -472,9 +589,11 @@ export function Invitations({ id, name }: { id: string; name: string }) {
         )}
       </PanelForm>
       <div className="space-y-3">
-        <h2 className="text-base font-semibold">
-          Pending invitations{!loading && !failed && pending.length > 0 && ` (${pending.length})`}
-        </h2>
+        {(loading || failed || pending.length > 0) && (
+          <h2 className="text-base font-semibold">
+            Pending invitations{!loading && !failed && pending.length > 0 && ` (${pending.length})`}
+          </h2>
+        )}
         {loading ? (
           <p role="status">Loading…</p>
         ) : failed ? (
@@ -482,7 +601,7 @@ export function Invitations({ id, name }: { id: string; name: string }) {
             Couldn’t load invitations. Retry
           </Button>
         ) : pending.length === 0 ? (
-          <Hint>No pending invitations.</Hint>
+          <EmptyInvitations />
         ) : (
           pending.map((invite) => (
             <Pending

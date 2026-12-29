@@ -13,16 +13,20 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
-import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as WorkRouteImport } from './routes/work'
 import { Route as ApiBoardsRouteImport } from './routes/api.boards'
 import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as InvitationsInvitationIdRouteImport } from './routes/invitations.$invitationId'
 import { Route as OrganizationsIndexRouteImport } from './routes/organizations.index'
 import { Route as OrganizationsNewRouteImport } from './routes/organizations.new'
+import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsOrganizationRouteImport } from './routes/settings.organization'
+import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api.boards.$boardId'
 import { Route as BBoardIdSettingsRouteImport } from './routes/b.$boardId_.settings'
 import { Route as OrganizationsOrganizationIdSettingsRouteImport } from './routes/organizations.$organizationId.settings'
+import { Route as SettingsOrganizationsIndexRouteImport } from './routes/settings.organizations.index'
+import { Route as SettingsOrganizationsNewRouteImport } from './routes/settings.organizations.new'
 import { Route as ApiBoardsBoardIdCoverRouteImport } from './routes/api.boards.$boardId.cover'
 import { Route as ApiBoardsBoardIdLiveRouteImport } from './routes/api.boards.$boardId.live'
 import { Route as ApiBoardsBoardIdCardsCardIdCommentsRouteImport } from './routes/api.boards.$boardId.cards.$cardId.comments'
@@ -46,11 +50,6 @@ const OnboardingRoute = OnboardingRouteImport.update({
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkRoute = WorkRouteImport.update({
@@ -83,6 +82,21 @@ const OrganizationsNewRoute = OrganizationsNewRouteImport.update({
   path: '/organizations/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsOrganizationRoute = SettingsOrganizationRouteImport.update({
+  id: '/settings/organization',
+  path: '/settings/organization',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsProfileRoute = SettingsProfileRouteImport.update({
+  id: '/settings/profile',
+  path: '/settings/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBoardsBoardIdRoute = ApiBoardsBoardIdRouteImport.update({
   id: '/$boardId',
   path: '/$boardId',
@@ -97,6 +111,18 @@ const OrganizationsOrganizationIdSettingsRoute =
   OrganizationsOrganizationIdSettingsRouteImport.update({
     id: '/organizations/$organizationId/settings',
     path: '/organizations/$organizationId/settings',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SettingsOrganizationsIndexRoute =
+  SettingsOrganizationsIndexRouteImport.update({
+    id: '/settings/organizations/',
+    path: '/settings/organizations/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SettingsOrganizationsNewRoute =
+  SettingsOrganizationsNewRouteImport.update({
+    id: '/settings/organizations/new',
+    path: '/settings/organizations/new',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiBoardsBoardIdCoverRoute = ApiBoardsBoardIdCoverRouteImport.update({
@@ -127,16 +153,20 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
-  '/settings': typeof SettingsRoute
   '/work': typeof WorkRoute
   '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/profile': typeof SettingsProfileRoute
   '/organizations/': typeof OrganizationsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
+  '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
   '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
@@ -147,16 +177,20 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
-  '/settings': typeof SettingsRoute
   '/work': typeof WorkRoute
   '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/profile': typeof SettingsProfileRoute
   '/organizations': typeof OrganizationsIndexRoute
+  '/settings': typeof SettingsIndexRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
+  '/settings/organizations': typeof SettingsOrganizationsIndexRoute
   '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
@@ -168,16 +202,20 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
-  '/settings': typeof SettingsRoute
   '/work': typeof WorkRoute
   '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/profile': typeof SettingsProfileRoute
   '/organizations/': typeof OrganizationsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId_/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
+  '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
   '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
   '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
   '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
@@ -190,16 +228,20 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/profile'
-    | '/settings'
     | '/work'
     | '/api/boards'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
+    | '/settings/organization'
+    | '/settings/profile'
     | '/organizations/'
+    | '/settings/'
     | '/api/boards/$boardId'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
+    | '/settings/organizations/new'
+    | '/settings/organizations/'
     | '/api/boards/$boardId/cover'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
@@ -210,16 +252,20 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/profile'
-    | '/settings'
     | '/work'
     | '/api/boards'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
+    | '/settings/organization'
+    | '/settings/profile'
     | '/organizations'
+    | '/settings'
     | '/api/boards/$boardId'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
+    | '/settings/organizations/new'
+    | '/settings/organizations'
     | '/api/boards/$boardId/cover'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
@@ -230,16 +276,20 @@ export interface FileRouteTypes {
     | '/login'
     | '/onboarding'
     | '/profile'
-    | '/settings'
     | '/work'
     | '/api/boards'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
+    | '/settings/organization'
+    | '/settings/profile'
     | '/organizations/'
+    | '/settings/'
     | '/api/boards/$boardId'
     | '/b/$boardId_/settings'
     | '/organizations/$organizationId/settings'
+    | '/settings/organizations/new'
+    | '/settings/organizations/'
     | '/api/boards/$boardId/cover'
     | '/api/boards/$boardId/live'
     | '/api/boards/$boardId/cards/$cardId/comments'
@@ -251,15 +301,19 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OnboardingRoute: typeof OnboardingRoute
   ProfileRoute: typeof ProfileRoute
-  SettingsRoute: typeof SettingsRoute
   WorkRoute: typeof WorkRoute
   ApiBoardsRoute: typeof ApiBoardsRouteWithChildren
   BBoardIdRoute: typeof BBoardIdRoute
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute
   OrganizationsNewRoute: typeof OrganizationsNewRoute
+  SettingsOrganizationRoute: typeof SettingsOrganizationRoute
+  SettingsProfileRoute: typeof SettingsProfileRoute
   OrganizationsIndexRoute: typeof OrganizationsIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
   BBoardIdSettingsRoute: typeof BBoardIdSettingsRoute
   OrganizationsOrganizationIdSettingsRoute: typeof OrganizationsOrganizationIdSettingsRoute
+  SettingsOrganizationsNewRoute: typeof SettingsOrganizationsNewRoute
+  SettingsOrganizationsIndexRoute: typeof SettingsOrganizationsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -290,13 +344,6 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/work': {
@@ -341,6 +388,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrganizationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/organization': {
+      id: '/settings/organization'
+      path: '/settings/organization'
+      fullPath: '/settings/organization'
+      preLoaderRoute: typeof SettingsOrganizationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/profile': {
+      id: '/settings/profile'
+      path: '/settings/profile'
+      fullPath: '/settings/profile'
+      preLoaderRoute: typeof SettingsProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/boards/$boardId': {
       id: '/api/boards/$boardId'
       path: '/$boardId'
@@ -360,6 +428,20 @@ declare module '@tanstack/react-router' {
       path: '/organizations/$organizationId/settings'
       fullPath: '/organizations/$organizationId/settings'
       preLoaderRoute: typeof OrganizationsOrganizationIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/organizations/': {
+      id: '/settings/organizations/'
+      path: '/settings/organizations'
+      fullPath: '/settings/organizations/'
+      preLoaderRoute: typeof SettingsOrganizationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/organizations/new': {
+      id: '/settings/organizations/new'
+      path: '/settings/organizations/new'
+      fullPath: '/settings/organizations/new'
+      preLoaderRoute: typeof SettingsOrganizationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/boards/$boardId/cover': {
@@ -429,16 +511,20 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OnboardingRoute: OnboardingRoute,
   ProfileRoute: ProfileRoute,
-  SettingsRoute: SettingsRoute,
   WorkRoute: WorkRoute,
   ApiBoardsRoute: ApiBoardsRouteWithChildren,
   BBoardIdRoute: BBoardIdRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
   OrganizationsNewRoute: OrganizationsNewRoute,
+  SettingsOrganizationRoute: SettingsOrganizationRoute,
+  SettingsProfileRoute: SettingsProfileRoute,
   OrganizationsIndexRoute: OrganizationsIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
   BBoardIdSettingsRoute: BBoardIdSettingsRoute,
   OrganizationsOrganizationIdSettingsRoute:
     OrganizationsOrganizationIdSettingsRoute,
+  SettingsOrganizationsNewRoute: SettingsOrganizationsNewRoute,
+  SettingsOrganizationsIndexRoute: SettingsOrganizationsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

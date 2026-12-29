@@ -1,12 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { CreateOrganizationForm } from '../components/create-organization'
-import { SettingsPage } from '../components/settings-page'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
 export const Route = createFileRoute('/organizations/new')({
-  head: () => ({ meta: [{ title: 'New organization · OpenBoard' }] }),
-  component: () => (
-    <SettingsPage title="Create organization">
-      <CreateOrganizationForm />
-    </SettingsPage>
-  ),
+  beforeLoad: () => {
+    throw redirect({ to: '/settings/organizations/new', replace: true })
+  },
 })

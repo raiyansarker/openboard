@@ -193,9 +193,8 @@ function OrganizationPicker() {
         ))}
         {selected && (
           <Link
-            to="/organizations/$organizationId/settings"
-            params={{ organizationId: selected }}
-            search={{ section: 'Members' }}
+            to="/settings/organization"
+            search={{ org: active ? undefined : selected, section: 'Members' }}
             className="mt-auto flex items-center gap-2 rounded-xl px-2 py-3 text-[13px] font-medium text-muted hover:bg-soft hover:text-ink"
           >
             <Users /> Members

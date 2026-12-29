@@ -492,8 +492,7 @@ function Share() {
             </p>
             <div className="flex flex-wrap items-center gap-3">
               <Link
-                to="/organizations/$organizationId/settings"
-                params={{ organizationId }}
+                to="/settings/organization"
                 search={{ section: 'Members' }}
                 className={buttonStyle('secondary', 'rounded-full')}
               >
@@ -501,8 +500,7 @@ function Share() {
               </Link>
               {canManage(viewer.role) && (
                 <Link
-                  to="/organizations/$organizationId/settings"
-                  params={{ organizationId }}
+                  to="/settings/organization"
                   search={{ section: 'Invitations' }}
                   className={buttonStyle('text')}
                 >

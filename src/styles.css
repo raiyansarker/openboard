@@ -157,6 +157,38 @@
   }
 }
 
+[data-settings-page] {
+  & input:is(:not([type]), [type="text"], [type="email"], [type="search"], [type="url"]),
+  & .pressable {
+    @apply rounded-full;
+  }
+  & input:enabled:not(:read-only, :focus, [aria-invalid="true"]):hover {
+    @apply border-ink/30 shadow-card;
+  }
+  & .pressable:not(:disabled):is(:focus-visible, :hover) {
+    @apply shadow-float;
+  }
+  & .pressable.bg-white:not(:disabled):is(:focus-visible, :hover) {
+    @apply border-ink/25 bg-white text-ink;
+  }
+  & .pressable.bg-charcoal:not(:disabled):is(:focus-visible, :hover) {
+    @apply bg-ink;
+  }
+  & :is(a, button:enabled).text-accent:hover {
+    @apply underline underline-offset-4;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-settings-page] .pressable {
+    transition-property: background-color, color, border-color, box-shadow, scale, translate;
+    transition-duration: 150ms;
+  }
+  [data-settings-page] .pressable:not(:disabled, :active):hover {
+    translate: 0 -2px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --default-transition-duration: 0s;
