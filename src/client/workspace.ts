@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { Card } from '../domain/model'
+import type { useSingleKeys } from './shortcuts'
 import type { useBoard } from './use-board'
 
 export type Panel =
@@ -7,7 +8,8 @@ export type Panel =
   | { kind: 'search' | 'filter' | 'help' | 'share' }
   | { kind: 'list'; id?: string }
   | { kind: 'new-card'; listId?: string }
-  | { kind: 'card' | 'move'; id: string }
+  | { kind: 'card'; id: string; comments?: 'read' | 'write' }
+  | { kind: 'move'; id: string }
   | { kind: 'delete-card' | 'delete-list' | 'delete-board'; id: string }
 
 export type Filter = { done: 'all' | 'open' | 'done'; label: string; dated: boolean }
@@ -21,12 +23,15 @@ export function matches(card: Card, filter: Filter) {
   )
 }
 
-type Workspace = ReturnType<typeof useBoard> & {
-  show: (panel: Panel | null) => void
-  notify: (message: string) => void
-  filter: Filter
-  setFilter: (filter: Filter) => void
-}
+type Workspace = ReturnType<typeof useBoard> &
+  ReturnType<typeof useSingleKeys> & {
+    show: (panel: Panel | null) => void
+    today: string
+    notify: (message: string) => void
+    notice: string
+    filter: Filter
+    setFilter: (filter: Filter) => void
+  }
 
 export const BoardContext = createContext<Workspace | null>(null)
 export function useWorkspace() {

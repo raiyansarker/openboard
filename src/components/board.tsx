@@ -1,9 +1,12 @@
+import { useHotkeys } from '@tanstack/react-hotkeys'
 import { Link } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
 import { type BoardTarget, focusItem } from '../client/board-navigation'
+import { useToday } from '../client/dates'
+import { useSingleKeys } from '../client/shortcuts'
 import { avatarColor, isAvatarColor, localProfile, useBoard } from '../client/use-board'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
@@ -34,11 +37,21 @@ import { buttonStyle, CenterPage } from './ui'
 
 export function BoardPage({ initial }: { initial: Snapshot }) {
   const live = useBoard(initial)
-  const [panel, show] = useState<Panel | null>(null)
+  const today = useToday()
+  const shortcuts = useSingleKeys()
+  useEffect(() => {
+    document.title = `${live.board.title} · OpenBoard`
+  }, [live.board.title])
+  const [panel, setPanel] = useState<Panel | null>(null)
   const [filter, setFilter] = useState(noFilter)
   const [reveal, setReveal] = useState<BoardTarget>()
   const [notice, setNotice] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const show = useCallback((next: Panel | null) => {
+    setNotice('')
+    if (next?.kind === 'card') setReveal(undefined)
+    setPanel(next)
+  }, [])
   const notify = useCallback((message: string) => {
     clearTimeout(timer.current)
     setNotice(message)
@@ -46,47 +59,53 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
   }, [])
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  useEffect(() => {
-    function shortcuts(event: KeyboardEvent) {
-      const target = event.target
-      if (
-        panel ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.altKey ||
-        !(target instanceof HTMLElement) ||
-        target.isContentEditable ||
-        target.closest('input, textarea, select, [role="menu"], [role="dialog"]') ||
-        document.querySelector('main[data-dragging=true]')
-      )
-        return
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        show({ kind: 'search' })
-      }
-      if (event.metaKey || event.ctrlKey) return
-      if (event.key.startsWith('Arrow') && (target === document.body || target.matches('main'))) {
-        const first = live.lists[0]
-        if (first) {
+  useHotkeys(
+    [
+      {
+        hotkey: { default: 'Control+K', alternates: ['Meta+K'] },
+        callback: () => show({ kind: 'search' }),
+      },
+      { hotkey: '?', callback: () => show({ kind: 'help' }) },
+      { hotkey: 'B', callback: () => show({ kind: 'boards' }) },
+      {
+        hotkey: 'N',
+        callback: (event) => {
+          const add =
+            event.target instanceof Element
+              ? event.target
+                  .closest('[data-list-id]')
+                  ?.querySelector<HTMLButtonElement>('[data-new-card]')
+              : null
+          if (add) add.click()
+          else show({ kind: 'new-card' })
+        },
+        options: { requireReset: true },
+      },
+      {
+        hotkey: { default: 'ArrowDown', alternates: ['ArrowUp', 'ArrowLeft', 'ArrowRight'] },
+        callback: (event) => {
+          const first = live.lists[0]
+          if (
+            !first ||
+            !(
+              event.target === document.body ||
+              (event.target instanceof HTMLElement && event.target.matches('main'))
+            )
+          )
+            return
           event.preventDefault()
           focusItem({ type: 'list', id: first.id })
-        }
-        return
-      }
-      if (event.key === '?') show({ kind: 'help' })
-      if (event.key === 'n') {
-        event.preventDefault()
-        const add = target
-          .closest('[data-list-id]')
-          ?.querySelector<HTMLButtonElement>('[data-new-card]')
-        if (add) add.click()
-        else show({ kind: 'new-card' })
-      }
-      if (event.key === 'b') show({ kind: 'boards' })
-    }
-    window.addEventListener('keydown', shortcuts)
-    return () => window.removeEventListener('keydown', shortcuts)
-  }, [panel, live.lists])
+        },
+        options: { preventDefault: false, stopPropagation: false },
+      },
+    ],
+    {
+      enabled: () =>
+        !panel && !document.querySelector('main[data-dragging=true], [role=menu], textarea:focus'),
+      ignoreDefaultPrevented: true,
+      ignoreInputs: true,
+    },
+  )
 
   async function submit(command: Command, files?: PhotoFiles) {
     const event = await live.submit(command, files)
@@ -128,7 +147,9 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
     )
 
   return (
-    <BoardContext value={{ ...live, submit, show, notify, filter, setFilter }}>
+    <BoardContext
+      value={{ ...live, ...shortcuts, today, submit, show, notify, notice, filter, setFilter }}
+    >
       <div
         className="isolate flex h-dvh flex-col overflow-hidden"
         style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
@@ -137,15 +158,17 @@ export function BoardPage({ initial }: { initial: Snapshot }) {
         <Toolbar boardsOpen={panel?.kind === 'boards'} />
         <Columns />
         {panel && panel.kind !== 'boards' && <Panels panel={panel} key={panel.kind} />}
-        <div
-          role="status"
-          className={twMerge(
-            'pointer-events-none fixed bottom-6 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 translate-y-3 rounded-2xl bg-charcoal px-4 py-3 text-white opacity-0 shadow-float transition-all',
-            notice && 'translate-y-0 opacity-100',
-          )}
-        >
-          {notice}
-        </div>
+        {panel?.kind !== 'card' && (
+          <div
+            role="status"
+            className={twMerge(
+              'pointer-events-none fixed bottom-6 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 translate-y-3 rounded-2xl bg-charcoal px-4 py-3 text-white opacity-0 shadow-float transition-all',
+              notice && 'translate-y-0 opacity-100',
+            )}
+          >
+            {notice}
+          </div>
+        )}
       </div>
     </BoardContext>
   )
@@ -163,17 +186,29 @@ function RailTip({ label }: { label: string }) {
 }
 
 function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
-  const { status, people, show, filter, setFilter, board } = useWorkspace()
+  const { status, people, show, filter, setFilter, board, singleKeys } = useWorkspace()
   const [mobileOpen, setMobileOpen] = useState(false)
   const filtering = filter.done !== 'all' || !!filter.label || filter.dated
   const actions = [
-    { label: 'All boards', Icon: Home, panel: 'boards' },
-    { label: 'Search cards', Icon: Search, panel: 'search' },
+    { label: 'All boards', Icon: Home, panel: 'boards', keys: singleKeys ? 'B' : undefined },
+    { label: 'Search cards', Icon: Search, panel: 'search', keys: 'Control+K Meta+K' },
     { label: 'Filter cards', Icon: Filter, panel: 'filter' },
-    { label: 'New card', Icon: PlusSquare, panel: 'new-card', divider: true },
+    {
+      label: 'New card',
+      Icon: PlusSquare,
+      panel: 'new-card',
+      keys: singleKeys ? 'N' : undefined,
+      divider: true,
+    },
     { label: 'New list', Icon: ListPlus, panel: 'list' },
     { label: 'Board settings', Icon: Sliders, to: '/b/$boardId/settings' },
-    { label: 'Help & shortcuts', Icon: HelpIcon, panel: 'help', divider: true },
+    {
+      label: 'Help & shortcuts',
+      Icon: HelpIcon,
+      panel: 'help',
+      keys: singleKeys ? '?' : undefined,
+      divider: true,
+    },
   ] as const
   return (
     <>
@@ -254,6 +289,8 @@ function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
                   (item.panel === 'boards' && boardsOpen) ||
                   undefined
                 }
+                data-new-card={item.panel === 'new-card' || undefined}
+                aria-keyshortcuts={'keys' in item ? item.keys : undefined}
                 data-board-toggle={item.panel === 'boards' || undefined}
                 aria-expanded={item.panel === 'boards' ? boardsOpen : undefined}
                 onClick={() => {

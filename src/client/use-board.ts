@@ -243,10 +243,6 @@ export function useBoard(initial: Snapshot) {
     }
   }, [boardId, receive])
 
-  useEffect(() => {
-    document.title = `${state.board.title} · OpenBoard`
-  }, [state.board.title])
-
   const submit = useCallback(
     async (command: Command, files?: PhotoFiles) => {
       const event = await api.change(boardId, command, files)
