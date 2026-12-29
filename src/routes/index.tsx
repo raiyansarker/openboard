@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { boardSurface, pictureUrl } from '../components/board-design'
 import { BoardMark, NewBoard } from '../components/boards'
 import {
@@ -8,19 +8,17 @@ import {
   ChevronDown,
   Copy,
   HelpIcon,
-  ListTodo,
   MoreHorizontal,
   Plus,
   PlusSquare,
   Search,
   SettingsIcon,
-  Users,
 } from '../components/icons'
 import { InvitationInbox } from '../components/invitations'
 import { Modal } from '../components/primitives'
-import { RailTip, railItem, ToolRail } from '../components/tool-rail'
+import { RailTip, railItem } from '../components/tool-rail'
 import { Button } from '../components/ui'
-import { WorkspaceMenus } from '../components/workspace-menus'
+import { useNavigationSlots } from '../components/workspace-layout'
 import { listPalette } from '../domain/model'
 import { boardDirectory } from '../server/queries'
 
@@ -33,13 +31,22 @@ export const Route = createFileRoute('/')({
 type GalleryBoard = Awaited<ReturnType<typeof boardDirectory>>[number]
 
 function WorkspaceHome() {
-  const { organizationId } = Route.useRouteContext()
   const hydrated = useHydrated()
   const boards = Route.useLoaderData()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('recent')
   const [panel, setPanel] = useState<'create' | 'help' | null>(null)
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const { rail, close, home } = useNavigationSlots()
+  useLayoutEffect(() => {
+    home.current = () => {
+      setSearch('')
+      setSort('recent')
+      window.scrollTo(0, 0)
+    }
+    return () => {
+      home.current = null
+    }
+  }, [home])
   const input = useRef<HTMLInputElement>(null)
   const visible = boards.filter((board) =>
     board.title.toLowerCase().includes(search.trim().toLowerCase()),
@@ -51,52 +58,25 @@ function WorkspaceHome() {
     { label: 'Workspace help', Icon: HelpIcon, run: () => setPanel('help') },
   ]
   return (
-    <div className="min-h-dvh font-account">
-      <header className="grid h-16 grid-cols-[1fr_auto_1fr] items-center px-3.5 md:h-19 md:px-5">
-        <ToolRail
-          scope="Workspace"
-          onHome={() => {
-            setSearch('')
-            setSort('recent')
-            window.scrollTo(0, 0)
-          }}
-          mobileOpen={mobileOpen}
-          setMobileOpen={setMobileOpen}
-        >
-          {actions.map(({ label, Icon, run }, i) => (
-            <div key={label} className="flex flex-col items-center">
-              {i === 2 && (
-                <>
-                  <div className="my-2 h-px w-7 bg-white/15" />
-                  <Link
-                    to="/settings"
-                    className={railItem}
-                    aria-label="Workspace settings"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <SettingsIcon size={18} />
-                    <RailTip label="Workspace settings" />
-                  </Link>
-                </>
-              )}
-              <button
-                className={railItem}
-                type="button"
-                aria-label={label}
-                disabled={!hydrated}
-                onClick={() => {
-                  setMobileOpen(false)
-                  run()
-                }}
-              >
-                <Icon size={18} />
-                <RailTip label={label} />
-              </button>
-            </div>
-          ))}
-        </ToolRail>
-        <WorkspaceMenus />
-      </header>
+    <div className="font-account">
+      {rail(
+        actions.map(({ label, Icon, run }) => (
+          <button
+            key={label}
+            className={railItem}
+            type="button"
+            aria-label={label}
+            disabled={!hydrated}
+            onClick={() => {
+              close()
+              run()
+            }}
+          >
+            <Icon size={18} />
+            <RailTip label={label} />
+          </button>
+        )),
+      )}
       <main className="mx-auto max-w-[1240px] px-4 pt-6 pb-14 sm:px-8 md:px-20 md:pt-12">
         <InvitationInbox />
         <div className="mb-5 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto_auto] board:grid-cols-[auto_1fr_auto_auto]">
@@ -106,38 +86,7 @@ function WorkspaceHome() {
               {boards.length}
             </span>
           </h1>
-          {organizationId && (
-            <nav
-              aria-label="Organization"
-              className="col-span-full row-start-3 flex flex-wrap items-center text-[13px] font-semibold text-muted sm:row-start-2 board:col-span-1 board:col-start-2 board:row-start-1 max-board:-ml-2 [&_a]:max-sm:gap-1 [&_a]:max-sm:px-2"
-            >
-              <Link
-                to="/work"
-                className="flex items-center gap-2 rounded-full px-3 py-2 hover:bg-white hover:text-ink"
-              >
-                <ListTodo /> My work
-              </Link>
-              <Link
-                to="/organizations/$organizationId/settings"
-                params={{ organizationId }}
-                search={{ section: 'Members' }}
-                className="flex items-center gap-2 rounded-full px-3 py-2 hover:bg-white hover:text-ink"
-              >
-                <Users /> Members
-              </Link>
-              <Link
-                to="/organizations/$organizationId/settings"
-                params={{ organizationId }}
-                aria-label="Organization settings"
-                className="flex items-center gap-2 rounded-full px-3 py-2 hover:bg-white hover:text-ink"
-              >
-                <SettingsIcon />
-                <span className="sm:hidden">Settings</span>
-                <span className="hidden sm:inline">Organization settings</span>
-              </Link>
-            </nav>
-          )}
-          <div className="col-span-full row-start-2 flex gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 board:col-start-3">
+          <div className="col-span-full row-start-2 flex gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 board:col-start-2">
             <label className="relative flex-1">
               <Search className="absolute top-1/2 -translate-y-1/2 left-3.5 text-muted" />
               <input
