@@ -23,20 +23,22 @@ const groupTitle = 'mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-[
 const navRow =
   'relative flex min-h-10 items-center gap-2.5 rounded-lg px-2.5 text-sm text-muted motion-safe:transition hover:bg-white hover:text-ink hover:shadow-card focus-visible:bg-white focus-visible:text-ink [&:hover_svg]:text-accent data-[current=true]:bg-ink/[0.07] data-[current=true]:before:absolute data-[current=true]:before:left-0 data-[current=true]:before:h-4 data-[current=true]:before:w-0.5 data-[current=true]:before:rounded-full data-[current=true]:before:bg-accent data-[current=true]:font-semibold data-[current=true]:text-ink lg:min-h-9 pointer-coarse:min-h-11'
 
-export function organizationSection(requested: unknown, manage: boolean) {
-  return requested === 'Members' || (requested === 'Invitations' && manage) ? requested : 'General'
+export function organizationSection(requested: unknown, canInvite: boolean) {
+  return requested === 'Members' || (requested === 'Invitations' && canInvite)
+    ? requested
+    : 'General'
 }
 
-function SettingsNavigation({ manage }: { manage?: boolean }) {
+function SettingsNavigation({ canInvite }: { canInvite?: boolean }) {
   const { organizationId } = useRouteContext({ from: '__root__' })
-  const active = useOrganizationRole(manage === undefined ? organizationId : undefined)
-  const canInvite = manage ?? active.manage
+  const active = useOrganizationRole(canInvite === undefined ? organizationId : undefined)
+  const showInvitations = canInvite ?? active.canInvite
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false)
   const organization = pathname === '/settings/organization'
   const org = organization ? search.org : undefined
   const current = organization
-    ? organizationSection(search.section, canInvite)
+    ? organizationSection(search.section, showInvitations)
     : pathname === '/settings/profile'
       ? 'My profile'
       : pathname === '/settings'
@@ -76,7 +78,7 @@ function SettingsNavigation({ manage }: { manage?: boolean }) {
         <Users />
         Members
       </Link>
-      {canInvite && (
+      {showInvitations && (
         <Link
           to="/settings/organization"
           search={{ org, section: 'Invitations' }}
@@ -128,12 +130,12 @@ export function SettingsPage({
   title,
   children,
   action,
-  manage,
+  canInvite,
 }: {
   title: string
   children: ReactNode
   action?: ReactNode
-  manage?: boolean
+  canInvite?: boolean
 }) {
   const { data, isPending, error, refetch } = authClient.useSession()
   return (
@@ -141,7 +143,7 @@ export function SettingsPage({
       data-settings-page
       className="mx-auto w-full max-w-3xl px-4 pt-3 pb-16 font-account sm:px-8 md:pt-9 lg:grid lg:max-w-[1008px] lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-12 lg:pt-12"
     >
-      <SettingsNavigation manage={manage} />
+      <SettingsNavigation canInvite={canInvite} />
       <section className="min-w-0">
         <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-[30px] font-[670] tracking-[-0.03em] leading-tight [font-stretch:105%]">
@@ -223,7 +225,7 @@ export function PhotoField({
           name={name}
           image={value}
           square={square}
-          className={square ? 'size-20 rounded-2xl text-3xl' : 'size-16 sm:size-20 text-2xl'}
+          className={square ? 'size-20 text-3xl' : 'size-16 sm:size-20 text-2xl'}
         />
         <div className="min-w-0">
           {!square && (

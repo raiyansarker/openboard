@@ -21,6 +21,7 @@ import {
   listIcons,
   listPalette,
 } from '../domain/model'
+import { can } from '../domain/permissions'
 import {
   ArrowLeft,
   ArrowRight,
@@ -217,7 +218,7 @@ export function ListMenu({
   move: (index: number) => void
   disabled: boolean
 }) {
-  const { show, lists, submit, notify } = useWorkspace()
+  const { show, lists, submit, notify, viewer } = useWorkspace()
   const index = lists.findIndex((entry) => entry.id === list.id)
   function change(patch: Partial<Appearance>) {
     void submit({ type: 'list.update', id: list.id, ...patch }).catch((error) =>
@@ -268,14 +269,18 @@ export function ListMenu({
             </MenuItem>
           </>
         )}
-        <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
-        <MenuItem
-          className="list-action text-danger data-highlighted:bg-rose-50"
-          destructive
-          onSelect={() => show({ kind: 'delete-list', id: list.id })}
-        >
-          <Trash size={16} /> Delete list
-        </MenuItem>
+        {can(viewer.role, 'list.delete') && (
+          <>
+            <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
+            <MenuItem
+              className="list-action text-danger data-highlighted:bg-rose-50"
+              destructive
+              onSelect={() => show({ kind: 'delete-list', id: list.id })}
+            >
+              <Trash size={16} /> Delete list
+            </MenuItem>
+          </>
+        )}
       </MenuContent>
     </Menu>
   )

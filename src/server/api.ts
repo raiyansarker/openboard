@@ -3,6 +3,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import type { ZodType } from 'zod'
 import { createBoard, directory, loadBoard, loadComments } from '../db/boards'
 import { boardCommand, type Command, createBoardInput, id } from '../domain/commands'
+import { can } from '../domain/permissions'
 import { type PhotoUpload, photosIn, type RichDocument } from '../domain/rich-text'
 import { cacheUploads } from './photos'
 import { canAccessBoard, currentWorkspace } from './scope'
@@ -111,25 +112,27 @@ async function parseCommand(
 // The active team lives on the session and can change in another tab. This
 // optional precondition never lets a caller choose the scope of a request.
 async function directoryScope(request: Request) {
-  const { organizationId } = await currentWorkspace()
+  const workspace = await currentWorkspace()
   const expected = request.headers.get('X-OpenBoard-Organization')
-  return expected !== null && expected !== organizationId
+  return expected !== null && expected !== workspace.organizationId
     ? json({ error: 'Your active organization changed. Reload this page before continuing.' }, 409)
-    : organizationId
+    : workspace
 }
 
 export async function listBoards(request: Request) {
   const scope = await directoryScope(request)
-  return scope instanceof Response ? scope : json(await directory(drizzle(env.DB), scope))
+  return scope instanceof Response
+    ? scope
+    : json(await directory(drizzle(env.DB), scope.organizationId))
 }
 
 export async function newBoard(request: Request) {
   const input = await parseJson(request, createBoardInput)
   if (input instanceof Response) return input
   const scope = await directoryScope(request)
-  return scope instanceof Response
-    ? scope
-    : json(await createBoard(drizzle(env.DB), input, scope), 201)
+  if (scope instanceof Response) return scope
+  if (!can(scope.role, 'board.create')) return json({ error: 'Cannot create boards.' }, 403)
+  return json(await createBoard(drizzle(env.DB), input, scope.organizationId), 201)
 }
 
 export async function readBoard(boardId: string) {

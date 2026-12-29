@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Plus, Search } from '../components/icons'
-import { canManage, OrganizationEntry } from '../components/organization-entry'
+import { OrganizationEntry } from '../components/organization-entry'
 import { SettingsPage } from '../components/settings-page'
 import { Button, buttonStyle } from '../components/ui'
+import { can } from '../domain/permissions'
 import { organizationDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/settings/organizations/')({
@@ -23,7 +24,10 @@ function Organizations() {
   return (
     <SettingsPage
       title="Organizations"
-      manage={canManage(organizations.find((org) => org.id === organizationId)?.role ?? '')}
+      canInvite={can(
+        organizations.find((org) => org.id === organizationId)?.role,
+        'invitation.create',
+      )}
       action={
         <Link to="/settings/organizations/new" className={buttonStyle('primary', 'rounded-full')}>
           <Plus />

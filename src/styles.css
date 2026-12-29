@@ -226,6 +226,15 @@
 .switcher {
   --picker-width: min(22rem, calc(100vw - 1.5rem));
   --pill-height: 2.25rem;
+  --pill-lift: 0px;
+}
+.switcher[data-expanded="true"] {
+  --pill-lift: 6px;
+}
+@media (width >= 48rem) {
+  .switcher[data-expanded="true"] {
+    --pill-lift: 9px;
+  }
 }
 .switcher[data-board="true"] {
   --picker-width: min(35rem, calc(100vw - 1.5rem));
@@ -249,30 +258,23 @@
 }
 .switcher-shell {
   position: absolute;
-  top: 0;
+  top: calc(-1 * var(--pill-lift));
   left: 50%;
   translate: -50% 0;
   width: 100%;
-  padding-top: var(--pill-height);
+  max-width: calc(100vw - 0.5rem);
   overflow: hidden;
   border-radius: calc(var(--pill-height) / 2);
   background: var(--color-charcoal);
-  box-shadow: var(--shadow-float);
 }
 .switcher[data-expanded="true"] .switcher-shell {
   width: max(100%, var(--picker-width));
-  border-radius: 30px;
-  background: #1e1e20;
-  box-shadow:
-    0 16px 40px #15151a33,
-    0 4px 12px #15151a1a,
-    inset 0 1px #ffffff21;
 }
 .switcher-body {
   position: relative;
   left: 50%;
   translate: -50% 0;
-  width: max(calc(100% - 10px), calc(var(--picker-width) - 10px));
+  width: calc(100% - 10px);
   margin-bottom: 8px;
   color-scheme: dark;
   color: #fafafa;
@@ -297,12 +299,106 @@
   background: #c7baff;
   color: #1e1e20;
 }
+.workspace-rail :focus-visible {
+  outline-offset: -2px;
+}
+.workspace-rail {
+  --rail-size: 2.25rem;
+  width: calc(var(--rail-size) + 0.75rem);
+  max-height: 94dvh;
+}
+.rail-surface {
+  height: 100%;
+}
+.rail-contents {
+  max-height: 94dvh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.rail-action {
+  height: var(--rail-size);
+  justify-content: center;
+}
+/* Fixed positioning lets tips escape the scrollable rail. Flex alignment
+   keeps each tip level with its icon as the rail changes height. */
+.rail-label {
+  position: fixed;
+  left: 4.75rem;
+  width: max-content;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  border-radius: 8px;
+  background: var(--color-ink);
+  color: white;
+  padding: 6px 10px;
+  font-size: 13px;
+  font-weight: 550;
+}
+@media (width < 48rem), (pointer: coarse) {
+  .workspace-rail {
+    --rail-size: 2.5rem;
+  }
+}
+@media (hover: hover) {
+  .rail-action:hover .rail-label {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 240ms;
+  }
+}
+.rail-action:focus-visible .rail-label {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0ms;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .switcher-shell {
-    transition:
-      width 340ms cubic-bezier(0.22, 0.82, 0.22, 1),
-      border-radius 220ms,
-      background 180ms,
-      box-shadow 200ms;
+  .rail-label {
+    transition-property: opacity;
+    transition-duration: 110ms;
+  }
+  .workspace-arrival,
+  .rail-context > div > * {
+    animation: workspace-arrive 240ms ease-out;
+  }
+}
+@keyframes workspace-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+@media (width < 48rem) {
+  .workspace-rail[data-open="false"] {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .workspace-rail[data-open="false"] .rail-surface {
+    height: 40px;
+    opacity: 0;
+  }
+  .workspace-rail[data-open="false"] .rail-contents {
+    visibility: hidden;
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .workspace-rail[data-open="false"] {
+      transition: visibility 0s 280ms;
+    }
+    .rail-surface {
+      transition: opacity 110ms;
+    }
+    .rail-contents {
+      transition: opacity 140ms 65ms;
+    }
+    .workspace-rail[data-open="false"] .rail-surface {
+      transition: opacity 105ms 175ms;
+    }
+    .workspace-rail[data-open="false"] .rail-contents {
+      transition:
+        opacity 85ms,
+        visibility 0s 85ms;
+    }
   }
 }

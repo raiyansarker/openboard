@@ -2,11 +2,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from '../client/api'
 import { submitOnShortcut } from '../client/shortcuts'
+import { useResolveMembers } from '../client/use-board-roster'
 import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
-import { avatarColor, initials, listPalette, reactions } from '../domain/model'
+import { reactions } from '../domain/model'
+import { can, ownsComment } from '../domain/permissions'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
+import { MemberMark } from './card-face'
 import { AddReaction, ChevronDown, Message, Reply as ReplyIcon, Send, Trash } from './icons'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
@@ -121,40 +124,46 @@ const timestamp = new Intl.DateTimeFormat('en-US', {
 })
 
 function Comment({ comment, replies = [] }: { comment: CardComment; replies?: CardComment[] }) {
-  const { submit, board } = useWorkspace()
+  const { submit, board, roster, viewer } = useWorkspace()
   const { busy, run, error } = useOperation()
   const [confirm, setConfirm] = useState(false)
   const [replying, setReplying] = useState(false)
   const thread = replies.length > 0
+  const deletable = can(viewer.role, 'comment.delete') && ownsComment(viewer.id, comment.memberId)
   const [expanded, setExpanded] = useState(true)
   return (
     <article className="flex items-start gap-2.5 sm:gap-3">
-      <span
-        aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white sm:size-8"
-        style={{ backgroundColor: listPalette[avatarColor(comment.author)] }}
-      >
-        {initials(comment.author)}
-      </span>
+      <MemberMark
+        id={comment.memberId ?? comment.author}
+        person={comment.memberId ? roster.members?.get(comment.memberId) : undefined}
+        signature={comment.author}
+      />
       <div className="min-w-0 flex-1">
-        <header className="group flex min-h-7 items-center gap-2">
-          <strong className="truncate text-sm font-semibold" title={comment.author}>
-            {comment.author}
-          </strong>
-          <time
-            dateTime={new Date(comment.createdAt).toISOString()}
-            className="shrink-0 text-[11px] text-muted sm:text-xs"
-          >
-            {timestamp.format(comment.createdAt)}
-          </time>
-          <Button
-            variant="danger"
-            className="ml-auto size-7 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100"
-            aria-label="Delete comment"
-            onClick={() => setConfirm(true)}
-          >
-            <Trash size={14} />
-          </Button>
+        <header className="group flex items-start gap-2">
+          <span className="min-w-0 flex-1">
+            <strong
+              className="block truncate text-sm font-semibold leading-5"
+              title={comment.author}
+            >
+              {comment.author}
+            </strong>
+            <time
+              dateTime={new Date(comment.createdAt).toISOString()}
+              className="block text-[11px] leading-4 text-muted sm:text-xs"
+            >
+              {timestamp.format(comment.createdAt)}
+            </time>
+          </span>
+          {deletable && (
+            <Button
+              variant="danger"
+              className="ml-auto size-7 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100"
+              aria-label="Delete comment"
+              onClick={() => setConfirm(true)}
+            >
+              <Trash size={14} />
+            </Button>
+          )}
         </header>
         <div className="mt-0.5">
           <RichContent
@@ -188,7 +197,7 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
             </Button>
           )}
         </div>
-        {confirm && (
+        {deletable && confirm && (
           <div className="mt-2 flex items-center gap-3 text-xs">
             <button
               type="button"
@@ -200,8 +209,9 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
                 })
               }
             >
-              {thread ? 'Delete the thread' : 'Delete for everyone'}
+              Delete for everyone
             </button>
+            {thread && <span>Replies will stay.</span>}
             <button type="button" onClick={() => setConfirm(false)}>
               Cancel
             </button>
@@ -366,6 +376,12 @@ export function Discussion({
   // first, while roots stay newest first. A reply whose root has scrolled onto
   // an earlier page stands on its own rather than disappearing.
   const items = page?.items ?? []
+  const { roster } = useWorkspace()
+  useResolveMembers(
+    roster.members,
+    roster.refresh,
+    items.map((item) => item.memberId),
+  )
   const present = new Set(items.map((comment) => comment.id))
   const roots: CardComment[] = []
   const threads = new Map<string, CardComment[]>()
@@ -396,11 +412,8 @@ export function Discussion({
   }
 
   return (
-    <aside
-      aria-label="Comments"
-      className="flex h-full min-h-0 flex-col bg-soft sheet:border-l sheet:border-line"
-    >
-      <h3 className="hidden shrink-0 items-center gap-2 px-6 pt-6 pb-3 text-base font-[660] tracking-tight sheet:flex">
+    <aside aria-label="Comments" className="flex h-full min-h-0 flex-col bg-soft">
+      <h3 className="hidden shrink-0 items-center gap-2 px-6 pt-1 pb-3 text-base font-[660] tracking-tight sheet:flex">
         <Message size={17} className="text-muted" /> Comments
         <span className="comment-count font-sans">{commentCount}</span>
       </h3>

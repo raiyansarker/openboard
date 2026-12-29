@@ -7,11 +7,11 @@ import { authClient } from '../client/auth-client'
 import { navigateResults } from '../client/shortcuts'
 import { useWorkspace } from '../client/workspace'
 import { type Board, listPalette, workflowLists } from '../domain/model'
+import { can } from '../domain/permissions'
 import { pickerBoards } from '../server/queries'
 import { pictureUrl } from './board-design'
 import { ArrowLeft, ArrowRight, Check, Folder, Plus, Search, Users } from './icons'
 import { useOperation } from './primitives'
-import { Switcher } from './switcher'
 import { Button, CheckLine, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
@@ -23,7 +23,8 @@ export function NewBoard({
   suggestedName?: string
 }) {
   const navigate = useNavigate()
-  const { organizationId } = useRouteContext({ from: '__root__' })
+  const { organizationId, viewer } = useRouteContext({ from: '__root__' })
+  const canCreate = can(viewer?.role, 'board.create')
   const { data } = authClient.useListOrganizations()
   const team = data?.find((item) => item.id === organizationId)
   const { run, error, busy } = useOperation()
@@ -34,7 +35,7 @@ export function NewBoard({
       className="gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!title.trim() || !organizationId) return
+        if (!canCreate || !title.trim() || !organizationId) return
         void run(async () => {
           const { board } = await api.create(
             { title, template: blank ? 'blank' : 'kanban' },
@@ -91,7 +92,7 @@ export function NewBoard({
             Cancel
           </Button>
         )}
-        <Button type="submit" disabled={!title.trim() || busy}>
+        <Button type="submit" disabled={!canCreate || !title.trim() || busy}>
           <Plus size={16} /> {busy ? 'Creating…' : 'Create board'}
         </Button>
       </div>
@@ -110,30 +111,7 @@ export function BoardMark({ board, className }: { board: Board; className?: stri
   )
 }
 
-export function BoardSwitcher({ open }: { open: boolean }) {
-  const { board, show } = useWorkspace()
-  return (
-    <Switcher
-      board
-      open={open}
-      onChange={(next) => show(next ? { kind: 'boards' } : null)}
-      label={`Switch boards, current board: ${board.title}`}
-      title={
-        <>
-          <span className="hidden font-display font-medium text-white/80 sm:inline">OpenBoard</span>
-          <span aria-hidden="true" className="hidden text-white/45 sm:inline">
-            /
-          </span>
-          <span className="truncate text-sm font-semibold">{board.title}</span>
-        </>
-      }
-    >
-      <OrganizationPicker />
-    </Switcher>
-  )
-}
-
-function OrganizationPicker() {
+export function OrganizationPicker() {
   const { organizationId } = useRouteContext({ from: '__root__' })
   const { data, error: loadError, refetch } = authClient.useListOrganizations()
   const [selection, setSelection] = useState<string>()
@@ -147,12 +125,6 @@ function OrganizationPicker() {
   }, [browsing])
   const active = selected === organizationId
   const present = useIsPresent()
-  useEffect(() => {
-    if (!present) {
-      setSelection(undefined)
-      setBrowsing(false)
-    }
-  }, [present])
   const name = data?.find((o) => o.id === selected)?.name
   return (
     <div inert={!present || switching} className="flex min-h-0 flex-col sm:flex-row">
@@ -185,7 +157,7 @@ function OrganizationPicker() {
               square
               name={org.name}
               image={org.logo}
-              className="size-6 rounded-lg text-xs text-violet-800"
+              className="size-6 text-xs text-violet-800"
             />
             <span className="truncate max-w-36">{org.name}</span>
             {organizationId === org.id && <Check className="ml-auto text-accent" size={14} />}
@@ -358,11 +330,7 @@ function BoardPicker({ name, organizationId }: { name?: string; organizationId: 
   }, [attempt, organizationId])
 
   useEffect(() => {
-    if (!present) {
-      setCreating(false)
-      setQuery('')
-      return
-    }
+    if (!present) return
     // Don't cover the board list with the on-screen keyboard on phones.
     const focus =
       creating || !matchMedia('(pointer: coarse)').matches

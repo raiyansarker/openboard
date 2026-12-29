@@ -35,11 +35,11 @@ function OrganizationSettings() {
 function OrganizationPage({ id }: { id: string }) {
   const access = useOrganizationRole(id)
   const { section: requested } = Route.useSearch()
-  const section = organizationSection(requested, access.manage)
+  const section = organizationSection(requested, access.canInvite)
   return (
     <SettingsPage
       title={section === 'General' ? 'Organization settings' : section}
-      manage={access.manage}
+      canInvite={access.canInvite}
     >
       <OrganizationDetails id={id} section={section} {...access} />
     </SettingsPage>
@@ -50,6 +50,7 @@ function OrganizationDetails({
   id,
   role,
   manage,
+  canInvite,
   retry,
   section,
 }: { id: string; section: 'General' | 'Members' | 'Invitations' } & ReturnType<
@@ -78,7 +79,7 @@ function OrganizationDetails({
     <>
       <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-line pb-5">
         {(!manage || section !== 'General') && (
-          <Avatar square name={org.name} image={org.logo} className="size-11 rounded-xl text-lg" />
+          <Avatar square name={org.name} image={org.logo} className="size-11 text-lg" />
         )}
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold" title={org.name}>
@@ -93,8 +94,8 @@ function OrganizationDetails({
       </div>
       {section === 'Members' ? (
         <People id={id} role={role} />
-      ) : section === 'Invitations' && manage ? (
-        <Invitations id={id} name={org.name} />
+      ) : section === 'Invitations' && canInvite ? (
+        <Invitations role={role} id={id} name={org.name} />
       ) : manage ? (
         <OrganizationForm organization={org} />
       ) : (

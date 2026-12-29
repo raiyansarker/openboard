@@ -214,7 +214,7 @@ test('phone layout has a collapsible rail and usable card editor', async ({
     true,
   )
   await button(page, 'Share board').click()
-  await expect(page.getByLabel('Board link')).toHaveValue(page.url())
+  await expect(button(page, 'Copy link')).toBeVisible()
 })
 
 test('rich descriptions and live formatted comments are independent', async ({
@@ -273,8 +273,10 @@ test('rich descriptions and live formatted comments are independent', async ({
   await expect(description.locator('li')).toHaveText('First step')
   await expect(page.getByText('Add a description…')).toHaveCount(0)
   await expect(dialog.locator('article em')).toHaveText('One more idea')
-  await button(page, 'Delete comment').click()
-  await button(page, 'Delete for everyone').click()
+  await expect(button(page, 'Delete comment')).toHaveCount(0)
+  await button(other, 'Delete comment').click()
+  await button(other, 'Delete for everyone').click()
+  await expect(page.getByText('No comments yet.')).toBeVisible()
   await expect(other.getByText('No comments yet.')).toBeVisible()
   await other.close()
 })
@@ -584,7 +586,7 @@ test('a comment takes a reaction and toggles it off again', async ({
   await expect(sheet.getByRole('button', { name: /^👍/ })).toHaveCount(0)
 })
 
-test('a reply threads under its comment and leaves with the thread', async ({
+test('a reply survives deletion of its parent comment', async ({
   page,
   initial,
   change,
@@ -617,8 +619,10 @@ test('a reply threads under its comment and leaves with the thread', async ({
     (await snapshot()).cards.find((c) => c.title === 'Thread here')?.commentCount
   await expect.poll(count).toBe(2)
   await sheet.getByRole('button', { name: 'Delete comment' }).first().click()
-  await sheet.getByRole('button', { name: 'Delete the thread' }).click()
-  await expect.poll(count).toBe(0)
+  await sheet.getByRole('button', { name: 'Delete for everyone' }).click()
+  await expect.poll(count).toBe(1)
+  await expect(sheet.getByText('Nice work')).toHaveCount(0)
+  await expect(sheet.getByText('On it')).toBeVisible()
 })
 
 test('long board names keep the phone switcher centered and reachable', async ({

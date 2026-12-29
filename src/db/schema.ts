@@ -103,6 +103,8 @@ export const comments = sqliteTable(
       .notNull()
       .references(() => cards.id, { onDelete: 'cascade' }),
     author: text('author').notNull(),
+    // Older comments have only a display signature, which is not unique.
+    memberId: text('member_id'),
     body: text('body', { mode: 'json' }).$type<RichDocument>().notNull(),
     createdAt: integer('created_at').notNull(),
     revision: integer('revision').notNull(),

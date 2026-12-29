@@ -1,15 +1,16 @@
-import { and, desc, eq, inArray, isNull, lt, ne, notInArray, or, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lt, ne, notInArray, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import type { Command } from '../domain/commands'
 import type { Board, BoardEvent, BoardList, Card, Change, Participant } from '../domain/model'
 import { between } from '../domain/order'
+import { ownsComment } from '../domain/permissions'
 import { type PhotoUpload, photosIn, plainText, type RichDocument } from '../domain/rich-text'
 import { type Database, findBoard } from './boards'
 import { boardCovers, boards, cards, comments, lists, member, photos } from './schema'
 
 export class BoardError extends Error {
   constructor(
-    readonly status: 400 | 404 | 409,
+    readonly status: 400 | 403 | 404 | 409,
     message: string,
   ) {
     super(message)
@@ -370,27 +371,20 @@ export async function mutate(
         // Threads stay one level deep, so a reply to a reply joins the root thread.
         parentId = parent.parentId ?? parent.id
       }
-      let removed = 1
-      if (!creating) {
-        const replies = await db
-          .select({ id: comments.id })
-          .from(comments)
-          .where(eq(comments.parentId, command.id))
-        removed += replies.length
-      }
       const patch = {
-        commentCount: Math.max(0, existing.commentCount + (creating ? 1 : -removed)),
+        commentCount: Math.max(0, existing.commentCount + (creating ? 1 : -1)),
         commentsRevision: board.revision,
       }
       let write: BatchItem<'sqlite'>
-      let attachments: BatchItem<'sqlite'>[] = []
+      let relatedWrites: BatchItem<'sqlite'>[] = []
       if (creating) {
         const commentId = crypto.randomUUID()
-        attachments = await photoWrites(existing.id, commentId, command.body)
+        relatedWrites = await photoWrites(existing.id, commentId, command.body)
         write = db.insert(comments).values({
           id: commentId,
           cardId: existing.id,
           author: command.author ?? actor.name,
+          memberId: actor.id,
           body: command.body,
           createdAt: board.updatedAt,
           revision: board.revision,
@@ -398,20 +392,29 @@ export async function mutate(
         })
       } else {
         const match = and(eq(comments.id, command.id), eq(comments.cardId, existing.id))
-        const comment = await db.select({ id: comments.id }).from(comments).where(match).get()
+        const comment = await db
+          .select({ memberId: comments.memberId })
+          .from(comments)
+          .where(match)
+          .get()
         if (!comment) throw new BoardError(404, 'Comment not found on this card.')
-        write = db
-          .delete(comments)
-          .where(
-            and(eq(comments.cardId, existing.id), or(match, eq(comments.parentId, command.id))),
-          )
+        if (!ownsComment(actor.id, comment.memberId)) {
+          throw new BoardError(403, 'You can only delete your own comments.')
+        }
+        write = db.delete(comments).where(and(match, eq(comments.memberId, actor.id)))
+        relatedWrites = [
+          db
+            .update(comments)
+            .set({ parentId: null })
+            .where(and(eq(comments.cardId, existing.id), eq(comments.parentId, command.id))),
+        ]
       }
       // Keep the discussion cursor separate from the card editor's content version.
       return commit(
         { kind: 'card.put', card: { ...existing, ...patch } },
         write,
         db.update(cards).set(patch).where(cardMatch(existing.id)),
-        ...attachments,
+        ...relatedWrites,
       )
     }
     case 'comment.react': {

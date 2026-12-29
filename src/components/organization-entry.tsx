@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
+import { can } from '../domain/permissions'
 import type { organizationDirectory } from '../server/queries'
 import { ArrowRight, SettingsIcon } from './icons'
 import { useOperation } from './primitives'
@@ -27,11 +28,12 @@ export function useOrganizationRole(id?: string | null) {
       current = false
     }
   }, [id, attempt])
-  return { role, manage: !!role && canManage(role), retry: () => setAttempt((n) => n + 1) }
-}
-
-export function canManage(role: string) {
-  return role.split(',').some((value) => value === 'admin' || value === 'owner')
+  return {
+    role,
+    manage: can(role, 'organization.update'),
+    canInvite: can(role, 'invitation.create'),
+    retry: () => setAttempt((n) => n + 1),
+  }
 }
 
 export function OpenOrganization({ id, name }: { id: string; name: string }) {
@@ -70,7 +72,7 @@ export function OrganizationEntry({ org, active }: { org: Summary; active: boole
   return (
     <div className="relative -mx-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-3 py-3 motion-safe:transition has-[a:hover]:bg-white has-[a:hover]:shadow-card has-[a:focus-visible]:bg-white sm:flex-nowrap">
       <div className="flex w-full min-w-0 items-start gap-3 sm:flex-1">
-        <Avatar square name={org.name} image={org.logo} className="size-11 rounded-xl text-lg" />
+        <Avatar square name={org.name} image={org.logo} className="size-11 text-lg" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <strong className="truncate text-base font-semibold" title={org.name}>

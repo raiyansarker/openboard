@@ -1,3 +1,4 @@
+import { useBlocker } from '@tanstack/react-router'
 import {
   Dialog,
   DialogBackdrop,
@@ -42,20 +43,26 @@ export function Modal({
   className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<(leave: boolean) => void>()
+  const saving = () => !!ref.current?.querySelector('[data-saving]')
+  const dirty = () => !!ref.current?.querySelector('[data-draft], [data-unsent]')
   function dismiss() {
-    if (protectDraft && ref.current?.querySelector('[data-saving]')) return
-    if (protectDraft && ref.current?.querySelector('[data-draft], [data-unsent]')) setConfirm(true)
+    if (protectDraft && saving()) return
+    if (protectDraft && dirty()) setConfirm(() => (leave: boolean) => leave && onDismiss())
     else onDismiss()
   }
-  useEffect(() => {
-    if (!protectDraft) return
-    function beforeUnload(event: BeforeUnloadEvent) {
-      if (ref.current?.querySelector('[data-draft], [data-unsent]')) event.preventDefault()
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    return () => window.removeEventListener('beforeunload', beforeUnload)
-  }, [protectDraft])
+  // Browser Back/Forward can dismiss a card without closing the dialog first.
+  useBlocker({
+    disabled: !protectDraft,
+    enableBeforeUnload: () => dirty() || saving(),
+    shouldBlockFn: () => {
+      if (saving() || confirm) return true
+      if (!dirty()) return false
+      return new Promise<boolean>((block) => {
+        setConfirm(() => (leave: boolean) => block(!leave))
+      })
+    },
+  })
   useEffect(() => {
     const box = ref.current
     if (!box || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -78,13 +85,10 @@ export function Modal({
       <DialogBackdrop className="bg-ink/30 backdrop-blur-[4px]" />
       <DialogViewport
         className={twMerge(
-          'fixed inset-0 overflow-y-auto p-3 md:p-6',
-          // A wide dialog is a working sheet, not an alert: anchoring it near
-          // the top keeps the person's place on the board and stops the panel
-          // from jumping as its content grows.
+          'fixed inset-0 overflow-y-auto',
           wide
-            ? 'flex justify-center p-2 pt-[3dvh] sm:p-5 sm:pt-[5dvh] sheet:px-8 sheet:pt-[6dvh]'
-            : 'grid place-items-center',
+            ? 'flex justify-center px-2 pt-[3dvh] sm:px-5 sm:pt-[5dvh] sheet:px-8 sheet:pt-[6dvh]'
+            : 'grid place-items-center p-3 md:p-6',
         )}
       >
         <DialogContent
@@ -129,8 +133,8 @@ export function Modal({
           {confirm && (
             <ConfirmDiscard
               decide={(leave) => {
-                setConfirm(false)
-                if (leave) onDismiss()
+                setConfirm(undefined)
+                confirm(leave)
               }}
             />
           )}
@@ -210,14 +214,20 @@ export function Swatches({ value, onSelect }: { value: Color; onSelect: (c: Colo
         <button
           key={color}
           type="button"
-          className="grid h-7 place-items-center rounded-md ring-ink/60 ring-offset-2 hover:brightness-95 aria-pressed:ring-2"
-          style={{ backgroundColor: listPalette[color], color: paletteInk(color) }}
+          className={twMerge(
+            'grid h-8 place-items-center rounded-lg ring-current ring-offset-1 hover:brightness-95 aria-pressed:ring-2',
+            labelStyles[color],
+          )}
           aria-label={color}
           aria-pressed={color === value}
           title={color}
           onClick={() => onSelect(color)}
         >
-          {color === value && <Check size={15} strokeWidth={2} />}
+          {color === value ? (
+            <Check size={16} strokeWidth={2} />
+          ) : (
+            <span className="size-2.5 rounded-full bg-current" />
+          )}
         </button>
       ))}
     </div>
@@ -228,12 +238,12 @@ export function Tag({ label, removable }: { label: Label; removable?: boolean })
   return (
     <span
       className={twMerge(
-        'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px]/4 font-semibold wrap-anywhere',
+        'inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1 text-[13px]/4 font-medium',
         labelStyles[label.color],
       )}
     >
-      {label.name}
-      {removable && <Close size={13} />}
+      <span className="wrap-anywhere">{label.name}</span>
+      {removable && <Close size={14} />}
     </span>
   )
 }

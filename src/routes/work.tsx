@@ -5,20 +5,25 @@ import { dueLabel, useToday } from '../client/dates'
 import { Calendar, Check, ChevronRight, ListTodo, Search } from '../components/icons'
 import { useOperation } from '../components/primitives'
 import { Button, buttonStyle } from '../components/ui'
-import { WorkspaceHeader } from '../components/workspace-menus'
 import { listPalette } from '../domain/model'
+import { can } from '../domain/permissions'
 import { assignedCards } from '../server/queries'
 
 export const Route = createFileRoute('/work')({
   head: () => ({ meta: [{ title: 'My work · OpenBoard' }] }),
-  loader: () => assignedCards(),
+  // On Back from a card, wait for current versions before enabling completion.
+  // Otherwise a stale background read can race the first write and its refresh.
+  loader: { handler: () => assignedCards(), staleReloadMode: 'blocking' },
   component: MyWork,
 })
 
 type Assignment = Awaited<ReturnType<typeof assignedCards>>[number]
 
 function MyWork() {
+  const { viewer } = Route.useRouteContext()
+  const canUpdate = can(viewer?.role, 'card.update')
   const cards = Route.useLoaderData()
+  const refreshing = Route.useMatch({ select: (match) => !!match.isFetching })
   const router = useRouter()
   const today = useToday()
   const [search, setSearch] = useState('')
@@ -63,6 +68,7 @@ function MyWork() {
   }, [router])
 
   function toggle(card: Assignment) {
+    if (!canUpdate) return
     setNotice('')
     void run(async () => {
       try {
@@ -87,8 +93,7 @@ function MyWork() {
   }
 
   return (
-    <div className="min-h-dvh font-account">
-      <WorkspaceHeader />
+    <div className="font-account">
       <main className="mx-auto max-w-[880px] px-4 pt-5 pb-16 sm:px-7 md:pt-10">
         <h1 className="text-[30px] font-[670] tracking-[-0.03em]">My work</h1>
         <p className="mt-1 text-sm text-muted">Cards assigned to you in this organization.</p>
@@ -139,7 +144,7 @@ function MyWork() {
                       type="button"
                       className="group grid size-9 shrink-0 place-items-center rounded-full text-muted hover:bg-success/10"
                       aria-label={`Mark ${card.title} ${completed ? 'incomplete' : 'complete'}`}
-                      disabled={busy}
+                      disabled={!canUpdate || busy || refreshing}
                       onClick={() => toggle(card)}
                     >
                       <Check

@@ -140,8 +140,19 @@ test('cover previews and keyboard label choices change only the card draft', asy
   await button(page, 'Labels').click()
   await search.fill('Editorial')
   await button(page, 'orange').click()
+  const preview = page
+    .getByRole('option', { name: /Create/ })
+    .getByText('Editorial', { exact: true })
+  const style = await preview.evaluate((node) => {
+    const css = getComputedStyle(node)
+    return { fontSize: css.fontSize, height: node.parentElement?.getBoundingClientRect().height }
+  })
   await search.press('Enter')
-  await expect(button(page, 'Remove Editorial')).toBeVisible()
+  const added = button(page, 'Remove Editorial')
+  await expect(added).toBeVisible()
+  await expect(added.getByText('Editorial')).toHaveCSS('font-size', style.fontSize)
+  expect((await added.boundingBox())?.height).toBe(style.height)
+  expect((await button(page, 'Labels').boundingBox())?.height).toBe(style.height)
   await button(page, 'Cover').click()
   await button(page, 'Choose tide cover').click()
   await button(page, 'Cover').click()
@@ -349,4 +360,38 @@ test('an older reply draft survives new comments and an accidental close', async
   await button(page, 'Discard and leave').click()
   await expect(button(page, 'Thread review')).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('the card accepts several checklist items at once and protects the item limit', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await change({ type: 'card.create', title: 'Trip', listId: required(initial.lists[0]).id })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Trip').click()
+  await button(page, 'Checklist').click()
+  const entry = textbox(page, 'New checklist item')
+  await expect(entry).toBeFocused()
+  await entry.fill('Passport\n\n Tickets \nAdapter')
+  await expect(button(page, 'Add 3 items')).toBeInViewport({ ratio: 1 })
+  await button(page, 'Add 3 items').click()
+  await expect(textbox(page, 'Checklist item 2')).toHaveValue('Tickets')
+  await entry.fill('x\n'.repeat(48))
+  await expect(page.getByRole('alert')).toContainText('Only 47')
+  await expect(button(page, 'Save changes')).toBeDisabled()
+  await entry.press('Escape')
+  await expect(entry).toHaveCount(0)
+  await button(page, 'Add item').click()
+  await entry.fill('Keys')
+  await button(page, 'Save changes').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect((await snapshot()).cards[0]?.checklist.map(({ text }) => text)).toEqual([
+    'Passport',
+    'Tickets',
+    'Adapter',
+    'Keys',
+  ])
 })

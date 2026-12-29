@@ -6,11 +6,13 @@ Sign in with Google or GitHub. If you have no memberships, accept a pending invi
 
 Choose **Members** on Home to search by name, email or role. Owners and admins can select **Invite people** from the roster. On a board, open the board title and choose **Members** in the organizations pane to view the selected team.
 
-- **Members** can work on all boards in the selected organization. Use Home in the left toolbar to return to the gallery.
-- **Admins** can also edit organization settings, invite people and manage members and admins.
+- **Members** can work on all boards in the selected organization and delete cards with their discussions. Use Home in the left toolbar to return to the gallery.
+- **Admins** can also delete lists and boards, edit organization settings, invite people and manage members and admins.
 - **Owners** can also grant or remove ownership. Promote another owner before leaving if you are the only one.
 
 Under **Invitations**, enter an email and choose a role. The recipient can review the invitation in OpenBoard with the matching verified account. To contact them directly, copy the link or send the prepared email from your email app. You can revoke pending invitations here.
+
+The left navigation stays available across boards, My work, organizations and settings. Hover over an icon or use `Tab` to see its name. On a phone, open the menu at the top left. Home and individual boards include extra tools below the shared links.
 
 On Home, open your account menu and choose **Settings**. **My profile** lets you change your name or photo. **Organizations** lists your teams and links to their settings.
 
@@ -24,7 +26,11 @@ On a board, press `B` or select the board title to search. On a phone, use **Bac
 
 Open a card by its title. The number beside the arrows in the header shows your position in the list. Select an arrow or press `←` or `→` to read the previous or next visible card. If you filter the board, the arrows skip hidden cards. Save your edits before changing cards.
 
+The address bar follows the open card. Share its URL to open that card directly. When you start on the board, **Back** closes the card and **Forward** reopens the last one you viewed. Reloading keeps that card open.
+
 To go straight to a discussion, select the speech bubble on a card. Its count includes replies. On a wide screen you can edit details beside the conversation. Below 900 pixels, use **Details** and **Comments** to switch views. Both keep your draft while the card is open.
+
+Only you can delete your own comments and replies. Deleting a comment keeps its replies as separate comments.
 
 Comments form a continuous feed. A thin line groups replies beneath their parent. The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions, and each person keeps one: picking another emoji moves yours. Select a reaction again to remove it.
 
@@ -46,13 +52,13 @@ In **Members**, select a person’s open card count to review their work before 
 
 ## Edit a card
 
-| Field       | How to use it                                                                                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Due date    | Select a shortcut or move around the calendar with the arrow keys and press `Enter`. The date follows your local calendar. Use the × beside the date to clear it. |
-| Labels      | Search by name. Select a result or choose a color and create a new label. Each card can have six different labels. Use the × on a label to remove it.             |
-| Cover       | Choose an illustration or upload a photo. Reopen the picker to replace or remove it.                                                                              |
-| Description | Write and format text. Paste, drop or select photos. The same tools work in comments and replies.                                                                 |
-| Checklist   | Press `Enter` after each new item. Drag a row by its handle or press `Alt + ↑` or `Alt + ↓` while editing it. Checking off items updates the progress bar.        |
+| Field       | How to use it                                                                                                                                                        |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Due date    | Select a shortcut or move around the calendar with the arrow keys and press `Enter`. The date follows your local calendar. Use the × beside the date to clear it.    |
+| Labels      | Search by name. Select a result or choose a color and create a new label. Each card can have six different labels. Use the × on a label to remove it.                |
+| Cover       | Choose an illustration or upload a photo. Reopen the picker to replace or remove it.                                                                                 |
+| Description | Write and format text. Paste, drop or select photos. The same tools work in comments and replies.                                                                    |
+| Checklist   | Select **Checklist** beside the card properties. Paste one item per line or press `Enter` after each item. Drag the handle or use `Alt + ↑` or `Alt + ↓` to reorder. |
 
 ## Keyboard shortcuts
 

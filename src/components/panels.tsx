@@ -1,37 +1,26 @@
 import { formatForDisplay } from '@tanstack/react-hotkeys'
-import { Link, useRouteContext } from '@tanstack/react-router'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { authClient } from '../client/auth-client'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
+import { lazy, Suspense, useState } from 'react'
 import { navigateResults } from '../client/shortcuts'
 import { noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
+import { can } from '../domain/permissions'
 import { AssigneePicker } from './assignee-picker'
-import { BoardMark } from './boards'
-import {
-  Check,
-  Copy,
-  Edit,
-  Filter,
-  HelpIcon,
-  LinkIcon,
-  ListPlus,
-  ListTodo,
-  Lock,
-  MoveHorizontal,
-  Search,
-  ShareIcon,
-  Trash,
-  Users,
-} from './icons'
+import { Filter, HelpIcon, ListPlus, ListTodo, MoveHorizontal, Search, Trash } from './icons'
 import { ListAppearance } from './list-menu'
 import NewCard from './new-card'
-import { canManage } from './organization-entry'
 import { ListMark, Modal, OperationButtons, useOperation } from './primitives'
-import { Button, buttonStyle, CheckLine, Hint, PanelForm } from './ui'
+import { Button, CheckLine, Hint, PanelForm } from './ui'
 
 const CardEditor = lazy(() => import('./card-editor'))
 
-export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> }) {
+// Shared styling for the SDK selects so they match the app's form inputs.
+const selectTriggerClass =
+  'flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-[10px] border border-line bg-white px-3 py-2 text-base font-normal text-ink outline-none transition-shadow focus:border-accent/70 focus:ring-3 focus:ring-accent/10'
+const selectContentClass =
+  'z-30 max-h-(--available-height) overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-1.5 shadow-panel'
+
+export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' | 'share' }> }) {
   const { board, cards, lists, show } = useWorkspace()
   const close = () => show(null)
   const list = 'id' in panel ? lists.find((item) => item.id === panel.id) : undefined
@@ -48,8 +37,6 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> })
       return <Filters />
     case 'help':
       return <Help />
-    case 'share':
-      return <Share />
     case 'new-card':
       return lists.length ? <NewCard listId={panel.listId} /> : <EditList />
     case 'list':
@@ -162,59 +149,50 @@ function MoveCard({ card }: { card: Card }) {
         }}
       >
         <Hint>{card.title}</Hint>
-        <label>
-          Destination list
-          <select
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium">Destination list</span>
+          <Select
             value={listId}
-            onChange={(e) => {
-              setListId(e.target.value)
+            onValueChange={(value) => {
+              if (!value) return
+              setListId(value)
               setBeforeId('')
             }}
           >
-            {lists.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Position
-          <select value={beforeId} onChange={(e) => setBeforeId(e.target.value)}>
-            {siblings.map((item, i) => (
-              <option key={item.id} value={item.id}>
-                {i + 1} · Before {item.title}
-              </option>
-            ))}
-            <option value="">{siblings.length + 1} · End of list</option>
-          </select>
-        </label>
+            <SelectTrigger aria-label="Destination list" className={selectTriggerClass}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className={selectContentClass}>
+              {lists.map((item) => (
+                <SelectItem key={item.id} value={item.id} label={item.title}>
+                  {item.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium">Position</span>
+          <Select value={beforeId} onValueChange={(value) => setBeforeId(value ?? '')}>
+            <SelectTrigger aria-label="Position" className={selectTriggerClass}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className={selectContentClass}>
+              {siblings.map((item, i) => (
+                <SelectItem key={item.id} value={item.id} label={`${i + 1} · Before ${item.title}`}>
+                  {i + 1} · Before {item.title}
+                </SelectItem>
+              ))}
+              <SelectItem value="">{siblings.length + 1} · End of list</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         {error}
         <OperationButtons busy={busy} onCancel={close}>
           Move card
         </OperationButtons>
       </PanelForm>
     </Modal>
-  )
-}
-
-export function DeleteButton({
-  kind,
-  id,
-}: {
-  kind: 'delete-board' | 'delete-list' | 'delete-card'
-  id: string
-}) {
-  const { show } = useWorkspace()
-  return (
-    <Button
-      variant="danger"
-      title="Delete"
-      aria-label={kind.replace('-', ' ')}
-      onClick={() => show({ kind, id })}
-    >
-      <Trash size={17} />
-    </Button>
   )
 }
 
@@ -227,15 +205,22 @@ function DeleteItem({
   id: string
   title: string
 }) {
-  const { show, submit } = useWorkspace()
+  const { show, submit, viewer } = useWorkspace()
   const { busy, error, run } = useOperation()
   const close = () => show(null)
+  if (!can(viewer.role, `${type}.delete`)) {
+    return (
+      <Modal title="Permission required" onDismiss={close}>
+        You cannot delete this {type}.
+      </Modal>
+    )
+  }
   return (
     <Modal icon={Trash} title={`Delete ${type}?`} onDismiss={close}>
       <div className="flex flex-col gap-5">
         <p>
-          “{title}”{type !== 'card' && ' and all its contents'} will be permanently removed for
-          everyone.
+          “{title}”{type === 'card' ? ' and its discussion' : ' and all its contents'} will be
+          permanently removed for everyone.
         </p>
         {error}
         <div className="ml-auto flex items-center justify-end gap-2">
@@ -336,22 +321,25 @@ function Filters() {
           close()
         }}
       >
-        <label>
-          Completion
-          <select
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium">Completion</span>
+          <Select
             value={options.done}
-            onChange={(e) =>
-              setOptions({
-                ...options,
-                done: e.target.value as typeof options.done,
-              })
-            }
+            onValueChange={(value) => {
+              if (!value) return
+              setOptions({ ...options, done: value as typeof options.done })
+            }}
           >
-            <option value="all">All cards</option>
-            <option value="open">Incomplete</option>
-            <option value="done">Complete</option>
-          </select>
-        </label>
+            <SelectTrigger aria-label="Completion" className={selectTriggerClass}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className={selectContentClass}>
+              <SelectItem value="all">All cards</SelectItem>
+              <SelectItem value="open">Incomplete</SelectItem>
+              <SelectItem value="done">Complete</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Assignee</span>
           <AssigneePicker
@@ -360,18 +348,25 @@ function Filters() {
             change={(assigneeId) => setOptions({ ...options, assigneeId })}
           />
         </div>
-        <label>
-          Label
-          <select
+        <div className="space-y-1.5">
+          <span className="block text-[13px] font-medium">Label</span>
+          <Select
             value={options.label}
-            onChange={(e) => setOptions({ ...options, label: e.target.value })}
+            onValueChange={(value) => setOptions({ ...options, label: value ?? '' })}
           >
-            <option value="">All labels</option>
-            {labels.map((label) => (
-              <option key={label}>{label}</option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger aria-label="Label" className={selectTriggerClass}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className={selectContentClass}>
+              <SelectItem value="">All labels</SelectItem>
+              {labels.map((label) => (
+                <SelectItem key={label} value={label}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <CheckLine
           checked={options.dated}
           onChange={(e) => setOptions({ ...options, dated: e.target.checked })}
@@ -391,126 +386,6 @@ function Filters() {
           <Button type="submit">Apply filters</Button>
         </div>
       </PanelForm>
-    </Modal>
-  )
-}
-
-function Share() {
-  const { board, show, viewer } = useWorkspace()
-  const { organizationId } = useRouteContext({ from: '__root__' })
-  const { data } = authClient.useListOrganizations()
-  const team = data?.find((org) => org.id === organizationId)
-  const input = useRef<HTMLInputElement>(null)
-  const [feedback, setFeedback] = useState<'copied' | 'manual'>()
-  const url = new URL(`/b/${board.id}`, window.location.origin).href
-
-  useEffect(() => {
-    if (feedback !== 'copied') return
-    const timer = setTimeout(() => setFeedback(undefined), 2500)
-    return () => clearTimeout(timer)
-  }, [feedback])
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url)
-      setFeedback('copied')
-    } catch {
-      input.current?.focus()
-      input.current?.select()
-      setFeedback('manual')
-    }
-  }
-
-  return (
-    <Modal icon={ShareIcon} title="Share board" onDismiss={() => show(null)}>
-      <div className="space-y-5">
-        <div className="flex items-center gap-3 rounded-2xl bg-soft p-3">
-          <BoardMark board={board} className="h-14 w-20 rounded-xl shadow-card" />
-          <div className="min-w-0">
-            <h3 className="text-base font-bold tracking-tight wrap-anywhere">{board.title}</h3>
-            <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-              <Lock size={14} />
-              <span className="truncate">{team?.name ?? 'Organization'} members only</span>
-            </div>
-          </div>
-        </div>
-        <div>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold">Members of this organization</span>
-            <span className="flex items-center gap-1.5 text-xs font-medium text-muted">
-              <Edit size={13} /> Can edit
-            </span>
-          </div>
-          <div className="flex items-center gap-1 rounded-xl border border-line bg-soft p-1 focus-within:border-accent/50">
-            <LinkIcon size={16} className="ml-2 text-muted" />
-            <input
-              aria-label="Board link"
-              ref={input}
-              className="min-h-9 truncate rounded-md border-none bg-transparent px-1 py-1 text-[13px] focus:ring-0 md:text-[13px]"
-              readOnly
-              value={url}
-              onFocus={(e) => e.target.select()}
-              onClick={(e) => e.currentTarget.select()}
-            />
-            <Button
-              onClick={copy}
-              className={
-                feedback === 'copied'
-                  ? 'min-h-9 whitespace-nowrap bg-success hover:bg-success'
-                  : 'min-h-9 whitespace-nowrap'
-              }
-            >
-              {feedback === 'copied' ? (
-                <>
-                  <Check size={15} />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy size={15} />
-                  Copy link
-                </>
-              )}
-            </Button>
-          </div>
-          <p
-            role="status"
-            className={feedback === 'manual' ? 'mt-2 text-[13px] text-muted' : 'sr-only'}
-          >
-            {feedback === 'manual'
-              ? 'The link is selected. Copy it to share this board.'
-              : feedback === 'copied'
-                ? 'Board link copied'
-                : ''}
-          </p>
-        </div>
-        {organizationId && (
-          <div className="space-y-3 border-t border-line pt-4">
-            <p className="text-[13px] leading-relaxed text-muted">
-              The link doesn’t grant access. Joining this organization gives someone access to all
-              its boards.
-            </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link
-                to="/settings/organization"
-                search={{ section: 'Members' }}
-                className={buttonStyle('secondary', 'rounded-full')}
-              >
-                <Users /> Members
-              </Link>
-              {canManage(viewer.role) && (
-                <Link
-                  to="/settings/organization"
-                  search={{ section: 'Invitations' }}
-                  className={buttonStyle('text')}
-                >
-                  Invite people
-                </Link>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
     </Modal>
   )
 }

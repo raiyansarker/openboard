@@ -80,6 +80,7 @@ Migration 0014 adds `card_assignee` on `(assignee_id, board_id)`. The room valid
 | ------------ | ------- | -------------------------------------------------------------- |
 | `id`         | text    | Primary key                                                    |
 | `card_id`    | text    | References `cards.id`, `ON DELETE CASCADE`                     |
+| `member_id`  | text    | Authenticated author membership ID, null before migration 0015 |
 | `author`     | text    | Display name, 1–80 characters                                  |
 | `body`       | json    | Rich document                                                  |
 | `created_at` | integer | Unix milliseconds                                              |
@@ -135,5 +136,5 @@ Each document can reference up to six images. The server accepts an image UUID a
 3. `(board_id, position)` and `(board_id, list_id, position)` are unique — two items can never occupy the same slot.
 4. A card's list always belongs to the same board, enforced by the composite foreign key rather than by application checks.
 5. `comments_revision` changes on comment traffic only; `version` changes on content edits only, so the two features never invalidate each other.
-6. Replies are one level deep: a reply to a reply stores the root's id. Deleting a root deletes its replies in the same batch and lowers `comment_count` by the whole thread.
+6. Replies are one level deep: a reply to a reply stores the root's id. Deleting a root clears its replies’ parent IDs in the same batch and lowers `comment_count` by one. Only the originating membership may delete a comment.
 7. Deleting a board cascades to its lists, cards, comments and photos.

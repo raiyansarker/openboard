@@ -12,8 +12,10 @@ import {
   type Participant,
   type RoomMessage,
 } from '../domain/model'
+import { can } from '../domain/permissions'
 import type { PhotoUpload } from '../domain/rich-text'
 import { canReplay } from '../domain/sync'
+import { activeMembershipId } from './membership'
 
 const historySize = 100
 type Result = { event: BoardEvent } | { error: string; status: number }
@@ -39,8 +41,9 @@ export class BoardRoom extends DurableObject<Env> {
     }
     return this.ctx.blockConcurrencyWhile(async (): Promise<Result> => {
       try {
-        const { sockets, viewer } = await this.roomMembers(boardId, sessionId)
+        const { sockets, viewer, role } = await this.roomMembers(boardId, sessionId)
         if (!viewer) return { error: 'Board not found.', status: 404 }
+        if (!can(role, command.type)) return { error: 'Action not permitted.', status: 403 }
         const event = await mutate(drizzle(this.env.DB), boardId, command, viewer, files)
         const message = JSON.stringify(event)
         const { revision } = event.board
@@ -82,14 +85,14 @@ export class BoardRoom extends DurableObject<Env> {
     return this.ctx.blockConcurrencyWhile(async () => {
       const sessionId = request.headers.get('x-openboard-session')
       if (!sessionId) return new Response(null, { status: 404 })
-      const [board, { sockets, viewer }] = await Promise.all([
+      const [board, { sockets, viewer, role }] = await Promise.all([
         findBoard(drizzle(this.env.DB), boardId),
         this.roomMembers(boardId, sessionId),
       ])
-      if (!board || !viewer) return new Response(null, { status: 404 })
+      if (!board || !viewer || !role) return new Response(null, { status: 404 })
       const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
       this.ctx.acceptWebSocket(server)
-      server.serializeAttachment({ sessionId, boardId })
+      server.serializeAttachment({ sessionId, boardId, memberId: viewer.id, role })
       sockets.set(server, viewer)
       const { revision } = board
       const rows =
@@ -110,6 +113,7 @@ export class BoardRoom extends DurableObject<Env> {
       } else {
         this.send(server, { type: 'refresh' })
       }
+      this.send(server, { type: 'access', memberId: viewer.id, role })
       this.presence(sockets)
       return new Response(null, { status: 101, webSocket: client })
     })
@@ -143,10 +147,13 @@ export class BoardRoom extends DurableObject<Env> {
     const sockets = new Map<WebSocket, Participant>()
     if (!sessionIds.size) return { sockets, viewer: undefined }
     const rows = await drizzle(this.env.DB)
-      .select({ sessionId: session.id, id: member.id, name: user.name })
+      .select({ sessionId: session.id, id: member.id, name: user.name, role: member.role })
       .from(session)
       .innerJoin(user, eq(user.id, session.userId))
-      .innerJoin(member, eq(member.userId, session.userId))
+      .innerJoin(
+        member,
+        eq(member.id, activeMembershipId(session.userId, session.activeOrganizationId)),
+      )
       .innerJoin(boards, eq(boards.organizationId, member.organizationId))
       .where(
         and(
@@ -154,24 +161,36 @@ export class BoardRoom extends DurableObject<Env> {
           // One bound value also works when a room has many connected tabs.
           sql`${session.id} in (select value from json_each(${JSON.stringify([...sessionIds])}))`,
           gt(session.expiresAt, new Date()),
-          sql`${boards.organizationId} = coalesce(
-        (select m.organization_id from member m where m.user_id=${session.userId} and m.organization_id=${session.activeOrganizationId} limit 1),
-        (select m.organization_id from member m where m.user_id=${session.userId} order by m.created_at, m.id limit 1)
-      )`,
         ),
       )
-    const allowed = new Map(
-      rows.map(
-        ({ sessionId, id, name }) =>
-          [sessionId, { id, name: boardName(name), color: avatarColor(id) }] as const,
-      ),
-    )
-    for (const [ws, id] of clients) {
-      const person = allowed.get(id)
-      if (person) sockets.set(ws, person)
-      else ws.close(1008, 'Access expired')
+    const allowed = new Map<string, { person: Participant; role: string }>()
+    for (const { sessionId, id, name, role } of rows) {
+      if (can(role, 'board.read')) {
+        allowed.set(sessionId, {
+          person: { id, name: boardName(name), color: avatarColor(id) },
+          role,
+        })
+      }
     }
-    return { sockets, viewer: requester ? allowed.get(requester) : undefined }
+    for (const [ws, id] of clients) {
+      const access = allowed.get(id)
+      if (!access) {
+        ws.close(1008, 'Access expired')
+        continue
+      }
+      sockets.set(ws, access.person)
+      const previous = ws.deserializeAttachment()
+      const {
+        person: { id: memberId },
+        role,
+      } = access
+      if (previous.role !== role || previous.memberId !== memberId) {
+        ws.serializeAttachment({ sessionId: id, boardId, memberId, role })
+        this.send(ws, { type: 'access', memberId, role })
+      }
+    }
+    const access = requester ? allowed.get(requester) : undefined
+    return { sockets, viewer: access?.person, role: access?.role }
   }
 
   private presence(sockets: Map<WebSocket, Participant>) {

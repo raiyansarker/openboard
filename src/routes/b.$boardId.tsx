@@ -26,6 +26,9 @@ export const Route = createFileRoute('/b/$boardId')({
   validateSearch: (search): { card?: string } => ({
     card: linkedCard(search.card),
   }),
+  // The mounted board already receives live changes. Browsing its cards
+  // only changes the search string and needs no second board snapshot.
+  shouldReload: ({ cause }) => cause !== 'stay',
   loader: async ({ params }) => {
     const state = await boardSnapshot({ data: params.boardId })
     if (!state) throw notFound()
@@ -49,7 +52,8 @@ function BoardRoute() {
   const initial = Route.useLoaderData()
   const { card } = Route.useSearch()
   useLayoutEffect(() => {
-    document.dispatchEvent(new Event('openboard:ready'))
+    // Let the layout commit the board's rail handlers before replaying an early click.
+    queueMicrotask(() => document.dispatchEvent(new Event('openboard:ready')))
   }, [])
   if ('switchTo' in initial) return <BoardSwitch organization={initial.switchTo} />
   return <BoardPage key={initial.board.id} initial={initial} linkedCard={card} />

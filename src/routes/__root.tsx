@@ -1,18 +1,19 @@
 import { createRootRoute, HeadContent, Link, redirect, Scripts } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { Button, buttonStyle, CenterPage } from '../components/ui'
+import { WorkspaceLayout } from '../components/workspace-layout'
 import { boardPath } from '../domain/board-path'
 import { accessState } from '../server/queries'
 import styles from '../styles.css?url'
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const { state: access, organizationId, viewer } = await accessState()
+    const { state: access, ...context } = await accessState()
     const path = location.pathname.replace(/\/+$/, '') || '/'
     const invite = path.match(/^\/invitations\/([a-zA-Z0-9_-]{1,128})$/)?.[1]
     if (invite) {
       if (access === 'guest') throw redirect({ to: '/login', search: { invite }, replace: true })
-      return { organizationId, viewer }
+      return context
     }
     const next = boardPath(path + location.searchStr) ?? boardPath(path)
     if (access === 'guest' && next)
@@ -22,8 +23,9 @@ export const Route = createRootRoute({
     if (destination && path !== destination) throw redirect({ to: destination, replace: true })
     if (!destination && (path === '/login' || path === '/onboarding'))
       throw redirect({ to: '/', replace: true })
-    return { organizationId, viewer }
+    return context
   },
+  headers: () => ({ 'Cache-Control': 'private, no-store' }),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -36,6 +38,7 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: styles },
     ],
   }),
+  component: WorkspaceLayout,
   shellComponent: Document,
   notFoundComponent: () => (
     <CenterPage>

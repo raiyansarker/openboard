@@ -2,7 +2,7 @@
 
 The API is served by the same Worker as the UI. JSON responses carry `Cache-Control: no-store`. Photo responses use private browser caching with revalidation.
 
-Board requests and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Guests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used.
+Board requests and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Guests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used. Only owners and admins can issue `board.delete` and `list.delete`. All members can issue `card.delete`, which also removes the discussion. Denied commands return `403` without advancing the revision.
 
 ## Conventions
 
@@ -112,6 +112,8 @@ Returns the newest comments first, 30 per page:
 
 Pass the `revision` of the oldest item you hold as `before` to fetch the previous page. An invalid cursor is `400`.
 
+The server records the authenticated author’s `memberId` when a comment is posted. Older comments have `memberId: null`. A display signature can be shared by several people, so clients must only use the membership ID to resolve photos.
+
 `parentId` names the root comment a reply belongs to. Threads stay one level deep: sending a reply's id as `parentId` files the new comment under the same root. A reply whose root is on an earlier page stands on its own until that page loads.
 
 ### Attaching photos
@@ -172,7 +174,7 @@ Notes:
 - `comment.create.author` is a display signature of 1–80 characters and defaults to the signed-in name. The server ignores any `author` supplied with a reaction and uses the authenticated membership ID for ownership.
 - `comment.create.body` must contain visible text or an image.
 - `comment.create.parentId` must name a comment on the same card; anything else is `404`.
-- `comment.delete` on a root deletes its replies in the same batch and lowers `commentCount` by the whole thread.
+- `comment.delete` requires the current membership to match the stored author ID. A mismatch or missing author ID returns `403`. The batch removes only that comment, clears its replies’ `parentId` and lowers `commentCount` by one.
 - `comment.react` sets or clears the signed-in member’s reaction with `on: true` or `on: false`. A person keeps one reaction per comment: turning a new emoji on replaces their previous one. Choose an emoji from `reactions` in the [shared model](../src/domain/model.ts). Reactions refresh the discussion without changing the comment count.
 
 Example:
@@ -195,12 +197,13 @@ wss://<host>/api/boards/<boardId>/live?since=<revision>
 
 ### Server to client
 
-| Message                                         | Meaning                                                           |
-| ----------------------------------------------- | ----------------------------------------------------------------- |
-| `{ "type": "change", "board": …, "change": … }` | A committed mutation. Apply by revision.                          |
-| `{ "type": "ready", "revision": n }`            | You are caught up at revision `n`.                                |
-| `{ "type": "refresh" }`                         | Replay was impossible. Re-read the board over HTTP and reconnect. |
-| `{ "type": "presence", "people": [ … ] }`       | Open people as `{ id, name, color }`, merged by id across tabs.   |
+| Message                                          | Meaning                                                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `{ "type": "change", "board": …, "change": … }`  | A committed mutation. Apply by revision.                                                                       |
+| `{ "type": "ready", "revision": n }`             | You are caught up at revision `n`.                                                                             |
+| `{ "type": "refresh" }`                          | Replay was impossible. Re-read the board over HTTP and reconnect.                                              |
+| `{ "type": "access", "memberId": …, "role": … }` | Your membership on join and when the room observes a change. Sent only to your socket, outside the replay log. |
+| `{ "type": "presence", "people": [ … ] }`        | Open people as `{ id, name, color }`, merged by id across tabs.                                                |
 
 ### Client to server
 
@@ -223,7 +226,7 @@ Any other inbound frame closes the socket with code `1008`. Writes always go thr
 | Code  | When                                                     |
 | ----- | -------------------------------------------------------- |
 | `400` | Malformed JSON, failed validation, bad comment cursor    |
-| `403` | Cross-origin write                                       |
+| `403` | Cross-origin write or insufficient permission            |
 | `404` | Unknown board, list, card or photo, or a malformed id    |
 | `409` | Stale version, missing destination or duplicate photo ID |
 | `413` | Request, command or individual photo over its limit      |

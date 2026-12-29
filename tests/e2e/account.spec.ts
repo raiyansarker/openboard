@@ -251,6 +251,7 @@ test('invite a new user, promote them and remove board access', async ({
   page,
   browser,
   url,
+  snapshot,
   change,
 }) => {
   await page.goto('/settings/organization')
@@ -296,6 +297,15 @@ test('invite a new user, promote them and remove board access', async ({
     await page.getByRole('button', { name: 'Remove member' }).click()
     await expect(page.getByText('Member removed.')).toBeVisible()
     expect((await guest.request.get(url)).status()).toBe(403)
+    const before = await snapshot()
+    const denied = await guest.request.post(url, {
+      data: { type: 'board.rename', title: 'Former member edit' },
+    })
+    expect(denied.status()).toBe(403)
+    expect((await guest.request.get(`${url}/live?since=${before.board.revision}`)).status()).toBe(
+      403,
+    )
+    expect(await snapshot()).toEqual(before)
     await change({ type: 'board.rename', title: 'After removal' })
     await expect(guest.locator('body')).toHaveAttribute('data-closed', '1008')
     await expect(guest.locator('body')).not.toHaveAttribute('data-leaked', 'true')

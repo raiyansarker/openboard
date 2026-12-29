@@ -50,7 +50,7 @@ import {
 import { Swatches, Tag } from './primitives'
 import { Button } from './ui'
 
-const fieldButton =
+export const fieldButton =
   'inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-soft px-2.5 text-[13px] font-medium text-ink hover:bg-ink/10 aria-expanded:bg-accent/10 aria-expanded:text-accent'
 
 const fieldPopup =
@@ -198,7 +198,7 @@ export function SelectedLabels({ selected, change }: LabelProps) {
     <button
       key={label.name}
       type="button"
-      className="max-w-full rounded-lg hover:opacity-75"
+      className="inline-flex min-w-0 max-w-full rounded-lg text-left hover:brightness-95"
       aria-label={`Remove ${label.name}`}
       onClick={() => change(selected.filter((item) => item.name !== label.name))}
     >
@@ -222,7 +222,7 @@ export function LabelPicker({ selected, change }: LabelProps) {
   const search = query.trim().toLowerCase()
   const creatable = !!search && !atLimit && !known.has(search)
   const option =
-    'flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] data-highlighted:bg-soft data-disabled:cursor-default data-disabled:opacity-50'
+    'flex min-h-10 cursor-pointer items-center gap-2 rounded-lg px-1 py-1 text-[13px] data-highlighted:bg-soft data-disabled:cursor-default data-disabled:opacity-50'
 
   return (
     <Popover
@@ -274,7 +274,7 @@ export function LabelPicker({ selected, change }: LabelProps) {
                 className={option}
               >
                 <Tag label={label} />
-                <ComboboxItemIndicator className="ml-auto text-accent">
+                <ComboboxItemIndicator className="mr-1 ml-auto text-accent">
                   <Check size={16} strokeWidth={2} />
                 </ComboboxItemIndicator>
               </ComboboxItem>
@@ -326,28 +326,22 @@ export function NewCardFields({
   const { labels, cover, dueDate } = options
   const setLabels = (labels: Label[]) => change({ ...options, labels })
   return (
-    <>
-      {labels.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          <SelectedLabels selected={labels} change={setLabels} />
-        </div>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <AssigneePicker
-          compact
-          value={options.assigneeId}
-          change={(assigneeId) => change({ ...options, assigneeId })}
-        />
-        <DueDate
-          placeholder="Due date"
-          value={dueDate}
-          setValue={(dueDate) => change({ ...options, dueDate })}
-          completed={false}
-        />
-        <LabelPicker selected={labels} change={setLabels} />
-        <CoverPicker current={cover} choose={(cover) => change({ ...options, cover })} />
-      </div>
-    </>
+    <div className="flex flex-wrap items-center gap-2">
+      <AssigneePicker
+        compact
+        value={options.assigneeId}
+        change={(assigneeId) => change({ ...options, assigneeId })}
+      />
+      <DueDate
+        placeholder="Due date"
+        value={dueDate}
+        setValue={(dueDate) => change({ ...options, dueDate })}
+        completed={false}
+      />
+      <LabelPicker selected={labels} change={setLabels} />
+      <CoverPicker current={cover} choose={(cover) => change({ ...options, cover })} />
+      <SelectedLabels selected={labels} change={setLabels} />
+    </div>
   )
 }
 

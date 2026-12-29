@@ -8,14 +8,13 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
+import { can, canLeave, canManageMember, hasRole, type Role } from '../domain/permissions'
 import { Check, ChevronDown, Copy, HelpIcon, Plus, Search, Trash } from './icons'
 import { MemberWork, useMemberWork } from './member-work'
-import { canManage } from './organization-entry'
 import { Modal, useOperation } from './primitives'
 import { Button, buttonStyle, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
-type Role = 'member' | 'admin' | 'owner'
 const roleLabels = {
   all: 'All roles',
   owner: 'Owners',
@@ -82,6 +81,23 @@ function RoleSelect<T extends string>({
   )
 }
 
+const roleColumns = ['member', 'admin', 'owner'] as const
+const capabilities = [
+  ['View all boards', 'board.read'],
+  ['Create boards', 'board.create'],
+  ['Edit cards', 'card.update'],
+  ['Delete boards', 'board.delete'],
+  ['Delete lists', 'list.delete'],
+  ['Delete cards', 'card.delete'],
+  ['Delete your own comments', 'comment.delete'],
+  ['Invite people', 'invitation.create'],
+  ['Revoke invitations', 'invitation.cancel'],
+  ['Edit organization', 'organization.update'],
+  ['Change member roles', 'member.update'],
+  ['Remove members', 'member.delete'],
+  ['Manage ownership', 'member.grantOwnership'],
+] as const
+
 function RoleHelp() {
   return (
     <Tooltip toggleable>
@@ -95,18 +111,54 @@ function RoleHelp() {
       <TooltipContent
         sideOffset={6}
         collisionPadding={12}
-        className="z-40 w-72 max-w-[calc(100vw-1.5rem)] space-y-2 rounded-xl bg-charcoal p-4 font-account text-[13px] leading-relaxed text-white shadow-panel"
+        className="z-40 w-96 max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] space-y-3 overflow-y-auto rounded-2xl bg-charcoal p-3.5 font-account text-xs leading-relaxed text-white shadow-panel"
       >
-        <p>
-          <strong>Members</strong> can view and edit boards.
-        </p>
-        <p>
-          <strong>Admins</strong> can also edit settings, invite people, and change member and admin
-          roles.
-        </p>
-        <p>
-          <strong>Owners</strong> can also grant or revoke ownership. The last owner must promote
-          someone else before leaving.
+        <table className="w-full text-center">
+          <caption className="mb-2 text-left text-sm font-semibold">
+            Organization permissions
+          </caption>
+          <thead>
+            <tr className="text-white/75">
+              <th scope="col" className="text-left font-medium">
+                Action
+              </th>
+              {roleColumns.map((role) => (
+                <th key={role} scope="col" className="font-medium">
+                  {memberRoles[role]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {capabilities.map(([label, action]) => (
+              <tr key={action} className="border-t border-white/10">
+                <th scope="row" className="py-1 text-left font-normal">
+                  {label}
+                </th>
+                {roleColumns.map((role) => (
+                  <td key={role}>
+                    {can(role, action) ? (
+                      <>
+                        <span className="sr-only">Yes</span>
+                        <Check className="mx-auto text-emerald-300" size={14} />
+                      </>
+                    ) : (
+                      <>
+                        <span className="sr-only">No</span>
+                        <span aria-hidden="true" className="text-white/45">
+                          —
+                        </span>
+                      </>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-white/80">
+          Only owners can manage other owners or grant or revoke ownership. The last owner must
+          promote someone else before leaving.
         </p>
       </TooltipContent>
     </Tooltip>
@@ -133,8 +185,7 @@ function check(result: { error: { message?: string } | null }) {
 
 export function People({ id, role }: { id: string; role: string }) {
   const { data } = authClient.useSession()
-  const owner = role.split(',').includes('owner')
-  const manage = canManage(role)
+  const grantOwnership = can(role, 'member.grantOwnership')
   const [members, setMembers] = useState<Member[]>([])
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<Role | 'all'>('all')
@@ -149,15 +200,25 @@ export function People({ id, role }: { id: string; role: string }) {
     let current = true
     if (attempt) setStatus('loading')
     async function load() {
-      const result = await authClient.organization.listMembers({
-        query: { organizationId: id, limit: 100 },
-      })
-      if (!current) return
-      if (result.error) {
-        setStatus('error')
-        return
+      // The leave control needs the complete owner count, even on large teams.
+      const roster = new Map<string, Member>()
+      let offset = 0
+      while (current) {
+        const result = await authClient.organization.listMembers({
+          query: { organizationId: id, limit: 100, offset, sortBy: 'id' },
+        })
+        if (!current) return
+        if (result.error) {
+          setStatus('error')
+          return
+        }
+        const { members, total } = result.data
+        for (const member of members) roster.set(member.id, member)
+        offset += members.length
+        if (offset >= total) break
+        if (!members.length) throw new Error('Incomplete membership list')
       }
-      setMembers(result.data.members)
+      setMembers([...roster.values()])
       setStatus('ready')
     }
     void load().catch(() => {
@@ -171,7 +232,7 @@ export function People({ id, role }: { id: string; role: string }) {
   const filtered = members
     .filter(
       (m) =>
-        (roleFilter === 'all' || m.role.split(',').includes(roleFilter)) &&
+        (roleFilter === 'all' || hasRole(m.role, roleFilter)) &&
         [m.user.name, m.user.email, m.role].some((value) => value.toLowerCase().includes(query)),
     )
     .sort(
@@ -181,7 +242,6 @@ export function People({ id, role }: { id: string; role: string }) {
         a.user.email.localeCompare(b.user.email),
     )
 
-  const lastOwner = members.filter((m) => m.role.split(',').includes('owner')).length <= 1
   if (status === 'loading') return <p role="status">Loading members…</p>
   if (status === 'error')
     return (
@@ -243,8 +303,7 @@ export function People({ id, role }: { id: string; role: string }) {
       <ul aria-label="Organization members" className="divide-y divide-line">
         {filtered.map((member) => {
           const self = member.userId === data?.user.id
-          const isOwner = member.role.split(',').includes('owner')
-          const edit = manage && !self && (!isOwner || owner)
+          const edit = canManageMember(role, member.role, self)
           const total = work.counts?.get(member.id) ?? 0
           return (
             <li
@@ -278,7 +337,7 @@ export function People({ id, role }: { id: string; role: string }) {
                       compact
                       label={`Role for ${member.user.email}`}
                       value={member.role}
-                      options={owner ? memberRoles : inviteRoles}
+                      options={grantOwnership ? memberRoles : inviteRoles}
                       onChange={(action) => setChange({ member, action })}
                     />
                     <Button
@@ -295,7 +354,7 @@ export function People({ id, role }: { id: string; role: string }) {
                     <span className="rounded-full bg-soft px-3 py-1.5 text-[13px] font-medium capitalize">
                       {member.role}
                     </span>
-                    {self && !(isOwner && lastOwner) && (
+                    {self && canLeave(member.role, members) && (
                       <Button variant="text" onClick={() => setChange({ member, action: 'leave' })}>
                         Leave
                       </Button>
@@ -478,7 +537,15 @@ function EmptyInvitations() {
   )
 }
 
-export function Invitations({ id, name }: { id: string; name: string }) {
+export function Invitations({
+  id,
+  name,
+  role: actorRole,
+}: {
+  id: string
+  name: string
+  role: string
+}) {
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [pending, setPending] = useState<Invite[]>([])
@@ -606,6 +673,7 @@ export function Invitations({ id, name }: { id: string; name: string }) {
           pending.map((invite) => (
             <Pending
               key={invite.id}
+              canRevoke={can(actorRole, 'invitation.cancel')}
               invite={invite}
               name={name}
               refresh={() => {
@@ -621,7 +689,17 @@ export function Invitations({ id, name }: { id: string; name: string }) {
   )
 }
 
-function Pending({ invite, name, refresh }: { invite: Invite; name: string; refresh: () => void }) {
+function Pending({
+  invite,
+  name,
+  refresh,
+  canRevoke,
+}: {
+  canRevoke: boolean
+  invite: Invite
+  name: string
+  refresh: () => void
+}) {
   const { run, error, busy } = useOperation()
   const [copied, setCopied] = useState(false)
   const [cancel, setCancel] = useState(false)
@@ -661,17 +739,19 @@ function Pending({ invite, name, refresh }: { invite: Invite; name: string; refr
           <a className={buttonStyle('secondary')} href={draft}>
             Email draft
           </a>
-          <Button
-            variant="text"
-            className="text-danger"
-            disabled={busy}
-            onClick={() => setCancel(true)}
-          >
-            Revoke
-          </Button>
+          {canRevoke && (
+            <Button
+              variant="text"
+              className="text-danger"
+              disabled={busy}
+              onClick={() => setCancel(true)}
+            >
+              Revoke
+            </Button>
+          )}
         </div>
       </div>
-      {cancel && (
+      {canRevoke && cancel && (
         <div className="flex flex-wrap items-center gap-3">
           <span>Revoke this invitation?</span>
           <Button

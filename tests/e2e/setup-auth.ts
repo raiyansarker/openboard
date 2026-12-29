@@ -11,13 +11,17 @@ if (!secret) throw new Error('Missing test secret')
 const auth = betterAuth({ baseURL, secret, plugins: [testUtils()] })
 const { test } = await auth.$context
 const statements = [
-  "DELETE FROM boards WHERE organization_id IN (SELECT id FROM organization WHERE id IN ('one','two','three','four') OR slug IN ('north-star-team','second-team'));",
-  "DELETE FROM organization WHERE id IN ('one','two','three','four') OR slug IN ('north-star-team','second-team');",
-  "INSERT INTO organization(id,name,slug,created_at) VALUES ('one','Stone','stone',unixepoch()),('two','Ocean','ocean',unixepoch()),('three','Arc Studio','arc-studio',unixepoch()),('four','Cedar','cedar',unixepoch());",
+  "DELETE FROM boards WHERE organization_id IN (SELECT id FROM organization WHERE id IN ('one','two','three','four','policy') OR slug IN ('north-star-team','second-team'));",
+  "DELETE FROM organization WHERE id IN ('one','two','three','four','policy') OR slug IN ('north-star-team','second-team');",
+  "INSERT INTO organization(id,name,slug,created_at) VALUES ('one','Stone','stone',unixepoch()),('two','Ocean','ocean',unixepoch()),('three','Arc Studio','arc-studio',unixepoch()),('four','Cedar','cedar',unixepoch()),('policy','Policy','policy',unixepoch());",
 ]
 // Keep independent account, invitation and switching tests on separate sessions.
 // Two members deliberately share a name to verify presence and reaction identity.
 const fixtures = {
+  policyUnassigned: { name: 'Dev', teams: {} },
+  policyOwner: { name: 'Lee', teams: { policy: 'owner' } },
+  policyAdmin: { name: 'Sam', teams: { policy: 'admin' } },
+  policyMember: { name: 'Lee', teams: { policy: 'member' } },
   member: { name: 'Robin', teams: { one: 'owner' } },
   first: { name: 'Taylor', teams: {} },
   profile: { name: 'Robin Hillard', teams: { one: 'owner' } },
@@ -29,6 +33,9 @@ const fixtures = {
   links: { name: 'Noah Park', teams: { one: 'member', four: 'owner' } },
 }
 for (const [key, { name, teams }] of Object.entries(fixtures)) {
+  // Distinguish same-name members so an avatar mix-up is observable.
+  const picture =
+    key === 'peer' ? 'bloom' : key === 'links' ? 'orbit' : key === 'directory' ? 'weave' : 'tide'
   const user = await test.saveUser(test.createUser({ name, email: `${key}@example.com` }))
   const { cookies, session } = await test.login({ userId: user.id })
   // Photo cache tests use localhost as a second origin on the same isolated Worker.
@@ -37,7 +44,7 @@ for (const [key, { name, teams }] of Object.entries(fixtures)) {
   writeFileSync(`${dir}/${key}.json`, JSON.stringify({ cookies, origins: [] }))
   statements.push(
     `DELETE FROM user WHERE email='${user.email}';`,
-    `INSERT INTO user(id,name,email,image,email_verified,created_at,updated_at) VALUES ('${user.id}','${name}','${user.email}','/covers/tide.svg',1,unixepoch(),unixepoch());`,
+    `INSERT INTO user(id,name,email,image,email_verified,created_at,updated_at) VALUES ('${user.id}','${name}','${user.email}','/covers/${picture}.svg',1,unixepoch(),unixepoch());`,
     `INSERT INTO session(id,token,user_id,expires_at,created_at,updated_at,active_organization_id) VALUES ('${session.id}','${session.token}','${user.id}',unixepoch()+3600,unixepoch(),unixepoch(),${key === 'member' ? 'NULL' : "'one'"});`,
   )
   for (const [team, role] of Object.entries(teams)) {

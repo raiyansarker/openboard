@@ -9,6 +9,14 @@ browser ──► Worker (TanStack Start) ──► Durable Object "BoardRoom" �
                                           + event log
 ```
 
+## Authorization
+
+See the [authorization inventory and agent handoff](authorization.md) for role limits, command coverage and pending decisions.
+
+[The shared permission policy](../src/domain/permissions.ts) defines board grants and uses Better Auth’s organization roles on both the client and server. Every new board command needs an entry in the grant table. All three roles can edit boards, delete cards, post comments, react and delete their own comments. Only admins and owners can delete boards or lists. HTTP and live requests use the same [membership selection](../src/server/membership.ts). OpenBoard has no command to edit a posted comment.
+
+The UI checks the policy to show controls. The server uses the role from the current membership, scopes database queries to the organization and checks each command again in the board room before writing. Better Auth enforces organization changes, including ownership safeguards. A shared link never grants membership.
+
 ## Why a Durable Object
 
 A board is a small domain with a strict invariant: every accepted mutation advances the board's `revision` by exactly one, and every connected tab must see those revisions in order. D1 alone cannot give that. Two concurrent requests could each read the same neighbours, compute the same insertion point and both commit.

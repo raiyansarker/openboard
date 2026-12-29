@@ -1,4 +1,4 @@
-import { Link, useHydrated, useRouter } from '@tanstack/react-router'
+import { Link, useHydrated, useRouteContext, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useBoard } from '../client/use-board'
 import type { Roster } from '../client/use-board-roster'
@@ -11,6 +11,7 @@ import {
   type Snapshot,
   workflowLists,
 } from '../domain/model'
+import { can } from '../domain/permissions'
 import { BoardUnavailable } from './board-access'
 import {
   boardSurface,
@@ -136,8 +137,9 @@ type Appearance = Partial<Pick<Snapshot['board'], 'tone' | 'pattern' | 'cover'>>
 
 export function BoardSettings({ initial }: { initial: Snapshot }) {
   const router = useRouter()
+  const { viewer } = useRouteContext({ from: '__root__' })
   const hydrated = useHydrated()
-  const { board: saved, submit, end, roster } = useBoard(initial)
+  const { board: saved, submit, end, roster } = useBoard(initial, viewer)
   const queued = useRef<Appearance | undefined>(undefined)
   const [preview, setPreview] = useState<Appearance>()
   const board = { ...saved, ...preview }
@@ -185,9 +187,9 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
     })
 
   return (
-    <main className="min-h-dvh px-3 py-4 font-account sm:px-8 sm:py-6">
+    <main className="px-3 py-4 font-account sm:px-8 sm:py-6">
       <div className="mx-auto flex max-w-[1220px] flex-col gap-5">
-        <header className="flex items-center gap-3">
+        <div className="flex items-center gap-3">
           <img
             src={pictureUrl(board)}
             alt=""
@@ -209,7 +211,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
           >
             <ArrowLeft size={15} /> Back <span className="hidden sm:inline">to board</span>
           </Link>
-        </header>
+        </div>
 
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:gap-6 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]">
           <BoardPreview board={board} roster={roster} />
@@ -335,13 +337,15 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
               <Hint>Members of this organization can open and edit this board.</Hint>
             </Panel>
 
-            <section className="flex flex-col items-start gap-3 rounded-[22px] border border-danger/15 bg-white px-5 py-4 shadow-card">
-              <h2 className="font-display text-base font-semibold text-danger">Delete board</h2>
-              <p className="text-[13px] text-muted">
-                Every list, card and comment goes with it. This cannot be undone.
-              </p>
-              <DeleteBoard onDelete={remove} disabled={busy} />
-            </section>
+            {can(viewer?.role, 'board.delete') && (
+              <section className="flex flex-col items-start gap-3 rounded-[22px] border border-danger/15 bg-white px-5 py-4 shadow-card">
+                <h2 className="font-display text-base font-semibold text-danger">Delete board</h2>
+                <p className="text-[13px] text-muted">
+                  Every list, card and comment goes with it. This cannot be undone.
+                </p>
+                <DeleteBoard onDelete={remove} disabled={busy} />
+              </section>
+            )}
           </div>
         </div>
       </div>

@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { boardSurface, pictureUrl } from '../components/board-design'
 import { BoardMark, NewBoard } from '../components/boards'
@@ -16,7 +17,6 @@ import {
 } from '../components/icons'
 import { InvitationInbox } from '../components/invitations'
 import { Modal } from '../components/primitives'
-import { RailTip, railItem } from '../components/tool-rail'
 import { Button } from '../components/ui'
 import { useNavigationSlots } from '../components/workspace-layout'
 import { listPalette } from '../domain/model'
@@ -36,7 +36,7 @@ function WorkspaceHome() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('recent')
   const [panel, setPanel] = useState<'create' | 'help' | null>(null)
-  const { rail, close, home } = useNavigationSlots()
+  const { homeTools, home } = useNavigationSlots()
   useLayoutEffect(() => {
     home.current = () => {
       setSearch('')
@@ -52,74 +52,62 @@ function WorkspaceHome() {
     board.title.toLowerCase().includes(search.trim().toLowerCase()),
   )
   if (sort === 'name') visible.sort((a, b) => a.title.localeCompare(b.title, 'en'))
-  const actions = [
-    { label: 'Find a board', Icon: Search, run: () => input.current?.focus() },
-    { label: 'New board', Icon: PlusSquare, run: () => setPanel('create') },
-    { label: 'Workspace help', Icon: HelpIcon, run: () => setPanel('help') },
-  ]
+  useLayoutEffect(() => {
+    homeTools.current = {
+      search: () => input.current?.focus(),
+      create: () => setPanel('create'),
+      help: () => setPanel('help'),
+    }
+    return () => {
+      homeTools.current = null
+    }
+  }, [homeTools])
   return (
     <div className="font-account">
-      {rail(
-        actions.map(({ label, Icon, run }) => (
-          <button
-            key={label}
-            className={railItem}
-            type="button"
-            aria-label={label}
-            disabled={!hydrated}
-            onClick={() => {
-              close()
-              run()
-            }}
-          >
-            <Icon size={18} />
-            <RailTip label={label} />
-          </button>
-        )),
-      )}
       <main className="mx-auto max-w-[1240px] px-4 pt-6 pb-14 sm:px-8 md:px-20 md:pt-12">
         <InvitationInbox />
-        <div className="mb-5 grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 sm:grid-cols-[1fr_auto_auto] board:grid-cols-[auto_1fr_auto_auto]">
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="flex items-center gap-3 text-[30px] font-[670] tracking-[-0.03em] [font-stretch:105%]">
             Boards{' '}
             <span className="rounded-lg bg-ink/[0.07] px-2 py-0.5 text-sm font-semibold tracking-normal text-muted">
               {boards.length}
             </span>
           </h1>
-          <div className="col-span-full row-start-2 flex gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1 board:col-start-2">
-            <label className="relative flex-1">
+          <div className="flex flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-none">
+            <label className="relative min-w-0 flex-1 sm:flex-none">
               <Search className="absolute top-1/2 -translate-y-1/2 left-3.5 text-muted" />
               <input
                 ref={input}
                 disabled={!hydrated}
                 type="search"
-                className="min-h-9 py-1.5 pointer-coarse:min-h-10 rounded-full border-ink/10 pl-10 shadow-card sm:w-48 lg:w-60"
+                className="min-h-9 w-full py-1.5 pointer-coarse:min-h-10 rounded-full border-ink/10 pl-10 shadow-card sm:w-48 lg:w-60"
                 aria-label="Search boards"
                 placeholder="Search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </label>
-            <div className="relative">
-              <select
-                className="w-auto appearance-none min-h-9 py-1.5 pointer-coarse:min-h-10 rounded-full border-ink/10 pr-9 pl-4 text-sm font-medium shadow-card"
+            <Select value={sort} onValueChange={(value) => value && setSort(value)}>
+              <SelectTrigger
                 aria-label="Sort boards"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
+                className="flex min-h-9 items-center gap-1.5 rounded-full border border-ink/10 bg-white py-1.5 pr-3.5 pl-4 text-sm font-medium text-ink shadow-card"
               >
-                <option value="recent">Last updated</option>
-                <option value="name">Name (A–Z)</option>
-              </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 -translate-y-1/2 right-3 text-muted" />
-            </div>
+                <SelectValue />
+                <ChevronDown size={15} className="text-muted" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="recent">Last updated</SelectItem>
+                <SelectItem value="name">Name (A–Z)</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              disabled={!hydrated}
+              className="h-9 pointer-coarse:h-10 rounded-full px-3.5 shadow-float"
+              onClick={() => setPanel('create')}
+            >
+              <Plus /> Create board
+            </Button>
           </div>
-          <Button
-            disabled={!hydrated}
-            className="h-9 pointer-coarse:h-10 rounded-full px-3.5 shadow-float"
-            onClick={() => setPanel('create')}
-          >
-            <Plus /> Create board
-          </Button>
         </div>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {visible.map((board) => (

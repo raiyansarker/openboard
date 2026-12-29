@@ -4,6 +4,8 @@ import { organization } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import * as authSchema from '../db/auth-schema'
+import { can, organizationAccess } from '../domain/permissions'
+import { activeMembershipId } from './membership'
 import { json } from './uploads'
 
 /**
@@ -70,6 +72,7 @@ function createAuth(env: AuthEnv) {
     emailAndPassword: { enabled: false },
     plugins: [
       organization({
+        ...organizationAccess,
         requireEmailVerificationOnInvitation: true,
         disableOrganizationDeletion: true,
         organizationHooks: {
@@ -115,21 +118,29 @@ async function readAccess(request: Request, env: AuthEnv) {
   if (!request.headers.has('cookie') || missingVars(env).length) return 'guest'
   const session = await instance(env).api.getSession({ headers: request.headers })
   if (!session) return 'guest'
-  const { member } = authSchema
-  const memberships = await drizzle(env.DB)
-    .select({ organizationId: member.organizationId, memberId: member.id, role: member.role })
+  const { member, organization } = authSchema
+  const active = session.session.activeOrganizationId
+  // Match the board room's fallback, fetching only the selected team's thumbnail.
+  const membership = await drizzle(env.DB)
+    .select({
+      organizationId: member.organizationId,
+      memberId: member.id,
+      role: member.role,
+      organizationName: organization.name,
+      logo: organization.logo,
+    })
     .from(member)
-    .where(eq(member.userId, session.user.id))
-    .orderBy(member.createdAt, member.id)
-  const membership =
-    memberships.find((m) => m.organizationId === session.session.activeOrganizationId) ??
-    memberships[0]
-  return membership
+    .innerJoin(organization, eq(organization.id, member.organizationId))
+    .where(eq(member.id, activeMembershipId(session.user.id, active ?? null)))
+    .get()
+  return membership && can(membership.role, 'board.read')
     ? {
         ...membership,
         sessionId: session.session.id,
         userId: session.user.id,
         name: session.user.name,
+        image: session.user.image,
+        email: session.user.email,
       }
     : 'onboarding'
 }

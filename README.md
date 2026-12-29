@@ -68,6 +68,7 @@ For an existing installation, run `bun run db:migrate` locally or `bun run db:mi
 ## Documentation
 
 - [Using OpenBoard](docs/using-openboard.md) — create, review and discuss cards, use keyboard shortcuts and change board appearance
+- [Authorization and agent handoff](docs/authorization.md) — role matrix, operation inventory, enforcement and pending decisions
 - [Architecture](docs/architecture.md) — how a write travels from the UI to D1 and back out to every tab
 - [HTTP and WebSocket API](docs/api.md) — endpoints, commands, event stream
 - [Data model](docs/data-model.md) — schema, invariants, ordering

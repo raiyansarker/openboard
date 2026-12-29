@@ -42,7 +42,7 @@ test('photo previews survive typing, and descriptions and comments own their pho
 
   await page.getByLabel('Add comment photo').setInputFiles(png)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
-  const posted = page.getByRole('dialog').locator('article img')
+  const posted = page.getByRole('dialog').locator('article img[src*="/photos/"]')
   await expect(posted).toHaveJSProperty('naturalWidth', 1)
   const commentUrl = required((await posted.getAttribute('src')) ?? undefined)
   await save.click()
@@ -139,6 +139,7 @@ test('the editor validates images, handles drop and paste, and reduces large fil
 
 test('upload validation, scoped cache hits, revalidation and deletion protect the saved bytes', async ({
   initial,
+  browser,
   baseURL,
   url,
   request,
@@ -203,6 +204,15 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
     .toBe('HIT')
   const headers = { 'If-None-Match': `W/${tag}` }
   expect((await request.get(path, { headers })).status()).toBe(304)
+  const outsider = await browser.newContext({
+    storageState: '.wrangler/test-state/policyOwner.json',
+  })
+  try {
+    expect((await outsider.request.get(path)).status()).toBe(404)
+    expect((await outsider.request.get(path, { headers })).status()).toBe(404)
+  } finally {
+    await outsider.close()
+  }
   expect((await request.get(photoPath(crypto.randomUUID(), id, photo), { headers })).status()).toBe(
     404,
   )

@@ -46,7 +46,7 @@ export function AssigneePicker(props: Props) {
         )}
       >
         {value ? (
-          <MemberMark id={value} name={roster.members?.get(value)?.name} />
+          <MemberMark id={value} person={roster.members?.get(value)} />
         ) : compact ? (
           <UserIcon size={15} />
         ) : null}
@@ -116,7 +116,7 @@ export function AssigneePicker(props: Props) {
                 aria-pressed={value === person.id}
                 onClick={() => choose(person.id)}
               >
-                <MemberMark id={person.id} name={person.name} />
+                <MemberMark id={person.id} person={person} />
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">
                     {person.id !== viewer.id

@@ -4,21 +4,14 @@ import { submitOnShortcut } from '../client/shortcuts'
 import { preparePhoto, usePhotoPreview, usePhotos } from '../client/use-photos'
 import { matches, useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
+import { can } from '../domain/permissions'
 import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
 import { AssigneePicker } from './assignee-picker'
 import { listStyle } from './board-design'
-import { CoverPicker, DueDate, LabelPicker, SelectedLabels } from './card-fields'
+import { CoverPicker, DueDate, fieldButton, LabelPicker, SelectedLabels } from './card-fields'
 import { Checklist } from './checklist'
 import { Discussion } from './discussion'
-import {
-  AlignLeft,
-  CheckboxChecked,
-  ChevronRight,
-  LinkIcon,
-  MoveHorizontal,
-  Plus,
-  Trash,
-} from './icons'
+import { AlignLeft, CheckboxChecked, ChevronRight, LinkIcon, MoveHorizontal, Trash } from './icons'
 import { ListMark, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -45,7 +38,8 @@ export default function CardEditor({
   card: Card
   openComments?: 'read' | 'write'
 }) {
-  const { board, cards, filter, show, notify, notice, submit, lists, singleKeys } = useWorkspace()
+  const { board, cards, filter, show, notify, notice, submit, lists, singleKeys, viewer } =
+    useWorkspace()
   const { busy, error, run } = useOperation()
   const [draft, setDraft] = useState(card)
   const photos = usePhotos(board.id, card.id)
@@ -53,6 +47,7 @@ export default function CardEditor({
   const preview = usePhotoPreview(file)
   const photo = preview || (draft.photoCover ? photoPath(board.id, card.id, draft.photoCover) : '')
   const [addingChecklist, setAddingChecklist] = useState(false)
+  const checklistTrigger = useRef<HTMLButtonElement>(null)
   const sheet = useRef<HTMLDivElement>(null)
   const form = useRef<HTMLFormElement>(null)
   const [item, setItem] = useState('')
@@ -83,7 +78,17 @@ export default function CardEditor({
   const conflict = draft.version !== card.version
   const siblings = cards.filter((other) => other.listId === card.listId && matches(other, filter))
   const index = siblings.findIndex((other) => other.id === card.id)
-  const locked = busy || photos.preparing || conflict || !draft.title.trim()
+  const lines = item
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const itemError =
+    lines.length + draft.checklist.length > 50
+      ? `Only ${50 - draft.checklist.length} more items fit in this checklist.`
+      : lines.some((line) => line.length > 240)
+        ? 'Keep each item within 240 characters.'
+        : ''
+  const locked = !!itemError || busy || photos.preparing || conflict || !draft.title.trim()
 
   function hasPendingMessage() {
     const pending = sheet.current?.querySelector<HTMLElement>('[data-unsent]')
@@ -127,9 +132,11 @@ export default function CardEditor({
     { target: sheet, ignoreInputs: true, ignoreDefaultPrevented: true },
   )
 
-  function withNewItem() {
-    if (!item.trim() || draft.checklist.length >= 50) return draft.checklist
-    return [...draft.checklist, { id: crypto.randomUUID(), text: item.trim(), done: false }]
+  function withNewItems() {
+    return [
+      ...draft.checklist,
+      ...lines.map((text) => ({ id: crypto.randomUUID(), text, done: false })),
+    ]
   }
 
   function save(move = false) {
@@ -137,7 +144,7 @@ export default function CardEditor({
     void run(async () => {
       if (changed) {
         const files = photos.uploads(draft.descriptionDoc)
-        const fields = { ...content(draft), checklist: withNewItem() }
+        const fields = { ...content(draft), checklist: withNewItems() }
         if (file) {
           fields.photoCover = crypto.randomUUID()
           files.push({ id: fields.photoCover, file: await preparePhoto(file) })
@@ -188,9 +195,9 @@ export default function CardEditor({
         event.stopPropagation()
         event.currentTarget.focus({ preventScroll: true })
       }}
-      className="flex h-full min-h-0 flex-col outline-none focus-visible:outline-none"
+      className="flex h-full min-h-0 flex-col bg-soft outline-none focus-visible:outline-none"
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line/80 bg-soft/80 pr-12 pl-3 sm:h-14 sm:gap-3 sm:pr-16 sm:pl-5">
+      <div className="flex h-12 shrink-0 items-center gap-2 bg-soft pr-12 pl-3 sm:h-14 sm:gap-3 sm:pr-16 sm:pl-5">
         <div
           style={list ? listStyle(list) : undefined}
           className="list-heading flex min-w-0 items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 ring-ink/5"
@@ -246,7 +253,7 @@ export default function CardEditor({
           <span className="hidden sm:inline">{changed ? 'Save and move' : 'Move card'}</span>
         </Button>
       </div>
-      <div className="mx-3 mt-3 flex h-11 shrink-0 items-stretch gap-1 rounded-xl bg-soft p-1 sheet:hidden">
+      <div className="mx-2 mb-2 flex h-11 shrink-0 items-stretch gap-1 rounded-xl bg-soft p-1 sheet:hidden">
         <button
           type="button"
           className="flex-1 rounded-[9px] text-[13px] font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
@@ -283,7 +290,7 @@ export default function CardEditor({
             save()
           }}
         >
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:thin] sm:px-7 sm:py-6">
+          <div className="mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-2xl bg-white p-3.5 [scrollbar-width:thin] sm:mx-3 sm:p-4 sheet:mr-0 sheet:ml-4 sheet:rounded-[20px]">
             {photo ? (
               <img src={photo} alt="" className="h-28 w-full rounded-xl object-cover sm:h-36" />
             ) : (
@@ -341,6 +348,16 @@ export default function CardEditor({
                   setDraft({ ...draft, cover, photoCover: null })
                 }}
               />
+              {!draft.checklist.length && !addingChecklist && (
+                <button
+                  type="button"
+                  ref={checklistTrigger}
+                  className={fieldButton}
+                  onClick={() => setAddingChecklist(true)}
+                >
+                  <CheckboxChecked size={15} /> Checklist
+                </button>
+              )}
               <SelectedLabels
                 selected={draft.labels}
                 change={(labels) => setDraft({ ...draft, labels })}
@@ -366,28 +383,29 @@ export default function CardEditor({
                 }
               />
             </div>
-            {draft.checklist.length > 0 || addingChecklist ? (
+            {(draft.checklist.length > 0 || addingChecklist) && (
               <Checklist
                 items={draft.checklist}
                 text={item}
+                error={itemError}
+                count={lines.length}
+                editing={addingChecklist}
+                edit={setAddingChecklist}
                 setText={setItem}
                 setItems={(checklist) => setDraft({ ...draft, checklist })}
-                add={() => {
-                  setDraft({ ...draft, checklist: withNewItem() })
+                cancel={() => {
                   setItem('')
+                  setAddingChecklist(false)
+                  if (!draft.checklist.length)
+                    requestAnimationFrame(() => checklistTrigger.current?.focus())
+                }}
+                add={() => {
+                  const checklist = withNewItems()
+                  setDraft({ ...draft, checklist })
+                  setItem('')
+                  if (checklist.length === 50) setAddingChecklist(false)
                 }}
               />
-            ) : (
-              <Button
-                variant="text"
-                className="w-full justify-start gap-2 rounded-lg py-2 text-sm text-ink enabled:hover:bg-soft enabled:hover:no-underline"
-                aria-label="Checklist"
-                onClick={() => setAddingChecklist(true)}
-              >
-                <CheckboxChecked size={16} className="text-muted" />
-                Checklist
-                <Plus className="ml-auto mr-1 text-muted" />
-              </Button>
             )}
           </div>
           {conflict && (
@@ -399,6 +417,7 @@ export default function CardEditor({
                   photos.reset()
                   setFile(null)
                   setDraft(card)
+                  setAddingChecklist(false)
                   setItem('')
                 }}
               >
@@ -419,15 +438,17 @@ export default function CardEditor({
               />
             </label>
           )}
-          <footer className="flex shrink-0 items-center gap-1 border-t border-line bg-soft/50 px-2 py-3 sm:gap-2 md:px-5">
-            <Button
-              variant="danger"
-              className="rounded-full bg-white shadow-card"
-              aria-label="Delete card"
-              onClick={() => show({ kind: 'delete-card', id: card.id })}
-            >
-              <Trash size={16} />
-            </Button>
+          <footer className="flex shrink-0 items-center gap-1 bg-soft px-2 py-3 sm:gap-2 md:px-5">
+            {can(viewer.role, 'card.delete') && (
+              <Button
+                variant="danger"
+                className="rounded-full bg-white shadow-card"
+                aria-label="Delete card"
+                onClick={() => show({ kind: 'delete-card', id: card.id })}
+              >
+                <Trash size={16} />
+              </Button>
+            )}
             <Button
               variant="icon"
               className="mr-auto rounded-full bg-white shadow-card"

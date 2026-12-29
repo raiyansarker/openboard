@@ -1,5 +1,11 @@
 # OpenBoard workspace refresh
 
+## Card sharing and editor polish
+
+Codex integrated card URLs in `board.tsx`, profile photos in `card-face.tsx` and `discussion.tsx`, consistent label sizes and a multiline checklist editor. A review session uses one history entry. Browsing updates `?card=<id>`, Back closes the sheet and Forward restores the last card. Unsaved drafts require confirmation.
+
+Migration `0015_comment_member.sql` was applied locally. The server records the membership ID for new comments. Never infer identity from a display name. Older comments retain initials. Apply the migration before deploying the updated Worker.
+
 ## Card review and team management
 
 Codex integrated the card editor, discussion and settings preview. The card fields in `src/components/card-editor.tsx` wrap beneath the title. Keep the entire discussion pane off-white with unboxed comments. The appearance preview in `src/components/board-settings.tsx` uses sample cards even on populated boards.

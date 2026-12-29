@@ -1,20 +1,46 @@
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { dueLabel } from '../client/dates'
-import type { Roster } from '../client/use-board-roster'
+import type { Person, Roster } from '../client/use-board-roster'
 import { avatarColor, type Card, initials, listPalette } from '../domain/model'
 import { photoPath, photosIn } from '../domain/rich-text'
 import { Calendar, Check, Image as ImageIcon } from './icons'
 import { Tag } from './primitives'
 
-export function MemberMark({ id, name }: { id: string; name?: string }) {
+export function MemberMark({
+  id,
+  person,
+  signature,
+}: {
+  id: string
+  person?: Person
+  signature?: string
+}) {
+  const [broken, setBroken] = useState<string>()
+  const image = person?.image
+  const name = signature ?? person?.name
   return (
     <span
       aria-hidden="true"
-      className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold text-white"
+      className={twMerge(
+        'grid size-5 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-white',
+        signature && 'size-7 text-[11px] sm:size-8',
+      )}
       style={name ? { backgroundColor: listPalette[avatarColor(id)] } : undefined}
     >
-      {name ? initials(name) : '?'}
+      {image && image !== broken ? (
+        <img
+          alt=""
+          referrerPolicy="no-referrer"
+          src={image}
+          className="size-full object-cover"
+          onError={() => setBroken(image)}
+        />
+      ) : name ? (
+        initials(name)
+      ) : (
+        '?'
+      )}
     </span>
   )
 }
@@ -197,7 +223,7 @@ export function CardFace({
             )}
             {assigneeId && (
               <span className="ml-auto min-w-0 max-w-full" title={roster.name(assigneeId)}>
-                <MemberMark id={assigneeId} name={roster.members?.get(assigneeId)?.name} />
+                <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
                 <span className="truncate">
                   <span className="sr-only">Assigned to </span>
                   {roster.name(assigneeId)}

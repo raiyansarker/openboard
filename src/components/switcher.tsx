@@ -2,7 +2,9 @@ import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
 import { useHydrated } from '@tanstack/react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { twMerge } from 'tailwind-merge'
 import { ChevronDown } from './icons'
+import { collapseSpring, navigationSpring } from './navigation-motion'
 
 // The trigger alone participates in the header grid. The same charcoal surface
 // grows around the picker without moving the trigger or its neighbours.
@@ -26,16 +28,17 @@ export function Switcher({
   const anchor = useRef<HTMLDivElement>(null)
   const id = useId()
   const reduced = useReducedMotion()
-  // The loading row can disappear or grow into a list while the pill opens.
-  // Keep tracking the content instead of animating to a stale 'auto' measurement.
+  // Only the background changes shape. The menu always lays out at its
+  // final width, independently of the spring and the outgoing rows.
   const [height, setHeight] = useState(0)
   const measure = useCallback((content: HTMLDivElement) => {
-    const update = () => setHeight(content.getBoundingClientRect().height)
+    const update = () => setHeight(content.offsetHeight)
     update()
     const observer = new ResizeObserver(update)
     observer.observe(content)
     return () => observer.disconnect()
   }, [])
+  const spring = reduced ? { duration: 0 } : open ? navigationSpring : collapseSpring
   const Heading = board ? 'h1' : 'div'
   useEffect(() => {
     if (!open) return
@@ -68,16 +71,34 @@ export function Switcher({
   return (
     <div
       ref={anchor}
-      data-expanded={open}
+      data-expanded={open && height > 0}
       data-board={board}
       className="switcher relative z-30 col-start-2 min-w-0 justify-self-center"
     >
+      <motion.div
+        aria-hidden="true"
+        layout
+        layoutId="workspace-switcher"
+        className="switcher-shell pointer-events-none"
+        style={{
+          height: `calc(var(--pill-height) + var(--pill-lift) + ${open ? height : 0}px)`,
+          // Motion can compensate for layout scaling when the shadow is inline.
+          boxShadow: '0px 6px 18px rgba(21, 21, 26, 0.14)',
+          borderRadius: open ? 30 : 20,
+        }}
+        transition={{ layout: spring }}
+      />
       <Heading>
         <button
           type="button"
           ref={trigger}
           disabled={!hydrated}
-          className="relative z-10 flex h-9 max-w-[calc(100vw-9rem)] items-center gap-2 rounded-full px-3 text-[13px] font-semibold text-white pointer-coarse:h-10 sm:max-w-[43vw] sm:gap-2.5 sm:px-4"
+          className={twMerge(
+            'relative z-10 flex h-9 max-w-[calc(100vw-9rem)] items-center gap-1.5 rounded-full text-[13px] font-semibold text-white pointer-coarse:h-10 sm:max-w-[43vw] sm:gap-2',
+            // The board pill opens on text, so it needs a real inset; the
+            // organization pill opens on an avatar that hugs the curve.
+            board ? 'px-3 sm:px-3.5' : 'px-2 sm:px-2.5',
+          )}
           onClick={() => onChange(!open)}
           aria-label={label}
           aria-expanded={open}
@@ -85,20 +106,35 @@ export function Switcher({
         >
           {title}
           <ChevronDown
-            className="text-white/80 motion-safe:transition-transform motion-safe:duration-200"
+            className="ml-1 text-white/80 motion-safe:transition-transform motion-safe:duration-150 sm:ml-1.5"
             style={{ transform: open ? 'rotate(180deg)' : undefined }}
           />
         </button>
       </Heading>
-      <div className="switcher-shell" inert={!open}>
+      <div
+        inert={!open}
+        className="absolute top-full left-1/2 w-[max(100%,var(--picker-width))] -translate-x-1/2"
+      >
         <AnimatePresence>
           {open && (
             <motion.div
-              className="overflow-clip"
-              initial={{ height: 0, opacity: 0, y: -8 }}
-              animate={{ height, opacity: 1, y: 0 }}
-              exit={{ height: 0, opacity: 0, y: -8 }}
-              transition={{ duration: reduced ? 0 : 0.34, ease: [0.22, 0.82, 0.22, 1] }}
+              key="menu"
+              initial={{ opacity: 0, y: -4, clipPath: 'inset(0% 15% 100% round 20px)' }}
+              animate={{ opacity: 1, y: 0, clipPath: 'inset(0% 0% 0% round 0px)' }}
+              exit={{
+                opacity: 0,
+                y: -2,
+                clipPath: 'inset(0% 15% 100% round 20px)',
+                transition: { duration: reduced ? 0 : 0.08, ease: 'easeOut' },
+              }}
+              transition={
+                reduced
+                  ? { duration: 0 }
+                  : {
+                      duration: 0.2,
+                      ease: [0.34, 0, 0.28, 1],
+                    }
+              }
             >
               <div ref={measure} className="flow-root">
                 <nav

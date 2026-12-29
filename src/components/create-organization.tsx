@@ -31,7 +31,7 @@ function OrganizationPreview({ name, slug }: { name: string; slug: string }) {
         <Avatar
           square
           name={name.trim()}
-          className="absolute bottom-0 left-1/2 size-12 -translate-x-1/2 rounded-2xl bg-charcoal text-xl text-white shadow-float ring-4 ring-ground sm:size-14"
+          className="absolute bottom-0 left-1/2 size-12 -translate-x-1/2 bg-charcoal text-xl text-white shadow-float ring-4 ring-ground sm:size-14"
         />
       </div>
       <p className="mt-3 max-w-full truncate text-lg font-semibold tracking-tight">

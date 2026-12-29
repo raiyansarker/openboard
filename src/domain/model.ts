@@ -232,6 +232,7 @@ export type Participant = { id: string; name: string; color: ListColor }
 
 export type RoomMessage =
   | BoardEvent
+  | { type: 'access'; memberId: string; role: string }
   | { type: 'ready'; revision: number }
   | { type: 'refresh' }
   | { type: 'presence'; people: Participant[] }
@@ -249,6 +250,7 @@ export type CardComment = {
   id: string
   cardId: string
   author: string
+  memberId: string | null
   body: RichDocument
   createdAt: number
   revision: number

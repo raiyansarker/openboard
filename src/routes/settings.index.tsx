@@ -1,10 +1,11 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { authClient } from '../client/auth-client'
 import { Edit, Plus } from '../components/icons'
-import { canManage, OrganizationEntry } from '../components/organization-entry'
+import { OrganizationEntry } from '../components/organization-entry'
 import { SettingsPage } from '../components/settings-page'
 import { buttonStyle } from '../components/ui'
 import { Avatar } from '../components/workspace-menus'
+import { can } from '../domain/permissions'
 import { organizationDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/settings/')({
@@ -19,7 +20,7 @@ function Settings() {
   const organizations = Route.useLoaderData()
   const active = organizations.find((org) => org.id === organizationId)
   return (
-    <SettingsPage title="Settings" manage={canManage(active?.role ?? '')}>
+    <SettingsPage title="Settings" canInvite={can(active?.role, 'invitation.create')}>
       {data && (
         <div className="flex flex-wrap items-center gap-4 border-b border-line pb-7">
           <Avatar name={data.user.name} image={data.user.image} className="size-14" />

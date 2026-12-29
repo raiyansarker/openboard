@@ -1,13 +1,21 @@
+import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
 import type { BoardEvent, Participant, RoomMessage, Snapshot } from '../domain/model'
+import { can } from '../domain/permissions'
 import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
 import { useBoardRoster } from './use-board-roster'
 
 export type BoardEnd = 'deleted' | 'signed-out' | 'unavailable'
 
-export function useBoard(initial: Snapshot) {
+export function useBoard(
+  initial: Snapshot,
+  viewer: { id: string; role: string } | null | undefined,
+) {
+  const router = useRouter()
+  const role = viewer?.role
+  const memberId = viewer?.id
   const [state, setState] = useState(initial)
   const latest = useRef(initial)
   const ended = useRef(false)
@@ -119,6 +127,9 @@ export function useBoard(initial: Snapshot) {
             receive(message)
             if (message.change.kind === 'board.delete') disconnect()
             break
+          case 'access':
+            if (message.role !== role || message.memberId !== memberId) void router.invalidate()
+            break
           case 'presence':
             setPeople(message.people)
             break
@@ -176,10 +187,11 @@ export function useBoard(initial: Snapshot) {
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', resume)
     }
-  }, [boardId, receive])
+  }, [boardId, receive, memberId, role, router])
 
   const submit = useCallback(
     async (command: Command, files?: PhotoFiles) => {
+      if (!can(role, command.type)) throw new Error('You do not have permission for this action.')
       try {
         const event = await api.change(boardId, command, files)
         receive(event)
@@ -191,7 +203,7 @@ export function useBoard(initial: Snapshot) {
         throw error
       }
     },
-    [boardId, receive],
+    [boardId, receive, role],
   )
 
   const end =

@@ -1,7 +1,7 @@
 import { useHotkeys } from '@tanstack/react-hotkeys'
-import { Link, useHydrated, useNavigate, useRouteContext } from '@tanstack/react-router'
+import { useNavigate, useRouteContext, useRouter } from '@tanstack/react-router'
 import { motion } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
 import { type BoardTarget, focusItem } from '../client/board-navigation'
@@ -20,34 +20,61 @@ import {
 } from '../domain/model'
 import { BoardUnavailable } from './board-access'
 import { boardSurface, pictureUrl } from './board-design'
-import { BoardSwitcher } from './boards'
+import { ShareContent } from './board-share'
+import { OrganizationPicker } from './boards'
 import { Columns } from './columns'
-import {
-  Close,
-  Filter,
-  Folder,
-  HelpIcon,
-  LinkIcon,
-  ListPlus,
-  PlusSquare,
-  Search,
-  Sliders,
-} from './icons'
+import { Close, Filter } from './icons'
+import { BoardPill, ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
-import { RailTip, railItem, ToolRail } from './tool-rail'
+import { useNavigationSlots } from './workspace-layout'
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    cardFromBoard?: boolean
+  }
+}
 
 export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCard?: string }) {
   const { viewer } = useRouteContext({ from: '__root__' })
+  const { history } = useRouter()
   const navigate = useNavigate({ from: '/b/$boardId' })
-  const live = useBoard(initial)
+  const live = useBoard(initial, viewer)
   const today = useToday()
   const shortcuts = useSingleKeys()
   useEffect(() => {
     document.title = `${live.board.title} · OpenBoard`
   }, [live.board.title])
   const [panel, setPanel] = useState<Panel | null>(null)
+  // A shared link can land several columns or screens away. Position the
+  // board under the sheet without taking focus from the editor or moving
+  // the board on ordinary clicks.
+  const entryCard = useRef(linkedCard)
   useEffect(() => {
-    if (linkedCard) setPanel({ kind: 'card', id: linkedCard })
+    const id = entryCard.current
+    if (!id) return
+    const frame = requestAnimationFrame(() => {
+      document.querySelector(`[data-card-id="${CSS.escape(id)}"]`)?.scrollIntoView({
+        behavior: 'instant',
+        block: 'center',
+        inline: 'center',
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  useEffect(() => {
+    // Back, Forward and shared links can change the sheet independently.
+    // Keep the comment focus requested by a local click on this same card.
+    // Opening one frame late lets the dialog mount into a settled page;
+    // mounting during hydration leaves its placement stuck at the top left.
+    const frame = requestAnimationFrame(() => {
+      setPanel((current) => {
+        if (!linkedCard) return current?.kind === 'card' ? null : current
+        if (current?.kind === 'card' && current.id === linkedCard) return current
+        return { kind: 'card', id: linkedCard }
+      })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [linkedCard])
   const [filter, setFilter] = useState(noFilter)
   const [reveal, setReveal] = useState<BoardTarget>()
@@ -58,14 +85,31 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
       setNotice('')
       if (next?.kind === 'card') setReveal(undefined)
       setPanel(next)
-      // Consume a shared card link once. Closing it should return focus to
-      // that card and a later reload should open the board normally.
-      if (linkedCard && (next?.kind !== 'card' || next.id !== linkedCard)) {
-        if (!next) setReveal({ type: 'card', id: linkedCard })
-        void navigate({ to: '.', search: {}, replace: true, resetScroll: false })
+      // Read history synchronously so quick arrow presses can replace an
+      // entry even before React has committed the previous navigation.
+      const { state, search } = history.location
+      const current = new URLSearchParams(search).get('card')
+      const card = next?.kind === 'card' ? next.id : null
+      if (card === current) return
+      // Local actions have already passed the sheet's draft and save guards.
+      // Keep one entry for a review session, even after browsing many cards.
+      if (!card && current) {
+        if (!next) setReveal({ type: 'card', id: current })
+        if (state.cardFromBoard) {
+          history.back({ ignoreBlocker: true })
+          return
+        }
       }
+      void navigate({
+        to: '.',
+        search: card ? { card } : {},
+        state: card ? { cardFromBoard: !current || state.cardFromBoard } : {},
+        replace: !!current,
+        resetScroll: false,
+        ignoreBlocker: true,
+      })
     },
-    [navigate, linkedCard],
+    [history, navigate],
   )
   const notify = useCallback((message: string) => {
     clearTimeout(timer.current)
@@ -170,13 +214,15 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
       }}
     >
       <div
-        className="isolate flex h-dvh flex-col overflow-hidden"
+        className="isolate flex h-dvh flex-col overflow-hidden pt-16 md:pt-19"
         style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
         data-board-surface
       >
-        <Toolbar boardsOpen={panel?.kind === 'boards'} />
+        <Toolbar boardsOpen={panel?.kind === 'boards'} shareOpen={panel?.kind === 'share'} />
         <Columns />
-        {panel && panel.kind !== 'boards' && <Panels panel={panel} key={panel.kind} />}
+        {panel && panel.kind !== 'boards' && panel.kind !== 'share' && (
+          <Panels panel={panel} key={panel.kind} />
+        )}
         {panel?.kind !== 'card' && (
           <div
             role="status"
@@ -193,106 +239,42 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
   )
 }
 
-function Toolbar({ boardsOpen }: { boardsOpen: boolean }) {
-  const hydrated = useHydrated()
+function Toolbar({ boardsOpen, shareOpen }: { boardsOpen: boolean; shareOpen: boolean }) {
   const { status, people, show, filter, setFilter, board, singleKeys, viewer, roster } =
     useWorkspace()
-  const [mobileOpen, setMobileOpen] = useState(false)
+  const { setBoardTools, header } = useNavigationSlots()
   const filtering =
     filter.done !== 'all' || !!filter.label || filter.dated || filter.assigneeId !== undefined
-  const actions = [
-    { label: 'All boards', Icon: Folder, panel: 'boards', keys: singleKeys ? 'B' : undefined },
-    { label: 'Search cards', Icon: Search, panel: 'search', keys: 'Control+K Meta+K' },
-    { label: 'Filter cards', Icon: Filter, panel: 'filter' },
-    {
-      label: 'New card',
-      Icon: PlusSquare,
-      panel: 'new-card',
-      keys: singleKeys ? 'N' : undefined,
-      divider: true,
-    },
-    { label: 'New list', Icon: ListPlus, panel: 'list' },
-    { label: 'Board settings', Icon: Sliders, to: '/b/$boardId/settings' },
-    {
-      label: 'Help & shortcuts',
-      Icon: HelpIcon,
-      panel: 'help',
-      keys: singleKeys ? '?' : undefined,
-      divider: true,
-    },
-  ] as const
+  useLayoutEffect(() => {
+    setBoardTools({ boardId: board.id, show, filtering, boardsOpen, singleKeys })
+    return () => setBoardTools(null)
+  }, [setBoardTools, board.id, show, filtering, boardsOpen, singleKeys])
   return (
     <>
-      <header className="grid h-16 shrink-0 grid-cols-[1fr_auto_1fr] items-center px-3.5 md:h-19 md:px-5">
-        <ToolRail mobileOpen={mobileOpen} setMobileOpen={setMobileOpen}>
-          {actions.map(({ label, Icon, ...item }) => (
-            <div key={label} className="flex flex-col items-center gap-1">
-              {'divider' in item && <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />}
-              {'to' in item ? (
-                <Link
-                  to="/b/$boardId/settings"
-                  params={{ boardId: board.id }}
-                  aria-label={label}
-                  className={railItem}
-                  activeProps={{ 'data-active': true }}
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <Icon size={18} />
-                  <RailTip label={label} />
-                </Link>
+      {header(
+        <>
+          <BoardPill title={board.title} open={boardsOpen} show={show}>
+            <OrganizationPicker />
+          </BoardPill>
+          <div className="flex items-center gap-4 justify-self-end">
+            <span
+              role="status"
+              aria-live="polite"
+              className="hidden items-center text-xs font-medium text-stone-600 lg:flex"
+              data-status={status}
+            >
+              {status === 'live' ? (
+                <People people={people} />
               ) : (
-                <button
-                  type="button"
-                  aria-label={label}
-                  className={railItem}
-                  disabled={!hydrated && item.panel !== 'new-card'}
-                  data-active={
-                    (item.panel === 'filter' && filtering) ||
-                    (item.panel === 'boards' && boardsOpen) ||
-                    undefined
-                  }
-                  data-new-card={item.panel === 'new-card' || undefined}
-                  aria-keyshortcuts={'keys' in item ? item.keys : undefined}
-                  data-board-toggle={item.panel === 'boards' || undefined}
-                  aria-expanded={item.panel === 'boards' ? boardsOpen : undefined}
-                  onClick={() => {
-                    setMobileOpen(false)
-                    show(item.panel === 'boards' && boardsOpen ? null : { kind: item.panel })
-                  }}
-                >
-                  <Icon size={18} />
-                  <RailTip label={label} />
-                </button>
+                <Reconnecting connecting={status === 'connecting'} />
               )}
-            </div>
-          ))}
-        </ToolRail>
-        <BoardSwitcher open={boardsOpen} />
-        <div className="flex items-center gap-4 justify-self-end">
-          <span
-            role="status"
-            aria-live="polite"
-            className="hidden items-center text-xs font-medium text-stone-600 lg:flex"
-            data-status={status}
-          >
-            {status === 'live' ? (
-              <People people={people} />
-            ) : (
-              <Reconnecting connecting={status === 'connecting'} />
-            )}
-          </span>
-          <button
-            type="button"
-            className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink"
-            onClick={() => show({ kind: 'share' })}
-            disabled={!hydrated}
-            aria-label="Share board"
-          >
-            <LinkIcon size={17} />
-            <span className="hidden sm:inline">Share</span>
-          </button>
-        </div>
-      </header>
+            </span>
+            <ShareBoard show={show} open={shareOpen}>
+              <ShareContent />
+            </ShareBoard>
+          </div>
+        </>,
+      )}
       {filtering && (
         <div className="mx-auto mb-4 flex max-w-[90vw] items-center rounded-full bg-violet-100 p-1 text-[13px] font-semibold text-accent [&_button]:flex [&_button]:items-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:px-2 [&_button]:py-1 hover:[&_button]:bg-violet-200">
           <button type="button" className="min-w-0" onClick={() => show({ kind: 'filter' })}>

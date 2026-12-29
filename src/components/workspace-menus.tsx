@@ -13,6 +13,9 @@ const popover =
   'popup-surface z-40 max-h-(--available-height) overflow-y-auto rounded-[18px] border border-line bg-white p-1.5 font-account shadow-panel'
 const row =
   'flex w-full items-center gap-2.5 rounded-[11px] px-2.5 py-2 pointer-coarse:min-h-10 text-[13px] font-medium hover:bg-soft focus-visible:bg-soft'
+// Rows inside the expanded switcher: their corners nest with the island's
+// 30px shell corners (row sits 13px inside the shell edge, so 30 - 13 = 17).
+const menuRow = twMerge(row, 'rounded-[17px]')
 
 export function Avatar({
   name,
@@ -170,7 +173,12 @@ function OrganizationMenu({
       title={
         <>
           {active?.logo ? (
-            <Avatar square name={active.name} image={active.logo} className="size-6" />
+            <Avatar
+              square
+              name={active.name}
+              image={active.logo}
+              className="size-6 -ml-0.5 sm:-ml-1"
+            />
           ) : (
             <Users size={17} />
           )}
@@ -189,7 +197,7 @@ function OrganizationMenu({
         {isPending ? (
           <p className="p-3 text-muted">Loading…</p>
         ) : listError ? (
-          <button type="button" className={row} onClick={() => void refetch()}>
+          <button type="button" className={menuRow} onClick={() => void refetch()}>
             Couldn’t load organizations. Retry
           </button>
         ) : (
@@ -198,7 +206,7 @@ function OrganizationMenu({
               <button
                 type="button"
                 disabled={busy}
-                className={twMerge(row, 'min-w-0 h-10 flex-1 py-0 aria-pressed:bg-white/10')}
+                className={twMerge(menuRow, 'min-w-0 h-10 flex-1 py-0 aria-pressed:bg-white/10')}
                 aria-pressed={org.id === activeId}
                 onClick={() =>
                   void run(async () => {
@@ -230,7 +238,7 @@ function OrganizationMenu({
                 onClick={() => setOpen(false)}
                 aria-label={`Settings for ${org.name}`}
                 title="Organization settings"
-                className="grid size-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-soft hover:text-ink"
+                className="grid size-10 shrink-0 place-items-center rounded-[17px] text-muted hover:bg-soft hover:text-ink"
               >
                 <Sliders size={17} />
               </Link>
@@ -241,7 +249,7 @@ function OrganizationMenu({
         <div className="mt-1 border-t border-line pt-1">
           {active && (
             <Link
-              className={row}
+              className={menuRow}
               to="/settings/organization"
               search={{ section: 'Members' }}
               onClick={() => setOpen(false)}
@@ -249,11 +257,11 @@ function OrganizationMenu({
               <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
             </Link>
           )}
-          <Link className={row} to="/settings/organizations" onClick={() => setOpen(false)}>
+          <Link className={menuRow} to="/settings/organizations" onClick={() => setOpen(false)}>
             <Sliders />
             Manage organizations
           </Link>
-          <Link className={row} to="/settings/organizations/new" onClick={() => setOpen(false)}>
+          <Link className={menuRow} to="/settings/organizations/new" onClick={() => setOpen(false)}>
             <Plus />
             Create organization
           </Link>

@@ -9,6 +9,7 @@ import { directory, loadBoard } from '../db/boards'
 import { cards, lists, member, organization, boards as table, user } from '../db/schema'
 import { id } from '../domain/commands'
 import { boardName } from '../domain/model'
+import { can } from '../domain/permissions'
 import { signInProviders, workspaceAccess } from './auth'
 
 export const loginOptions = createServerFn({ method: 'GET' }).handler(() => signInProviders(env))
@@ -16,9 +17,13 @@ export const loginOptions = createServerFn({ method: 'GET' }).handler(() => sign
 export const accessState = createServerFn({ method: 'GET' }).handler(async () => {
   const access = await workspaceAccess(getRequest(), env)
   return typeof access === 'string'
-    ? { state: access, organizationId: null, viewer: null }
+    ? { state: access, organizationId: null, viewer: null, navigation: null }
     : {
         state: 'member',
+        navigation: {
+          account: { name: access.name, image: access.image, email: access.email },
+          organization: { name: access.organizationName, logo: access.logo },
+        },
         organizationId: access.organizationId,
         viewer: { id: access.memberId, name: boardName(access.name), role: access.role },
       }
@@ -177,7 +182,7 @@ export const boardRoster = createServerFn({ method: 'GET' })
     const access = await workspaceAccess(getRequest(), env)
     if (typeof access === 'string') return null
     const rows = await drizzle(env.DB)
-      .select({ id: member.id, name: user.name, email: user.email })
+      .select({ id: member.id, name: user.name, email: user.email, image: user.image })
       .from(table)
       .innerJoin(member, eq(member.organizationId, table.organizationId))
       .innerJoin(user, eq(user.id, member.userId))
@@ -198,13 +203,13 @@ export const pickerBoards = createServerFn({ method: 'GET' })
     const access = await workspaceAccess(getRequest(), env)
     if (typeof access === 'string') throw redirect({ to: '/' })
     const rows = await drizzle(env.DB)
-      .select({ id: table.id, title: table.title })
+      .select({ id: table.id, title: table.title, role: member.role })
       .from(member)
       .leftJoin(table, eq(table.organizationId, member.organizationId))
       .where(and(eq(member.organizationId, data), eq(member.userId, access.userId)))
       .orderBy(desc(table.updatedAt), table.id)
     // A membership with no boards still produces one row with null board fields.
-    if (!rows.length) return null
+    if (!can(rows[0]?.role, 'board.read')) return null
     return rows.flatMap(({ id, title }) => (id && title !== null ? [{ id, title }] : []))
   })
 
@@ -219,11 +224,12 @@ export const boardSnapshot = createServerFn({ method: 'GET' })
     // A shared link may point into a different team. Reveal only a team the
     // viewer already belongs to. Opening a link never changes the session.
     const switchTo = await db
-      .select({ id: organization.id, name: organization.name })
+      .select({ id: organization.id, name: organization.name, role: member.role })
       .from(table)
       .innerJoin(organization, eq(organization.id, table.organizationId))
       .innerJoin(member, eq(member.organizationId, organization.id))
       .where(and(eq(table.id, data), eq(member.userId, userId)))
       .get()
-    return switchTo ? { switchTo } : null
+    if (!switchTo || !can(switchTo.role, 'board.read')) return null
+    return { switchTo: { id: switchTo.id, name: switchTo.name } }
   })
