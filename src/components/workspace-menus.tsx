@@ -192,8 +192,8 @@ function OrganizationMenu({
         </>
       }
     >
-      <div className="px-2 pb-1 pt-1">
-        <p className="px-2.5 pb-2 text-xs font-semibold text-muted">Organizations</p>
+      <div className="pb-1 pl-[18px] pr-2 pt-1">
+        <p className="pb-2 text-xs font-semibold text-muted">Organizations</p>
         {isPending ? (
           <p className="p-3 text-muted">Loading…</p>
         ) : listError ? (
