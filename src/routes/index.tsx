@@ -189,13 +189,10 @@ function BoardTile({ board }: { board: GalleryBoard }) {
         >
           {board.lists.slice(0, 4).map((list) => (
             <div key={list.id} className="w-1/3 min-w-0 space-y-1.5">
-              <div className="flex items-center gap-1 text-[10px] font-semibold">
-                <span
-                  style={{ backgroundColor: listPalette[list.color] }}
-                  className="size-2 shrink-0 rounded-full"
-                />
-                <span className="truncate">{list.title}</span>
-              </div>
+              <div
+                style={{ backgroundColor: listPalette[list.color] }}
+                className="size-2 shrink-0 rounded-full"
+              />
               {[1, 2, 3, 4].slice(0, list.total).map((slot) => (
                 <div key={slot} className="space-y-1 rounded-[5px] bg-white p-2 shadow-card">
                   <div className="h-1 rounded-full bg-stone-300" />
