@@ -13,6 +13,7 @@ const board = {
   tone: 'paper',
   cover: null,
   coverVersion: null,
+  publicId: null,
 } as const
 const list = {
   id: crypto.randomUUID(),

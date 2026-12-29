@@ -30,6 +30,7 @@ export const boards = sqliteTable(
     organizationId: text('organization_id').references(() => organization.id, {
       onDelete: 'restrict',
     }),
+    publicId: text('public_id'),
     title: text('title').notNull(),
     revision: integer('revision').notNull().default(0),
     createdAt: integer('created_at').notNull(),
@@ -39,6 +40,7 @@ export const boards = sqliteTable(
     cover: text('cover', { enum: covers }),
   },
   (t) => [
+    uniqueIndex('board_public_id').on(t.publicId),
     index('board_organization').on(t.organizationId, t.updatedAt),
     uniqueIndex('board_recency').on(t.updatedAt, t.id),
   ],

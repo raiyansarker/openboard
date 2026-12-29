@@ -169,6 +169,7 @@ export type BoardPattern = (typeof boardPatterns)[number]
 export type BoardTone = (typeof boardTones)[number]
 
 export type Board = {
+  publicId: string | null
   id: string
   title: string
   revision: number

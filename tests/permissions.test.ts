@@ -8,6 +8,7 @@ describe('organization authorization', () => {
     expect(can(role, 'board.create')).toBe(true)
     expect(can(role, 'card.update')).toBe(true)
     expect(can(role, 'list.delete')).toBe(manager)
+    expect(can(role, 'board.publish')).toBe(manager)
     expect(can(role, 'board.delete')).toBe(manager)
     expect(can(role, 'card.delete')).toBe(true)
     expect(can(role, 'comment.delete')).toBe(true)

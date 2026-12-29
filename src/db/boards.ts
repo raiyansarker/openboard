@@ -72,6 +72,7 @@ export async function createBoard(
     tone: 'paper',
     cover: null,
     coverVersion: null,
+    publicId: null,
   }
   const insert = db.insert(boards).values({ ...board, organizationId })
   const initial: BoardList[] = []

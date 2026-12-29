@@ -105,6 +105,7 @@ export async function mutate(
         revision: board.revision,
         updatedAt: board.updatedAt,
         title: board.title,
+        publicId: board.publicId,
         pattern: board.pattern,
         tone: board.tone,
         cover: board.cover,
@@ -203,6 +204,10 @@ export async function mutate(
         { kind: 'board.update' },
         db.delete(boardCovers).where(eq(boardCovers.boardId, boardId)),
       )
+    }
+    case 'board.publish': {
+      board.publicId = command.enabled ? (board.publicId ?? crypto.randomUUID()) : null
+      return commit({ kind: 'board.update' })
     }
     case 'board.delete': {
       await db.delete(boards).where(eq(boards.id, boardId))

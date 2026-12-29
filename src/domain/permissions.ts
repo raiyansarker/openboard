@@ -26,6 +26,7 @@ const boardGrants: Record<BoardAction, readonly Role[]> = {
   'board.design': members,
   'board.cover': members,
   'board.cover.remove': members,
+  'board.publish': managers,
   'board.delete': managers,
   'list.create': members,
   'list.update': members,

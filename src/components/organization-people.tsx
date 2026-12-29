@@ -86,6 +86,7 @@ const capabilities = [
   ['View all boards', 'board.read'],
   ['Create boards', 'board.create'],
   ['Edit cards', 'card.update'],
+  ['Manage public links', 'board.publish'],
   ['Delete boards', 'board.delete'],
   ['Delete lists', 'list.delete'],
   ['Delete cards', 'card.delete'],

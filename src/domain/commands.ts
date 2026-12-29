@@ -65,6 +65,7 @@ export const boardCommand = z.discriminatedUnion('type', [
     ),
   z.strictObject({ type: z.literal('board.cover') }),
   z.strictObject({ type: z.literal('board.cover.remove') }),
+  z.strictObject({ type: z.literal('board.publish'), enabled: z.boolean() }),
   z.strictObject({ type: z.literal('board.delete') }),
   z.strictObject({
     type: z.literal('list.create'),

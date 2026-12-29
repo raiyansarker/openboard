@@ -13,6 +13,7 @@ import { useWorkspace } from '../client/workspace'
 import { can } from '../domain/permissions'
 import { BoardMark } from './boards'
 import { Check, ChevronDown, Close, Edit, Eye, Globe, LinkIcon, Plus, UserIcon } from './icons'
+import { useOperation } from './primitives'
 import { Button } from './ui'
 import { Avatar } from './workspace-menus'
 
@@ -74,17 +75,18 @@ function GuestRole({
   )
 }
 
-// Only the existing board link and organization settings are live. Guest and
-// public access choices are discarded when the popover unmounts.
+// Individual guest invitations remain local previews.
 export function ShareContent() {
-  const { board, viewer } = useWorkspace()
+  const { board, viewer, submit } = useWorkspace()
   const { organizationId } = useRouteContext({ from: '__root__' })
   const { data } = authClient.useListOrganizations()
   const team = data?.find((item) => item.id === organizationId)
   const [guests, setGuests] = useState<Guest[]>([])
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role>('Viewer')
-  const [published, setPublished] = useState(false)
+  const { busy, error, run } = useOperation()
+  const published = !!board.publicId
+  const manage = can(viewer.role, 'board.publish')
   const address = email.trim().toLowerCase()
   const duplicate = guests.some((guest) => guest.email === address)
   const field = useRef<HTMLInputElement>(null)
@@ -153,7 +155,7 @@ export function ShareContent() {
               This email is already on the list.
             </p>
           )}
-          <p className="mt-2 text-xs text-muted">Guest roles apply to this board only.</p>
+          <p className="mt-2 text-xs text-muted">Guest preview only. No invitations are sent.</p>
           {guests.length > 0 && (
             <ul
               aria-label="Board guests"
@@ -243,30 +245,53 @@ export function ShareContent() {
           <div className="min-w-0 flex-1">
             <p className="font-semibold">Public viewing</p>
             <p className="text-xs text-muted" id="public-description">
-              {published ? 'Anyone with the link · View only' : 'Only people with access'}
+              {published ? 'Anyone with the link · View only' : 'Organization only'}
             </p>
           </div>
           <button
             type="button"
             role="switch"
             aria-label="Public viewing"
-            aria-describedby="public-description"
+            aria-describedby="public-description public-scope"
             aria-checked={published}
-            onClick={() => setPublished(!published)}
-            className="flex h-6 w-10 shrink-0 items-center rounded-full bg-ink/20 p-[3px] aria-checked:bg-accent"
+            disabled={!manage || busy}
+            onClick={() =>
+              run(async () => {
+                await submit({ type: 'board.publish', enabled: !published })
+              })
+            }
+            className="flex h-6 w-10 shrink-0 items-center rounded-full bg-ink/20 p-[3px] disabled:cursor-not-allowed disabled:opacity-60 aria-checked:bg-accent"
           >
             <span
               className={`size-[18px] rounded-full bg-white shadow-sm motion-safe:transition-transform ${published ? 'translate-x-4' : ''}`}
             />
           </button>
         </div>
+        <p className="-mt-2 pl-[46px] text-xs text-muted" id="public-scope">
+          Public links show cards, comments and photos without sign-in.
+          {!manage && ' Only owners and admins can change access.'}
+        </p>
+        {error}
       </div>
-      <ShareFooter id={board.id} />
+      <ShareFooter
+        key={board.publicId ?? board.id}
+        path={published ? `/public/${board.publicId}` : `/b/${board.id}`}
+        busy={busy}
+        published={published}
+      />
     </PopoverContent>
   )
 }
 
-function ShareFooter({ id }: { id: string }) {
+function ShareFooter({
+  path,
+  busy,
+  published,
+}: {
+  path: string
+  busy: boolean
+  published: boolean
+}) {
   const [feedback, setFeedback] = useState<'copied' | 'failed'>()
   useEffect(() => {
     if (feedback !== 'copied') return
@@ -276,7 +301,7 @@ function ShareFooter({ id }: { id: string }) {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(new URL(`/b/${id}`, window.location.origin).href)
+      await navigator.clipboard.writeText(new URL(path, window.location.origin).href)
       setFeedback('copied')
     } catch {
       setFeedback('failed')
@@ -287,9 +312,11 @@ function ShareFooter({ id }: { id: string }) {
     <div className="flex items-center justify-between gap-3 border-t border-line bg-soft/70 px-4 py-3 sm:px-5">
       <div className="text-xs leading-[1.45] text-muted">
         <p>
-          <strong className="font-semibold text-ink">Preview only</strong>
+          <strong className="font-semibold text-ink">
+            {published ? 'Public link' : 'Organization link'}
+          </strong>
         </p>
-        <p>No invites sent or access changed.</p>
+        <p>{published ? 'Anyone can view' : 'Sign-in required'}</p>
         <p role="status" className={feedback === 'failed' ? 'mt-1 text-danger' : 'sr-only'}>
           {feedback === 'failed'
             ? 'Couldn’t copy. Allow clipboard access and try again.'
@@ -300,6 +327,7 @@ function ShareFooter({ id }: { id: string }) {
       </div>
       <Button
         className="h-9 min-w-28 rounded-full px-3.5 shadow-card hover:shadow-float"
+        disabled={busy}
         onClick={copy}
       >
         {feedback === 'copied' ? (

@@ -19,12 +19,14 @@ import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as InvitationsInvitationIdRouteImport } from './routes/invitations.$invitationId'
 import { Route as OrganizationsIndexRouteImport } from './routes/organizations.index'
 import { Route as OrganizationsNewRouteImport } from './routes/organizations.new'
+import { Route as PublicKeyRouteImport } from './routes/public.$key'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
 import { Route as SettingsOrganizationRouteImport } from './routes/settings.organization'
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as ApiBoardsBoardIdRouteImport } from './routes/api.boards.$boardId'
 import { Route as BBoardIdSettingsRouteImport } from './routes/b.$boardId_.settings'
 import { Route as OrganizationsOrganizationIdSettingsRouteImport } from './routes/organizations.$organizationId.settings'
+import { Route as PublicMediaKeyFileRouteImport } from './routes/public-media.$key.$file'
 import { Route as SettingsOrganizationsIndexRouteImport } from './routes/settings.organizations.index'
 import { Route as SettingsOrganizationsNewRouteImport } from './routes/settings.organizations.new'
 import { Route as ApiBoardsBoardIdCoverRouteImport } from './routes/api.boards.$boardId.cover'
@@ -82,6 +84,11 @@ const OrganizationsNewRoute = OrganizationsNewRouteImport.update({
   path: '/organizations/new',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PublicKeyRoute = PublicKeyRouteImport.update({
+  id: '/public/$key',
+  path: '/public/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
@@ -113,6 +120,11 @@ const OrganizationsOrganizationIdSettingsRoute =
     path: '/organizations/$organizationId/settings',
     getParentRoute: () => rootRouteImport,
   } as any)
+const PublicMediaKeyFileRoute = PublicMediaKeyFileRouteImport.update({
+  id: '/public-media/$key/$file',
+  path: '/public-media/$key/$file',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsOrganizationsIndexRoute =
   SettingsOrganizationsIndexRouteImport.update({
     id: '/settings/organizations/',
@@ -158,6 +170,7 @@ export interface FileRoutesByFullPath {
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
+  '/public/$key': typeof PublicKeyRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/organizations/': typeof OrganizationsIndexRoute
@@ -165,6 +178,7 @@ export interface FileRoutesByFullPath {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/public-media/$key/$file': typeof PublicMediaKeyFileRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
   '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
   '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
@@ -182,6 +196,7 @@ export interface FileRoutesByTo {
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
+  '/public/$key': typeof PublicKeyRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/organizations': typeof OrganizationsIndexRoute
@@ -189,6 +204,7 @@ export interface FileRoutesByTo {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/public-media/$key/$file': typeof PublicMediaKeyFileRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
   '/settings/organizations': typeof SettingsOrganizationsIndexRoute
   '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
@@ -207,6 +223,7 @@ export interface FileRoutesById {
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
+  '/public/$key': typeof PublicKeyRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/profile': typeof SettingsProfileRoute
   '/organizations/': typeof OrganizationsIndexRoute
@@ -214,6 +231,7 @@ export interface FileRoutesById {
   '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId_/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/public-media/$key/$file': typeof PublicMediaKeyFileRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
   '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
   '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
@@ -233,6 +251,7 @@ export interface FileRouteTypes {
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
+    | '/public/$key'
     | '/settings/organization'
     | '/settings/profile'
     | '/organizations/'
@@ -240,6 +259,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
+    | '/public-media/$key/$file'
     | '/settings/organizations/new'
     | '/settings/organizations/'
     | '/api/boards/$boardId/cover'
@@ -257,6 +277,7 @@ export interface FileRouteTypes {
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
+    | '/public/$key'
     | '/settings/organization'
     | '/settings/profile'
     | '/organizations'
@@ -264,6 +285,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
+    | '/public-media/$key/$file'
     | '/settings/organizations/new'
     | '/settings/organizations'
     | '/api/boards/$boardId/cover'
@@ -281,6 +303,7 @@ export interface FileRouteTypes {
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
+    | '/public/$key'
     | '/settings/organization'
     | '/settings/profile'
     | '/organizations/'
@@ -288,6 +311,7 @@ export interface FileRouteTypes {
     | '/api/boards/$boardId'
     | '/b/$boardId_/settings'
     | '/organizations/$organizationId/settings'
+    | '/public-media/$key/$file'
     | '/settings/organizations/new'
     | '/settings/organizations/'
     | '/api/boards/$boardId/cover'
@@ -306,12 +330,14 @@ export interface RootRouteChildren {
   BBoardIdRoute: typeof BBoardIdRoute
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute
   OrganizationsNewRoute: typeof OrganizationsNewRoute
+  PublicKeyRoute: typeof PublicKeyRoute
   SettingsOrganizationRoute: typeof SettingsOrganizationRoute
   SettingsProfileRoute: typeof SettingsProfileRoute
   OrganizationsIndexRoute: typeof OrganizationsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
   BBoardIdSettingsRoute: typeof BBoardIdSettingsRoute
   OrganizationsOrganizationIdSettingsRoute: typeof OrganizationsOrganizationIdSettingsRoute
+  PublicMediaKeyFileRoute: typeof PublicMediaKeyFileRoute
   SettingsOrganizationsNewRoute: typeof SettingsOrganizationsNewRoute
   SettingsOrganizationsIndexRoute: typeof SettingsOrganizationsIndexRoute
 }
@@ -388,6 +414,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrganizationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/public/$key': {
+      id: '/public/$key'
+      path: '/public/$key'
+      fullPath: '/public/$key'
+      preLoaderRoute: typeof PublicKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings/': {
       id: '/settings/'
       path: '/settings'
@@ -428,6 +461,13 @@ declare module '@tanstack/react-router' {
       path: '/organizations/$organizationId/settings'
       fullPath: '/organizations/$organizationId/settings'
       preLoaderRoute: typeof OrganizationsOrganizationIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/public-media/$key/$file': {
+      id: '/public-media/$key/$file'
+      path: '/public-media/$key/$file'
+      fullPath: '/public-media/$key/$file'
+      preLoaderRoute: typeof PublicMediaKeyFileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/organizations/': {
@@ -516,6 +556,7 @@ const rootRouteChildren: RootRouteChildren = {
   BBoardIdRoute: BBoardIdRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
   OrganizationsNewRoute: OrganizationsNewRoute,
+  PublicKeyRoute: PublicKeyRoute,
   SettingsOrganizationRoute: SettingsOrganizationRoute,
   SettingsProfileRoute: SettingsProfileRoute,
   OrganizationsIndexRoute: OrganizationsIndexRoute,
@@ -523,6 +564,7 @@ const rootRouteChildren: RootRouteChildren = {
   BBoardIdSettingsRoute: BBoardIdSettingsRoute,
   OrganizationsOrganizationIdSettingsRoute:
     OrganizationsOrganizationIdSettingsRoute,
+  PublicMediaKeyFileRoute: PublicMediaKeyFileRoute,
   SettingsOrganizationsNewRoute: SettingsOrganizationsNewRoute,
   SettingsOrganizationsIndexRoute: SettingsOrganizationsIndexRoute,
 }

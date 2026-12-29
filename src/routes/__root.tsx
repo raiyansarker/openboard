@@ -8,8 +8,10 @@ import styles from '../styles.css?url'
 
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
-    const { state: access, ...context } = await accessState()
     const path = location.pathname.replace(/\/+$/, '') || '/'
+    if (/^\/public\/[^/]+$/.test(path))
+      return { organizationId: null, navigation: null, viewer: null }
+    const { state: access, ...context } = await accessState()
     const invite = path.match(/^\/invitations\/([a-zA-Z0-9_-]{1,128})$/)?.[1]
     if (invite) {
       if (access === 'guest') throw redirect({ to: '/login', search: { invite }, replace: true })

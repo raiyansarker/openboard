@@ -59,9 +59,12 @@ export function CardFace({
   roster,
   actions,
   today = '',
+  photoUrl,
 }: {
-  card: Card
-  roster: Roster
+  card: Omit<Card, 'boardId' | 'position' | 'version' | 'assigneeId'> &
+    Partial<Pick<Card, 'boardId' | 'assigneeId'>>
+  roster?: Roster
+  photoUrl?: (id: string) => string
   actions?: CardActions
   today?: string
 }) {
@@ -108,7 +111,13 @@ export function CardFace({
         <img
           className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[10px] object-cover"
           draggable={false}
-          src={photoPath(card.boardId, card.id, photoCover)}
+          src={
+            photoUrl
+              ? photoUrl(photoCover)
+              : card.boardId
+                ? photoPath(card.boardId, card.id, photoCover)
+                : undefined
+          }
           alt=""
         />
       ) : (
@@ -221,7 +230,7 @@ export function CardFace({
                 {photos}
               </span>
             )}
-            {assigneeId && (
+            {assigneeId && roster && (
               <span className="ml-auto min-w-0 max-w-full" title={roster.name(assigneeId)}>
                 <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
                 <span className="truncate">
