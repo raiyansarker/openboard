@@ -31,9 +31,13 @@ export function useBoardRoster(boardId: string, cards: Card[]) {
 
   // Empty boards need no roster until the picker is opened. If a collaborator
   // assigns a new teammate, resolve them even when this tab stays focused.
-  const unknown = cards.find(
-    (card) => card.assigneeId && !members?.has(card.assigneeId),
-  )?.assigneeId
+  const unresolved = new Set<string>()
+  for (const { assigneeId } of cards) {
+    if (assigneeId && !members?.has(assigneeId)) unresolved.add(assigneeId)
+  }
+  // A former member may stay unresolved indefinitely. Track the whole set
+  // so that entry cannot hide a second, newly assigned person.
+  const unknown = unresolved.size ? JSON.stringify([...unresolved].sort()) : null
   useEffect(() => {
     if (unknown) void refresh()
   }, [unknown, refresh])
