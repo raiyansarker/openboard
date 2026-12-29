@@ -310,6 +310,27 @@ export async function mutate(
       // Moving a card never invalidates an open editor or changes the content version.
       const { description, ...fields } = command.fields
       if (fields.assigneeId !== existing.assigneeId) await checkAssignee(fields.assigneeId)
+      // Completing a card sinks it below the open work in its list; reopening
+      // brings it back to the top. Only an actual toggle repositions, so
+      // saving an already-completed card never shuffles the column.
+      const completedChanged =
+        fields.completed !== undefined && fields.completed !== existing.completed
+      const beforeId = !completedChanged
+        ? null
+        : fields.completed
+          ? null
+          : ((
+              await db
+                .select({ id: cards.id })
+                .from(cards)
+                .where(and(...cardScope(existing.listId), ne(cards.id, existing.id)))
+                .orderBy(cards.position)
+                .limit(1)
+                .get()
+            )?.id ?? null)
+      const position = completedChanged
+        ? await positionFor(db, cards, cardScope(existing.listId), beforeId, command.id)
+        : null
       const patch = {
         ...fields,
         ...(description === undefined
@@ -318,6 +339,7 @@ export async function mutate(
             ? { description, descriptionDoc: null }
             : { description: plainText(description), descriptionDoc: description }),
         version: existing.version + 1,
+        ...(position ? { position } : {}),
       }
       const card = { ...existing, ...patch }
       const coverChanged = card.photoCover !== existing.photoCover
