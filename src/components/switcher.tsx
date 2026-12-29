@@ -84,9 +84,11 @@ export function Switcher({
           height: `calc(var(--pill-height) + var(--pill-lift) + ${open ? height : 0}px)`,
           // Motion can compensate for layout scaling when the shadow is inline.
           boxShadow: '0px 6px 18px rgba(21, 21, 26, 0.14)',
-          borderRadius: open ? 30 : 20,
         }}
-        transition={{ layout: spring }}
+        // Spring the corners with the surface: a dropped-in radius rounds the
+        // still-small pill past the avatar before the width catches up.
+        animate={{ borderRadius: open ? 30 : 20 }}
+        transition={{ layout: spring, borderRadius: spring }}
       />
       <Heading>
         <button
@@ -94,6 +96,9 @@ export function Switcher({
           ref={trigger}
           disabled={!hydrated}
           className={twMerge(
+            // The trigger keeps its natural width in both states: the shell
+            // grows around it, so the pill's content must not jump or the
+            // avatar would leave the surface mid-animation.
             'relative z-10 flex h-9 max-w-[calc(100vw-9rem)] items-center gap-1.5 rounded-full text-[13px] font-semibold text-white pointer-coarse:h-10 sm:max-w-[43vw] sm:gap-2',
             // The board pill opens on text, so it needs a real inset; the
             // organization pill opens on an avatar that hugs the curve.

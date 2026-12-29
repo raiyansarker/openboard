@@ -248,7 +248,7 @@ function OtherBoards({
       onKeyDown={navigateResults}
       className="popup-surface min-w-0 min-h-0 flex flex-col"
     >
-      <label className="mx-3 mt-3 flex-row items-center gap-2 rounded-full bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
+      <label className="mx-2 mt-3 flex-row items-center gap-2 rounded-full bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
         <Search size={17} />
         <input
           type="search"
@@ -373,7 +373,7 @@ function BoardPicker({ name, organizationId }: { name?: string; organizationId: 
         </div>
       ) : (
         <>
-          <label className="mx-3 mt-3 flex-row items-center gap-2 rounded-full bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
+          <label className="mx-2 mt-3 flex-row items-center gap-2 rounded-full bg-soft px-3 text-muted focus-within:ring-2 focus-within:ring-accent/25">
             <Search size={17} />
             <input
               data-focus

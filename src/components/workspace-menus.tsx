@@ -13,9 +13,9 @@ const popover =
   'popup-surface z-40 max-h-(--available-height) overflow-y-auto rounded-[18px] border border-line bg-white p-1.5 font-account shadow-panel'
 const row =
   'flex w-full items-center gap-2.5 rounded-[11px] px-2.5 py-2 pointer-coarse:min-h-10 text-[13px] font-medium hover:bg-soft focus-visible:bg-soft'
-// Rows inside the expanded switcher: their corners nest with the island's
-// 30px shell corners (row sits 13px inside the shell edge, so 30 - 13 = 17).
-const menuRow = twMerge(row, 'rounded-[17px]')
+// Rows inside the expanded switcher use the app's list-row radius; the
+// island's 30px corners belong to its surface, not to the rows inside it.
+const menuRow = twMerge(row, 'rounded-full')
 
 export function Avatar({
   name,
@@ -193,7 +193,7 @@ function OrganizationMenu({
       }
     >
       <div className="px-2 pb-1 pt-1">
-        <p className="px-3 pb-2 text-xs font-semibold text-muted">Organizations</p>
+        <p className="px-2.5 pb-2 text-xs font-semibold text-muted">Organizations</p>
         {isPending ? (
           <p className="p-3 text-muted">Loading…</p>
         ) : listError ? (
@@ -238,7 +238,7 @@ function OrganizationMenu({
                 onClick={() => setOpen(false)}
                 aria-label={`Settings for ${org.name}`}
                 title="Organization settings"
-                className="grid size-10 shrink-0 place-items-center rounded-[17px] text-muted hover:bg-soft hover:text-ink"
+                className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink"
               >
                 <Sliders size={17} />
               </Link>
@@ -247,24 +247,32 @@ function OrganizationMenu({
         )}
         {error}
         <div className="mt-1 border-t border-line pt-1">
-          {active && (
+          {/* Stop at the organization rows' rail so every hover band shares
+              the same right edge, clear of the settings button column. */}
+          <div className="pr-11">
+            {active && (
+              <Link
+                className={menuRow}
+                to="/settings/organization"
+                search={{ section: 'Members' }}
+                onClick={() => setOpen(false)}
+              >
+                <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
+              </Link>
+            )}
+            <Link className={menuRow} to="/settings/organizations" onClick={() => setOpen(false)}>
+              <Sliders />
+              Manage organizations
+            </Link>
             <Link
               className={menuRow}
-              to="/settings/organization"
-              search={{ section: 'Members' }}
+              to="/settings/organizations/new"
               onClick={() => setOpen(false)}
             >
-              <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
+              <Plus />
+              Create organization
             </Link>
-          )}
-          <Link className={menuRow} to="/settings/organizations" onClick={() => setOpen(false)}>
-            <Sliders />
-            Manage organizations
-          </Link>
-          <Link className={menuRow} to="/settings/organizations/new" onClick={() => setOpen(false)}>
-            <Plus />
-            Create organization
-          </Link>
+          </div>
         </div>
       </div>
     </Switcher>
