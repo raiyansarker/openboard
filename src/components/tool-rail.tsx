@@ -1,33 +1,51 @@
 import { Link } from '@tanstack/react-router'
+import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { Close, Home, ListTodo, MenuIcon } from './icons'
+import { Close, Home, ListTodo, MenuIcon, Sliders, UserIcon, Users } from './icons'
+import { collapseSpring, navigationSpring } from './navigation-motion'
 
 export const railItem =
-  'group relative grid size-10 place-items-center rounded-xl text-stone-300 md:size-9 hover:bg-white/15 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white'
+  'rail-action relative flex w-full shrink-0 items-center rounded-xl text-stone-300 hover:bg-white/10 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white'
 
 export function RailTip({ label }: { label: string }) {
   return (
-    <span className="pointer-events-none absolute left-14 w-max rounded-lg bg-ink px-2.5 py-1.5 text-[13px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-hover:delay-300 group-focus-visible:opacity-100 [@media(max-height:520px)]:hidden">
+    <span aria-hidden="true" className="rail-label">
       {label}
     </span>
   )
 }
 
+const destinations = [
+  { to: '/', label: 'Home', Icon: Home },
+  { to: '/work', label: 'My work', Icon: ListTodo },
+  { to: '/settings/organizations', label: 'Organizations', Icon: Users },
+  { to: '/settings/profile', label: 'My profile', Icon: UserIcon },
+  { to: '/settings', label: 'Workspace settings', Icon: Sliders },
+] as const
+
 export function ToolRail({
   mobileOpen,
   setMobileOpen,
   children,
+  path,
   scope = 'Board',
   onHome,
 }: {
   mobileOpen: boolean
   setMobileOpen: (open: boolean) => void
   children: ReactNode
+  path: string
   scope?: string
   onHome?: () => void
 }) {
   const id = useId()
+  const reduced = useReducedMotion()
+  const wasOpen = useRef(mobileOpen)
+  const closing = wasOpen.current && !mobileOpen
+  useEffect(() => {
+    wasOpen.current = mobileOpen
+  }, [mobileOpen])
   const toggle = useRef<HTMLButtonElement>(null)
   const rail = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -75,55 +93,83 @@ export function ToolRail({
           type="button"
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
-          className="fixed inset-0 z-10 bg-ink/10 md:hidden"
+          className="fixed inset-0 z-40 bg-ink/10 md:hidden"
           aria-label="Close tools"
           onClick={() => setMobileOpen(false)}
         />
       )}
       <nav
         ref={rail}
+        data-open={mobileOpen}
         id={id}
         aria-label={`${scope} actions`}
         className={twMerge(
-          'fixed top-1/2 left-3.5 z-20 hidden max-h-[94dvh] w-13 -translate-y-1/2 flex-col items-center gap-0.5 rounded-[19px] bg-charcoal py-2 md:w-12 text-white shadow-float md:flex max-[480px]:left-3 [@media(max-height:520px)]:overflow-y-auto [&>*]:shrink-0',
-          mobileOpen && 'flex',
+          'workspace-rail fixed inset-y-0 left-3.5 z-20 my-auto flex h-fit flex-col rounded-full text-white max-[480px]:left-3',
+          mobileOpen && 'z-50',
         )}
       >
-        <Link
-          to="/"
-          aria-label="Workspace home"
-          className="group relative my-1.5 flex shrink-0 items-center"
-          onClick={() => setMobileOpen(false)}
-        >
-          <img alt="OpenBoard" src="/mark.svg" width="24" height="22" />
-          <RailTip label="Workspace home" />
-        </Link>
-        <div className="my-1.5 h-px w-7 shrink-0 bg-white/15" />
-        <Link
-          to="/"
-          aria-label="Home"
-          className={railItem}
-          activeProps={{ 'data-active': true }}
-          activeOptions={{ exact: true }}
-          onClick={() => {
-            setMobileOpen(false)
-            onHome?.()
+        <motion.div
+          layout
+          aria-hidden="true"
+          className="rail-surface pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 bg-charcoal shadow-float"
+          style={{ borderRadius: 26 }}
+          transition={{
+            layout: reduced ? { duration: 0 } : closing ? collapseSpring : navigationSpring,
           }}
+        />
+        <motion.div
+          layout="position"
+          layoutDependency={path}
+          transition={{ layout: reduced ? { duration: 0 } : navigationSpring }}
+          className="rail-contents relative flex w-full shrink-0 flex-col items-center gap-0.5 px-1.5 pt-2 pb-1.5"
         >
-          <Home size={18} />
-          <RailTip label="Home" />
-        </Link>
-        <Link
-          to="/work"
-          aria-label="My work"
-          className={railItem}
-          activeProps={{ 'data-active': true }}
-          onClick={() => setMobileOpen(false)}
-        >
-          <ListTodo size={18} />
-          <RailTip label="My work" />
-        </Link>
-        {children}
+          <Link
+            to="/"
+            aria-label={path === '/' || scope === 'Board' ? 'Workspace home' : 'Back to boards'}
+            className={railItem}
+            onClick={() => setMobileOpen(false)}
+          >
+            <img alt="" src="/mark.svg" width="24" height="22" />
+            <RailTip label="OpenBoard" />
+          </Link>
+          <div className="my-1 h-px w-7 shrink-0 bg-white/15" />
+          {destinations.map(({ to, label, Icon }) => {
+            const active =
+              path === to ||
+              (to === '/settings/organizations' && path.startsWith('/settings/organization'))
+            return (
+              <Link
+                key={to}
+                to={to}
+                aria-label={label}
+                activeOptions={{ exact: true }}
+                aria-current={active ? 'page' : undefined}
+                className={twMerge(railItem, active && 'text-white')}
+                onClick={() => {
+                  setMobileOpen(false)
+                  if (to === '/') onHome?.()
+                }}
+              >
+                {active && (
+                  <motion.span
+                    aria-hidden="true"
+                    layoutId="workspace-current"
+                    transition={reduced ? { duration: 0 } : navigationSpring}
+                    className="pointer-events-none absolute inset-0 rounded-full bg-white/15"
+                  />
+                )}
+                <Icon size={18} />
+                <RailTip label={label} />
+              </Link>
+            )
+          })}
+          {(path === '/' || scope === 'Board') && (
+            <div className="my-1 h-px w-7 shrink-0 bg-white/15" />
+          )}
+          <div className="rail-context flex w-full shrink-0 flex-col items-center gap-0.5 empty:hidden">
+            {children}
+          </div>
+        </motion.div>
       </nav>
     </>
   )
