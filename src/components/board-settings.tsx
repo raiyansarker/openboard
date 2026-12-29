@@ -1,199 +1,264 @@
 import { Link, useRouter } from '@tanstack/react-router'
-import { useRef, useState } from 'react'
-import { api, errorText } from '../client/api'
-import type { Command } from '../domain/commands'
-import { type Board, boardPatterns, boardTones, covers, type Snapshot } from '../domain/model'
+import { useEffect, useRef, useState } from 'react'
+import { useToday } from '../client/dates'
+import { useBoard } from '../client/use-board'
+import { boardPatterns, boardTones, covers, type Snapshot } from '../domain/model'
+import { groupCards } from '../domain/placement'
 import {
   boardSurface,
   coverLabels,
   coverOf,
+  listStyle,
   patternLabels,
   pictureUrl,
   toneLabels,
 } from './board-design'
+import { CardFace } from './card-face'
 import { ArrowLeft, Check, Image as ImageIcon, Sliders } from './icons'
-import { Button, Hint } from './ui'
+import { ListMark, useOperation } from './primitives'
+import { Button, CenterPage, Hint } from './ui'
 
-type State = { board: Board; saving: boolean; error: string }
+function BoardPreview({ board, lists, cards }: Snapshot) {
+  const groups = groupCards(lists, cards)
+  const today = useToday()
+  const comments = cards.reduce((total, card) => total + card.commentCount, 0)
+  return (
+    <figure className="sticky top-0 z-10 min-w-0 bg-ground max-lg:-my-3 max-lg:py-3 lg:top-6 [@media(max-height:490px)]:static">
+      <div
+        data-settings-preview
+        className="flex h-[clamp(10rem,32dvh,22rem)] flex-col gap-3 overflow-hidden rounded-[20px] shadow-card ring-1 ring-ink/10 lg:h-[clamp(22rem,62dvh,36rem)] lg:gap-4"
+        style={boardSurface(board.pattern, board.tone, pictureUrl(board))}
+      >
+        <div className="mx-auto mt-5 flex max-w-[90%] items-center gap-2 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-white shadow-float">
+          <span className="font-normal opacity-75">OpenBoard</span>
+          <span className="opacity-40">/</span>
+          <span className="truncate">{board.title}</span>
+        </div>
+        {lists.length ? (
+          <section
+            aria-label="Board preview"
+            className="grid min-h-0 flex-1 snap-x snap-proximity auto-cols-[80%] grid-flow-col grid-rows-[min-content] gap-4 overflow-auto overscroll-x-contain scroll-px-6 max-lg:overflow-y-hidden px-6 pb-6 [zoom:0.8] [scrollbar-width:thin] [scrollbar-color:#25252333_transparent] sm:auto-cols-[calc(50%-0.5rem)] xl:auto-cols-[calc((100%-2rem)/3)]"
+          >
+            {lists.map((list, index) => {
+              const items = groups.get(list.id) ?? []
+              return (
+                <div key={list.id} className="min-w-0 snap-start space-y-2" style={listStyle(list)}>
+                  <h3 className="flex h-9 items-center gap-2 px-1 font-display text-base font-bold tracking-tight">
+                    <ListMark
+                      icon={list.icon}
+                      color={list.color}
+                      stage={{ index, count: lists.length }}
+                    />
+                    <span className="truncate">{list.title}</span>
+                    <span className="min-w-5 rounded-md bg-ink/[0.065] px-1 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
+                      {items.length}
+                    </span>
+                  </h3>
+                  {items.slice(0, 7).map((card) => (
+                    <div className="card-surface" key={card.id}>
+                      <CardFace card={card} today={today} />
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </section>
+        ) : (
+          <p className="m-auto text-center text-sm font-medium">Your lists will appear here.</p>
+        )}
+      </div>
+      <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-xs text-muted">
+        <span className="font-semibold text-ink">Board preview</span>
+        <span className="tabular-nums">
+          {lists.length} {lists.length === 1 ? 'list' : 'lists'} · {cards.length}{' '}
+          {cards.length === 1 ? 'card' : 'cards'} · {comments}{' '}
+          {comments === 1 ? 'comment' : 'comments'}
+        </span>
+      </figcaption>
+    </figure>
+  )
+}
 
-// Board design lives on the board row, so this page talks to the same command
-// endpoint the board page uses and paints the result with the same helper. Every
-// control applies at once: a design tool should show, not ask twice.
+type Appearance = Partial<Pick<Snapshot['board'], 'tone' | 'pattern' | 'cover'>>
+
 export function BoardSettings({ initial }: { initial: Snapshot }) {
   const router = useRouter()
-  const [state, setState] = useState<State>({ board: initial.board, saving: false, error: '' })
-  const { board } = state
-  const [title, setTitle] = useState(board.title)
-  const counts = {
-    lists: initial.lists.length,
-    cards: initial.cards.length,
-    comments: initial.cards.reduce((total, card) => total + card.commentCount, 0),
+  const { board: saved, lists, cards, submit, status } = useBoard(initial)
+  const queued = useRef<Appearance | undefined>(undefined)
+  const [preview, setPreview] = useState<Appearance>()
+  const board = { ...saved, ...preview }
+  const { busy, run, error } = useOperation()
+  const [name, setName] = useState<string>()
+  const title = name ?? board.title
+  const picture = board.coverVersion ? 'Your photo' : coverLabels[coverOf(board)]
+  useEffect(() => {
+    document.title = `${board.title} design · OpenBoard`
+  }, [board.title])
+
+  if (status === 'deleted')
+    return (
+      <CenterPage>
+        <h1>This board was deleted</h1>
+        <Link to="/" reloadDocument>
+          Go to OpenBoard
+        </Link>
+      </CenterPage>
+    )
+
+  // Show choices immediately. While a request is in flight, merge newer choices
+  // by field and send them in order. A failed save restores the live board.
+  function design(patch: Appearance) {
+    setPreview((current) => ({ ...current, ...patch }))
+    queued.current = { ...queued.current, ...patch }
+    if (busy) return
+    void run(async () => {
+      try {
+        while (queued.current) {
+          const next = queued.current
+          queued.current = undefined
+          await submit({ type: 'board.design', ...next })
+        }
+      } finally {
+        queued.current = undefined
+        setPreview(undefined)
+      }
+    })
   }
 
-  async function send(command: Command) {
-    setState((current) => ({ ...current, saving: true, error: '' }))
-    try {
-      const event = await api.change(board.id, command)
-      setState((current) => ({ ...current, board: event.board, saving: false }))
-      return true
-    } catch (error) {
-      setState((current) => ({ ...current, saving: false, error: errorText(error) }))
-      return false
-    }
-  }
+  const remove = () =>
+    run(async () => {
+      await submit({ type: 'board.delete' })
+      await router.navigate({ to: '/' })
+    })
 
-  const rename = async () => {
-    if (await send({ type: 'board.rename', title })) void router.invalidate()
-  }
-
-  const remove = async () => {
-    if (await send({ type: 'board.delete' })) await router.navigate({ to: '/' })
-  }
-
-  const upload = async (file: File) => {
-    setState((current) => ({ ...current, saving: true, error: '' }))
-    try {
-      const event = await api.change(board.id, { type: 'board.cover' }, [
-        { id: crypto.randomUUID(), file },
-      ])
-      setState((current) => ({ ...current, board: event.board, saving: false }))
-    } catch (error) {
-      setState((current) => ({ ...current, saving: false, error: errorText(error) }))
-    }
-  }
+  const upload = (file: File) =>
+    run(async () => {
+      await submit({ type: 'board.cover' }, [{ id: crypto.randomUUID(), file }])
+    })
 
   return (
-    <main className="min-h-dvh bg-[#f1ece3] px-4 py-6 sm:px-8 sm:py-10">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-        <header className="flex flex-wrap items-end justify-between gap-3">
+    <main className="min-h-dvh bg-ground px-4 py-5 sm:px-8 sm:py-8">
+      <div className="mx-auto flex max-w-7xl flex-col gap-5">
+        <header className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.14em] text-muted uppercase">
-              <Sliders size={12} /> Board design
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
+              <Sliders size={14} /> Board settings
             </p>
-            <h1 className="truncate font-display text-2xl font-semibold">{board.title}</h1>
+            <h1 className="mt-1 truncate font-display text-xl font-semibold tracking-tight sm:text-[28px]/9">
+              {board.title}
+            </h1>
           </div>
           <Link
             to="/b/$boardId"
             params={{ boardId: board.id }}
-            className="inline-flex min-h-9.5 shrink-0 items-center gap-1.5 rounded-full bg-charcoal px-4 text-[13px] font-semibold text-white shadow-float transition-colors hover:bg-ink"
+            aria-label="Back to board"
+            className="inline-flex min-h-9.5 shrink-0 items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 text-[13px] font-semibold text-white shadow-float transition-colors hover:bg-ink"
           >
-            Back to board <ArrowLeft size={14} className="rotate-180" />
+            <ArrowLeft size={15} /> Back <span className="hidden sm:inline">to board</span>
           </Link>
         </header>
 
-        {/* The surface itself is the preview: pattern, paper and picture at once. */}
-        <div
-          data-settings-preview
-          className="relative flex h-44 items-end overflow-hidden rounded-[26px] shadow-card ring-1 ring-ink/10 sm:h-56"
-          style={boardSurface(board.pattern, board.tone, pictureUrl(board), 0.25)}
-        >
-          <div className="absolute inset-0 bg-gradient-to-t from-ink/70 via-ink/20 to-transparent" />
-          <div className="relative flex w-full items-end justify-between gap-3 p-5">
-            <div className="min-w-0 text-white">
-              <p className="text-[10px] font-semibold tracking-[0.16em] uppercase opacity-80">
-                Live preview · {coverLabels[coverOf(board)]}
-              </p>
-              <p className="truncate font-display text-xl font-semibold drop-shadow-sm">
-                {board.title}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap justify-end gap-1.5 text-[11px] font-semibold text-ink">
-              <span className="rounded-full bg-white/90 px-2.5 py-1 shadow-xs backdrop-blur">
-                {toneLabels[board.tone]}
-              </span>
-              <span className="rounded-full bg-white/90 px-2.5 py-1 shadow-xs backdrop-blur">
-                {patternLabels[board.pattern]}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_16rem] lg:items-start">
-          <div className="flex flex-col gap-4">
-            <Panel title="Paper and pattern" note="Applies to the board surface">
-              <Row label="Paper">
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                  {boardTones.map((tone) => (
-                    <Swatch
-                      key={tone}
-                      label={toneLabels[tone]}
-                      selected={board.tone === tone}
-                      style={boardSurface(board.pattern, tone)}
-                      onSelect={() => void send({ type: 'board.design', tone })}
-                    />
-                  ))}
-                </div>
-              </Row>
-              <Row label="Pattern">
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                  {boardPatterns.map((pattern) => (
-                    <Swatch
-                      key={pattern}
-                      label={patternLabels[pattern]}
-                      selected={board.pattern === pattern}
-                      style={boardSurface(pattern, board.tone)}
-                      onSelect={() => void send({ type: 'board.design', pattern })}
-                    />
-                  ))}
-                </div>
-              </Row>
-              {state.error ? <p className="text-[13px] text-danger">{state.error}</p> : null}
-            </Panel>
-
-            <Panel
-              title="Picture"
-              note={board.coverVersion ? 'Your photo' : coverLabels[coverOf(board)]}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+          <BoardPreview board={board} lists={lists} cards={cards} />
+          <div className="flex min-w-0 flex-col gap-4">
+            <fieldset
+              disabled={busy && !preview}
+              aria-busy={busy}
+              className="flex min-w-0 flex-col gap-4"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <UploadPicture busy={state.saving} onPick={upload} />
+              <legend className="sr-only">Appearance</legend>
+              <Panel title="Picture" note={picture}>
                 {board.coverVersion ? (
-                  <Button
-                    variant="secondary"
-                    disabled={state.saving}
-                    onClick={() => void send({ type: 'board.cover.remove' })}
-                  >
-                    Use a preset
-                  </Button>
-                ) : null}
-                <span className="text-[11px] text-muted">JPEG, PNG or WebP up to 512 KB.</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-                {covers.map((cover) => (
-                  <button
-                    key={cover}
-                    type="button"
-                    aria-label={coverLabels[cover]}
-                    aria-pressed={coverOf(board) === cover}
-                    title={coverLabels[cover]}
-                    onClick={() => void send({ type: 'board.design', cover })}
-                    className="group relative overflow-hidden rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow hover:ring-ink/25 aria-pressed:ring-2 aria-pressed:ring-accent"
-                  >
+                  <div className="relative">
                     <img
-                      src={`/covers/${cover}.svg`}
-                      alt=""
-                      className="aspect-[4/3] w-full object-cover"
+                      src={pictureUrl(board)}
+                      alt="Uploaded board background"
+                      className="aspect-[2.35] w-full rounded-xl object-cover"
                     />
-                    {coverOf(board) === cover ? (
-                      <span className="absolute inset-0 grid place-items-center bg-ink/25">
-                        <span className="grid size-5 place-items-center rounded-full bg-white text-ink">
-                          <Check size={12} strokeWidth={2.5} />
-                        </span>
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[11px] text-muted">
-                The picture tints the board and becomes its thumbnail in the switcher.
-              </p>
-            </Panel>
+                    <Button
+                      variant="secondary"
+                      className="absolute right-2 bottom-2"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          await submit({ type: 'board.cover.remove' })
+                        })
+                      }
+                    >
+                      Use a preset
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-3">
+                    {covers.map((cover) => (
+                      <button
+                        key={cover}
+                        type="button"
+                        aria-label={coverLabels[cover]}
+                        aria-pressed={coverOf(board) === cover}
+                        title={coverLabels[cover]}
+                        onClick={() => design({ cover })}
+                        className="relative rounded-xl ring-1 ring-ink/10 ring-offset-2 transition-shadow hover:ring-ink/25 aria-pressed:ring-2 aria-pressed:ring-accent"
+                      >
+                        <img
+                          src={`/covers/${cover}.svg`}
+                          alt=""
+                          className="aspect-[1.65] w-full rounded-xl object-cover"
+                        />
+                        {coverOf(board) === cover && (
+                          <span className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-white text-ink shadow-card">
+                            <Check size={12} strokeWidth={2.5} />
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <UploadPicture busy={busy} onPick={upload} />
+                  <span className="flex-1 text-xs text-muted">JPEG, PNG or WebP up to 512 KB</span>
+                </div>
+              </Panel>
 
-            <Panel title="Name and access" note={counts.lists ? 'Public board' : undefined}>
+              <Panel title="Paper and pattern" note={busy ? 'Saving…' : 'Saves automatically'}>
+                <Row label="Paper">
+                  <div className="grid grid-cols-6 gap-2">
+                    {boardTones.map((tone) => (
+                      <Swatch
+                        key={tone}
+                        label={toneLabels[tone]}
+                        selected={board.tone === tone}
+                        style={boardSurface('none', tone)}
+                        onSelect={() => design({ tone })}
+                      />
+                    ))}
+                  </div>
+                </Row>
+                <Row label="Pattern">
+                  <div className="grid grid-cols-5 gap-2">
+                    {boardPatterns.map((pattern) => (
+                      <Swatch
+                        key={pattern}
+                        label={patternLabels[pattern]}
+                        selected={board.pattern === pattern}
+                        style={boardSurface(pattern, board.tone)}
+                        onSelect={() => design({ pattern })}
+                      />
+                    ))}
+                  </div>
+                </Row>
+              </Panel>
+            </fieldset>
+            {error}
+            <Panel title="Name and access">
               <form
-                className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                className="flex flex-wrap items-center gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void rename()
+                  void run(async () => {
+                    await submit({ type: 'board.rename', title })
+                    setName(undefined)
+                  })
                 }}
               >
                 <input
@@ -201,55 +266,28 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                   value={title}
                   required
                   maxLength={100}
-                  onChange={(event) => setTitle(event.target.value)}
-                  className="min-w-0 flex-1"
+                  className="min-w-24 flex-1"
+                  disabled={busy}
+                  onChange={(event) => setName(event.target.value)}
                 />
-                <Button type="submit" disabled={state.saving || title === board.title}>
-                  <Check size={15} />
+                <Button
+                  type="submit"
+                  disabled={busy || !title.trim() || title.trim() === board.title}
+                >
                   Save name
                 </Button>
               </form>
               <Hint>Anyone with the link can open and edit this board.</Hint>
             </Panel>
 
-            <section className="flex flex-col gap-3 rounded-2xl border border-danger/20 bg-danger/[0.04] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-[13px] font-semibold text-danger">Delete board</h2>
-                <p className="text-[13px] text-muted">
-                  Every list, card and comment goes with it. This cannot be undone.
-                </p>
-              </div>
-              <DeleteBoard onDelete={remove} disabled={state.saving} />
+            <section className="flex flex-col items-start gap-3 rounded-2xl border border-danger/20 bg-rose-50/60 px-5 py-4">
+              <h2 className="font-display text-base font-semibold text-danger">Delete board</h2>
+              <p className="text-[13px] text-muted">
+                Every list, card and comment goes with it. This cannot be undone.
+              </p>
+              <DeleteBoard onDelete={remove} disabled={busy} />
             </section>
           </div>
-
-          <aside className="flex flex-col gap-3 rounded-2xl bg-white/80 p-4 shadow-xs ring-1 ring-ink/10 backdrop-blur lg:sticky lg:top-6">
-            <p className="text-[10px] font-semibold tracking-[0.14em] text-muted uppercase">
-              On this board
-            </p>
-            <img
-              src={pictureUrl(board)}
-              alt=""
-              className="aspect-[16/9] w-full rounded-xl object-cover ring-1 ring-ink/10"
-            />
-            <dl className="grid grid-cols-3 gap-2 text-center">
-              {[
-                ['Lists', counts.lists],
-                ['Cards', counts.cards],
-                ['Comments', counts.comments],
-              ].map(([label, value]) => (
-                <div key={String(label)} className="rounded-xl bg-soft/80 py-2">
-                  <dt className="text-[10px] font-semibold tracking-wide text-muted uppercase">
-                    {label}
-                  </dt>
-                  <dd className="font-display text-lg font-semibold tabular-nums">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="text-[11px] leading-relaxed text-muted">
-              Changes save as you pick them and reach everyone with the board open.
-            </p>
-          </aside>
         </div>
       </div>
     </main>
@@ -266,7 +304,7 @@ function Panel({
   children: React.ReactNode
 }) {
   return (
-    <section className="rounded-2xl bg-white/85 p-5 shadow-xs ring-1 ring-ink/10 backdrop-blur">
+    <section className="rounded-2xl bg-white p-4 shadow-card ring-1 ring-ink/5 sm:p-5">
       <div className="mb-4 flex items-baseline justify-between gap-3 border-b border-line/70 pb-3">
         <h2 className="font-display text-[15px] font-semibold">{title}</h2>
         {note ? <p className="text-[11px] text-muted">{note}</p> : null}
@@ -279,7 +317,7 @@ function Panel({
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">{label}</p>
+      <p className="text-[13px] font-semibold text-muted">{label}</p>
       {children}
     </div>
   )
@@ -331,7 +369,7 @@ function Swatch({
     >
       <span
         aria-hidden="true"
-        className="grid aspect-[4/3] w-full place-items-center rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 aria-pressed:ring-2 aria-pressed:ring-accent"
+        className="grid aspect-[4/3] w-full place-items-center rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 group-aria-pressed:ring-2 group-aria-pressed:ring-accent"
         style={style}
       >
         {selected ? (
@@ -340,7 +378,9 @@ function Swatch({
           </span>
         ) : null}
       </span>
-      <span className="text-[11px] text-muted group-aria-pressed:text-ink">{label}</span>
+      <span className="text-[11px] text-muted group-aria-pressed:font-semibold group-aria-pressed:text-ink">
+        {label}
+      </span>
     </button>
   )
 }
