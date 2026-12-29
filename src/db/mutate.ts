@@ -359,8 +359,12 @@ export async function mutate(
       const match = and(eq(comments.id, command.id), eq(comments.cardId, existing.id))
       const comment = await db.select().from(comments).where(match).get()
       if (!comment) throw new BoardError(404, 'Comment not found on this card.')
-      const rest = comment.reactions.filter(
-        (entry) => !(entry.emoji === command.emoji && entry.author === command.author),
+      const rest = comment.reactions.filter((entry) =>
+        // One reaction per person: a new emoji moves theirs, replacing the
+        // previous one instead of stacking a second reaction on the comment.
+        command.on
+          ? entry.author !== command.author
+          : !(entry.emoji === command.emoji && entry.author === command.author),
       )
       const reactions = command.on
         ? [...rest, { emoji: command.emoji, author: command.author }]

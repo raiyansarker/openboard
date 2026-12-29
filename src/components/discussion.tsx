@@ -234,7 +234,8 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
 }
 
 // One row per comment: existing reactions as chips, plus a picker that only
-// opens when asked. A chip toggles the person's own reaction.
+// opens when asked. A chip toggles the person's own reaction, and the server
+// moves it when they pick a different emoji, keeping one reaction per person.
 function Reactions({ comment }: { comment: CardComment }) {
   const { submit, notify } = useWorkspace()
   const [open, setOpen] = useState(false)

@@ -236,3 +236,33 @@ test.describe('local calendar', () => {
     await expect(page.getByText('Tomorrow', { exact: true })).toBeVisible()
   })
 })
+
+test('one person keeps one reaction and a new emoji moves theirs', async ({
+  page,
+  initial,
+  change,
+}) => {
+  const listId = required(initial.lists[2]).id
+  const { change: result } = await change({ type: 'card.create', title: 'Reactions', listId })
+  if (result.kind !== 'card.put') throw new Error('Missing review card')
+  await change({
+    type: 'comment.create',
+    cardId: result.card.id,
+    author: 'Ada',
+    body: fromPlainText('Pick one.'),
+  })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Open 1 comment on Reactions').click()
+  await button(page, 'React to comment').click()
+  await button(page, 'React with 👍').click()
+  await expect(button(page, '👍 1')).toBeVisible()
+  // Saving a reaction refreshes the discussion and closes the picker.
+  await button(page, 'React to comment').click()
+  await button(page, 'React with ❤️').click()
+  await expect(button(page, '❤️ 1')).toBeVisible()
+  await expect(button(page, '👍 1')).toHaveCount(0)
+  await button(page, 'React to comment').click()
+  await button(page, 'React with 👍').click()
+  await expect(button(page, '👍 1')).toBeVisible()
+  await expect(button(page, '❤️ 1')).toHaveCount(0)
+})
