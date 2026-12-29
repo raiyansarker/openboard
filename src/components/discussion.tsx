@@ -391,7 +391,8 @@ export function Discussion({
       <h3 className="line-clamp-2 shrink-0 px-4 pt-3 font-display text-base font-semibold tracking-tight wrap-anywhere sheet:hidden">
         {card.title}
       </h3>
-      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sheet:pt-0">
+      {/* Top padding leaves room for the editor's focus ring; flush would clip it. */}
+      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sheet:pt-1.5">
         <CommentForm
           cardId={id}
           focusOnMount={openComments === 'write'}
