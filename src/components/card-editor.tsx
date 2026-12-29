@@ -4,7 +4,7 @@ import { submitOnShortcut } from '../client/shortcuts'
 import { usePhotos } from '../client/use-photos'
 import { matches, useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
-import { fromPlainText, plainText } from '../domain/rich-text'
+import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
 import { CoverPicker, DueDate, LabelPicker, SelectedLabels } from './card-fields'
 import { Checklist } from './checklist'
 import { Discussion } from './discussion'
@@ -248,12 +248,20 @@ export default function CardEditor({
           }}
         >
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:thin] sm:px-7 sm:py-6">
-            {draft.cover && (
+            {draft.photoCover ? (
               <img
-                src={`/covers/${draft.cover}.svg`}
+                src={photoPath(board.id, card.id, draft.photoCover)}
                 alt=""
                 className="h-28 w-full rounded-xl object-cover sm:h-36"
               />
+            ) : (
+              draft.cover && (
+                <img
+                  src={`/covers/${draft.cover}.svg`}
+                  alt=""
+                  className="h-28 w-full rounded-xl object-cover sm:h-36"
+                />
+              )
             )}
             <div className="flex items-start gap-2">
               <input

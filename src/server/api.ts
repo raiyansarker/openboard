@@ -59,6 +59,10 @@ function photoMismatch(command: Command, files: PhotoUpload[]) {
   if (command.type === 'board.cover') {
     return files.length === 1 ? null : 'Choose one picture for the board.'
   }
+  // A photo on a new card becomes its cover; the card does not exist yet.
+  if (command.type === 'card.create') {
+    return files.length === 1 ? null : 'Choose one photo for the card.'
+  }
   const document = documentOf(command)
   if (!document) return 'Photos can only be added to a card or a comment.'
   const referenced = new Set(photosIn(document).map((photo) => photo.attrs.id))

@@ -227,6 +227,13 @@ export async function mutate(
     }
     case 'card.create': {
       await getList(command.listId)
+      if (files.length > 1) throw new BoardError(400, 'Choose one photo for the card.')
+      const file = files[0]
+      if (
+        file &&
+        (await db.select({ id: photos.id }).from(photos).where(eq(photos.id, file.id)).get())
+      )
+        throw new BoardError(409, 'This photo ID is already in use.')
       const card: Card = {
         id: crypto.randomUUID(),
         boardId,
@@ -243,8 +250,16 @@ export async function mutate(
         checklist: [],
         dueDate: command.dueDate ?? null,
         completed: false,
+        photoCover: file?.id ?? null,
       }
-      return commit({ kind: 'card.put', card }, db.insert(cards).values(card))
+      const writes: BatchItem<'sqlite'>[] = [db.insert(cards).values(card)]
+      if (file)
+        writes.push(
+          db
+            .insert(photos)
+            .values({ ...file, cardId: card.id, commentId: null, revision: board.revision }),
+        )
+      return commit({ kind: 'card.put', card }, ...writes)
     }
     case 'card.move': {
       const existing = await getCard(command.id)

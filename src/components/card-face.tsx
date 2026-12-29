@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { dueLabel } from '../client/dates'
 import type { Card } from '../domain/model'
-import { photosIn } from '../domain/rich-text'
+import { photoPath, photosIn } from '../domain/rich-text'
 import { Calendar, Check, Image as ImageIcon } from './icons'
 import { Tag } from './primitives'
 
@@ -24,7 +24,17 @@ export function CardFace({
   actions?: CardActions
   today?: string
 }) {
-  const { title, completed, cover, labels, dueDate, checklist, commentCount, description } = card
+  const {
+    title,
+    completed,
+    cover,
+    photoCover,
+    labels,
+    dueDate,
+    checklist,
+    commentCount,
+    description,
+  } = card
   const checked = checklist.filter((item) => item.done).length
   const photos = photosIn(card.descriptionDoc).length
   const mark = (
@@ -52,13 +62,22 @@ export function CardFace({
 
   return (
     <>
-      {cover && (
+      {photoCover ? (
         <img
           className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[8px] object-cover"
           draggable={false}
-          src={`/covers/${cover}.svg`}
+          src={photoPath(card.boardId, card.id, photoCover)}
           alt=""
         />
+      ) : (
+        cover && (
+          <img
+            className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[8px] object-cover"
+            draggable={false}
+            src={`/covers/${cover}.svg`}
+            alt=""
+          />
+        )
       )}
       <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-2 px-3.5 py-3">
         {actions ? (

@@ -35,6 +35,7 @@ const card: Card = {
   labels: [],
   checklist: [],
   cover: null,
+  photoCover: null,
   dueDate: null,
   completed: false,
   version: 1,

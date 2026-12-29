@@ -173,6 +173,9 @@ export type Card = {
   commentsRevision: number
   labels: Label[]
   cover: Cover | null
+  // A photo uploaded with the card, shown as its cover. Null means the card
+  // uses the preset above, if any.
+  photoCover: string | null
   dueDate: string | null
   completed: boolean
   checklist: CheckItem[]

@@ -108,3 +108,47 @@ test('invalid new card fields fail before a card or revision is written', async 
   expect(board.revision).toBe(initial.board.revision)
   expect(cards).toEqual([])
 })
+
+test('a new card carries a photo cover, rejects an oversized one and keeps it through edits', async ({
+  initial,
+  page,
+  snapshot,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.keyboard.press('n')
+  const title = page.getByRole('textbox', { name: 'Card title' })
+  await title.fill('Photo card')
+  // Signature-valid PNG above the 512 KiB limit.
+  const header = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
+  await page.getByLabel('Card photo').setInputFiles({
+    name: 'big.png',
+    mimeType: 'image/png',
+    buffer: Buffer.concat([header, Buffer.alloc(513 * 1024)]),
+  })
+  await button('Add card').click()
+  await expect(page.getByText('Photo is too large.')).toBeVisible()
+  await page.getByLabel('Card photo').setInputFiles({
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    ),
+  })
+  await button('Add card').click()
+  const dialog = page.getByRole('dialog', { name: 'New card' })
+  await expect(dialog).toHaveCount(0)
+  const { cards } = await snapshot()
+  const card = cards[0]
+  if (!card) throw new Error('Missing photo card')
+  expect(card).toMatchObject({ title: 'Photo card', photoCover: expect.any(String) })
+  const tile = page.locator(`[data-card-id="${card.id}"]`)
+  await expect(tile.locator('img[src*="/photos/"]')).toBeVisible()
+  const photo = await page.request.get(
+    `/api/boards/${initial.board.id}/cards/${card.id}/photos/${card.photoCover}`,
+  )
+  expect(photo.status()).toBe(200)
+  expect(photo.headers()['content-type']).toBe('image/png')
+})

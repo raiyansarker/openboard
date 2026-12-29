@@ -69,6 +69,7 @@ export const cards = sqliteTable(
     commentsRevision: integer('comments_revision').notNull().default(0),
     labels: text('labels', { mode: 'json' }).$type<Label[]>().notNull().default([]),
     cover: text('cover', { enum: covers }),
+    photoCover: text('photo_cover'),
     dueDate: text('due_date'),
     completed: integer('completed', { mode: 'boolean' }).notNull().default(false),
     checklist: text('checklist', { mode: 'json' }).$type<CheckItem[]>().notNull().default([]),
