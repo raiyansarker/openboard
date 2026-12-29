@@ -11,7 +11,8 @@ export function focusItem(target: BoardTarget, behavior: ScrollBehavior = 'insta
       : `[data-card-id="${target.id}"] [data-open-card]`,
   )
   item?.focus({ preventScroll: true })
-  item?.scrollIntoView({ behavior, block: 'nearest', inline: 'nearest' })
+  const surface = target.type === 'card' ? item?.closest('[data-card-id]') : item
+  surface?.scrollIntoView({ behavior, block: 'nearest', inline: 'nearest' })
 }
 
 // Navigation and movement use the same visible rows, including when filtered.

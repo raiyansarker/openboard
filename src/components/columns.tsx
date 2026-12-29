@@ -14,6 +14,7 @@ import {
   useSensors,
 } from '@dnd-kit/core'
 import { horizontalListSortingStrategy, SortableContext, useSortable } from '@dnd-kit/sortable'
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
 import { MotionConfig, motion, useReducedMotion } from 'motion/react'
 import {
   type KeyboardEvent,
@@ -30,20 +31,12 @@ import { matches, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import type { BoardList, Card } from '../domain/model'
 import { groupCards, listMove, type Placement, projectLists } from '../domain/placement'
-import { photosIn } from '../domain/rich-text'
+import { listStyle } from './board-design'
 import { CardComposer } from './card-composer'
-import {
-  AlignLeft,
-  Calendar,
-  Check,
-  CheckboxChecked,
-  Image as ImageIcon,
-  ListPlus,
-  Message,
-  Plus,
-} from './icons'
+import { CardFace } from './card-face'
+import { ListPlus, Plus } from './icons'
 import { ListMenu } from './list-menu'
-import { ListMark, Tag } from './primitives'
+import { ListMark } from './primitives'
 import { Button } from './ui'
 
 type Move = Extract<Command, { type: 'card.move' | 'list.move' }>
@@ -134,14 +127,14 @@ const locateSlot: CollisionDetection = ({
 }
 
 export function Columns() {
-  const { lists, cards, board, filter, show, submit, notify } = useWorkspace()
+  const { lists, cards, board, filter, show, submit, notify, today, singleKeys } = useWorkspace()
   const [dragging, setDragging] = useState<string>()
   const [preview, setPreview] = useState<Placement>()
   const [pending, setPending] = useState<Move>()
   const [focus, setFocus] = useState<BoardTarget>()
   // A keyboard move has no pointer to follow, so the card that lands keeps a
   // short accent ring and its new list brightens for a moment.
-  const [landed, setLanded] = useState<string>()
+  const [landed, setLanded] = useState<Placement>()
   useEffect(() => {
     if (!landed) return
     const timer = setTimeout(() => setLanded(undefined), 900)
@@ -149,11 +142,37 @@ export function Columns() {
   }, [landed])
   const [announcement, announce] = useState('')
   const reduceMotion = useReducedMotion()
+  // Compare committed data, not mounts. Filtering, dragging a preview and
+  // reconnecting to the same revision must not announce a new card.
+  const previous = useRef(cards)
+  useLayoutEffect(() => {
+    const before = previous.current
+    previous.current = cards
+    if (before === cards || reduceMotion) return
+    const prior = new Map(before.map((card) => [card.id, card]))
+    for (const card of cards) {
+      const old = prior.get(card.id)
+      if (
+        old &&
+        old.version === card.version &&
+        old.commentsRevision === card.commentsRevision &&
+        old.listId === card.listId &&
+        old.position === card.position
+      )
+        continue
+      const tile = document.querySelector<HTMLElement>(`[data-card-id="${card.id}"] .card-surface`)
+      tile?.animate(
+        [{ borderColor: 'var(--color-accent)', backgroundColor: '#f3efff' }, { offset: 1 }],
+        { duration: 1050, easing: 'ease-out' },
+      )
+    }
+  }, [cards, reduceMotion])
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 7 } }),
   )
   const active = cards.find((card) => card.id === dragging)
+  const destination = lists.find((list) => list.id === (preview?.listId ?? active?.listId))
   const order = projectLists(lists, pending?.type === 'list.move' ? pending : undefined)
   const groups = groupCards(
     lists,
@@ -198,7 +217,7 @@ export function Columns() {
       id: command.id,
     }
     if (reveal) setFocus(target)
-    if (reveal && command.type === 'card.move') setLanded(command.id)
+    if (reveal && command.type === 'card.move') setLanded(command)
     setPending(command)
     try {
       const { change } = await submit(command)
@@ -213,7 +232,7 @@ export function Columns() {
     } catch (error) {
       notify(errorText(error))
       if (reveal) setFocus(target)
-      if (reveal && command.type === 'card.move') setLanded(command.id)
+      if (reveal) setLanded(undefined)
     } finally {
       setPending(undefined)
     }
@@ -239,24 +258,41 @@ export function Columns() {
   }
 
   const navigate: Navigate = (event, list, card) => {
+    const { nativeEvent } = event
+    if (
+      dragging ||
+      event.defaultPrevented ||
+      nativeEvent.isComposing ||
+      nativeEvent.keyCode === 229
+    )
+      return
     // Alt and a side arrow hops between lists at heading level, so reaching the
     // far column does not mean walking every card in between.
-    if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+    if (
+      matchesKeyboardEvent(nativeEvent, 'Alt+ArrowLeft') ||
+      matchesKeyboardEvent(nativeEvent, 'Alt+ArrowRight')
+    ) {
       event.preventDefault()
       const index = lists.findIndex((entry) => entry.id === list.id)
       const next = lists[index + (event.key === 'ArrowLeft' ? -1 : 1)]
-      if (next) focusItem({ type: 'list', id: next.id }, 'smooth')
+      if (next) focusItem({ type: 'list', id: next.id }, reduceMotion ? 'instant' : 'smooth')
       return
     }
-    if (dragging || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing)
+    if (card && singleKeys && matchesKeyboardEvent(nativeEvent, 'C')) {
+      event.preventDefault()
+      if (!event.repeat) show({ kind: 'card', id: card.id, comments: 'write' })
       return
-    if (card && event.key === 'm') {
+    }
+    if (card && singleKeys && matchesKeyboardEvent(nativeEvent, 'M')) {
+      if (event.repeat) return
       event.preventDefault()
       show({ kind: 'move', id: card.id })
       return
     }
+    if (event.ctrlKey || event.metaKey || event.altKey) return
     if (!event.key.startsWith('Arrow') && event.key !== 'Home' && event.key !== 'End') return
     event.preventDefault()
+    if (event.shiftKey && event.repeat) return
     const step = boardStep(order, groups, list, card, event.key, event.shiftKey)
     if (!step) return
     if (step.type === 'list.move' || step.type === 'card.move') void move(step, true)
@@ -309,7 +345,7 @@ export function Columns() {
                 list={list}
                 items={groups.get(list.id) ?? []}
                 disabled={!!pending}
-                landed={landed}
+                landed={landed?.listId === list.id ? landed.id : undefined}
                 move={(index) => void move(listMove(lists, list.id, index), true)}
                 navigate={navigate}
               />
@@ -330,11 +366,12 @@ export function Columns() {
             dropAnimation={reduceMotion ? null : landCard}
           >
             {active && (
-              <div aria-hidden="true" className="card-surface lifted-card">
-                <CardContents card={active} />
-                <span className="absolute right-1.5 bottom-1 size-9">
-                  <CompletionMark done={active.completed} />
-                </span>
+              <div
+                aria-hidden="true"
+                className="card-surface lifted-card"
+                style={destination && listStyle(destination)}
+              >
+                <CardFace card={active} today={today} />
               </div>
             )}
           </DragOverlay>
@@ -362,16 +399,9 @@ function Column({
   move: (index: number) => void
   navigate: Navigate
 }) {
-  const { lists, show } = useWorkspace()
+  const { lists, show, singleKeys } = useWorkspace()
   const [composing, setComposing] = useState(false)
   const reduceMotion = useReducedMotion()
-  // Cards already on the board must not fly in on first paint; anything that
-  // mounts afterwards (a local add or a collaborator's card) rises instead.
-  const settled = useRef(false)
-  const enterCards = settled.current
-  useEffect(() => {
-    settled.current = true
-  }, [])
   const sortable = lists.length > 1
   const {
     listeners,
@@ -410,8 +440,9 @@ function Column({
       data-list-id={list.id}
       aria-label={list.title}
       data-lifted={isDragging}
-      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-75 sm:flex-[1_0_15rem] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing data-[lifted=true]:rounded-2xl data-[lifted=true]:shadow-[0_28px_60px_-26px_rgba(37,37,35,0.55)] data-[lifted=true]:ring-1 data-[lifted=true]:ring-ink/10"
+      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-80 sm:flex-[1_0_clamp(16rem,calc(25%_-_3rem),18.5rem)] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing data-[lifted=true]:rounded-2xl data-[lifted=true]:shadow-[0_28px_60px_-26px_rgba(37,37,35,0.55)] data-[lifted=true]:ring-1 data-[lifted=true]:ring-ink/10"
       style={{
+        ...listStyle(list),
         transform: transform
           ? `translate3d(${offset},0,0)${isDragging ? ' scale(1.02)' : ''}`
           : undefined,
@@ -419,7 +450,10 @@ function Column({
         willChange: transform ? 'transform' : undefined,
       }}
     >
-      <header className="mb-2 flex h-8 shrink-0 items-center [&>button]:size-7 pointer-coarse:[&>button]:size-9">
+      <header
+        data-landed={!!landed}
+        className="mb-2.5 flex h-9 shrink-0 items-center rounded-xl transition-colors duration-300 data-[landed=true]:bg-white/85 data-[landed=true]:text-accent [&>button]:size-7 pointer-coarse:[&>button]:size-9"
+      >
         <h2 className="min-w-0 flex-1">
           <button
             type="button"
@@ -427,7 +461,7 @@ function Column({
             {...listeners}
             data-list-handle
             aria-describedby={attributes['aria-describedby']}
-            aria-keyshortcuts="Shift+ArrowLeft Shift+ArrowRight Alt+ArrowLeft Alt+ArrowRight N"
+            aria-keyshortcuts={`Shift+ArrowLeft Shift+ArrowRight Alt+ArrowLeft Alt+ArrowRight${singleKeys ? ' N' : ''}`}
             aria-label={list.title}
             title={
               sortable
@@ -435,7 +469,7 @@ function Column({
                 : 'Edit list'
             }
             className={twMerge(
-              'flex h-8 w-full items-center gap-2 rounded-lg px-1 text-left text-[15px] font-bold tracking-tight select-none hover:bg-ink/5 [-webkit-touch-callout:none]',
+              'flex h-9 w-full items-center gap-2 rounded-lg px-1 text-left font-display text-base font-bold tracking-tight select-none hover:bg-ink/5 [-webkit-touch-callout:none]',
               sortable && 'cursor-grab active:cursor-grabbing',
             )}
             onClick={() => show({ kind: 'list', id: list.id })}
@@ -447,7 +481,7 @@ function Column({
               stage={{ index: lists.indexOf(list), count: lists.length }}
             />
             <span className="truncate">{list.title}</span>
-            <span className="min-w-4.5 shrink-0 rounded-md bg-[#e6e6e1] px-1 text-center text-[11px]/4.5 font-semibold text-muted">
+            <span className="min-w-5 shrink-0 rounded-md bg-ink/[0.065] px-1 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
               {items.length}
             </span>
           </button>
@@ -455,7 +489,7 @@ function Column({
         <Button
           variant="icon"
           data-new-card
-          title="Add card (N)"
+          title={singleKeys ? 'Add card (N)' : 'Add card'}
           aria-label={`Add card to ${list.title}`}
           onClick={add}
         >
@@ -470,7 +504,6 @@ function Column({
             card={card}
             list={list}
             disabled={disabled}
-            enter={enterCards}
             landed={landed === card.id}
             navigate={navigate}
           />
@@ -481,7 +514,11 @@ function Column({
           <motion.div layout="position" className="relative min-h-12 flex-1">
             <button
               type="button"
-              className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
+              className={twMerge(
+                'flex h-9 w-full items-center justify-center gap-1.5 rounded-xl text-[13px] font-medium text-muted hover:bg-white/65 hover:text-ink',
+                !items.length && 'h-12 border border-dashed border-ink/20 bg-white/30',
+              )}
+              data-new-card
               onClick={add}
             >
               <Plus size={15} /> Add a card
@@ -502,7 +539,7 @@ function CardStack({ list, children }: { list: BoardList; children: ReactNode })
     <motion.div
       layoutScroll
       ref={setNodeRef}
-      className="relative -mx-2 -mt-1 flex min-h-0 flex-1 flex-col gap-2.5 overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 pt-1 pb-6 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] hover:[scrollbar-color:#20221e22_transparent]"
+      className="relative -mx-2 -mt-1 flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 pt-1 pb-6 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] hover:[scrollbar-color:#20221e22_transparent]"
     >
       {children}
     </motion.div>
@@ -513,18 +550,16 @@ function CardTile({
   card,
   list,
   disabled,
-  enter,
   landed,
   navigate,
 }: {
   card: Card
   list: BoardList
   disabled: boolean
-  enter: boolean
   landed: boolean
   navigate: Navigate
 }) {
-  const { show, submit, notify } = useWorkspace()
+  const { show, submit, notify, today, singleKeys } = useWorkspace()
   const { isDragging, setNodeRef, listeners } = useDraggable({
     id: card.id,
     disabled,
@@ -558,15 +593,11 @@ function CardTile({
       // belongs instead of stretching across the board. Reordering inside a
       // list still animates because the element stays mounted.
       layout={isDragging ? false : 'position'}
-      initial={enter ? { opacity: 0, y: 10 } : false}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.22, ease: glide.ease }}
       ref={dropRef}
       data-card-id={card.id}
       data-landed={landed || undefined}
       className={twMerge(
-        'group relative shrink-0 rounded-2xl transition-shadow duration-300',
-        enter && 'card-arrive',
+        'group relative shrink-0 rounded-xl transition-shadow duration-300',
         landed && 'ring-2 ring-accent/50 shadow-float',
         isDragging && 'bg-accent/[0.07] ring-1 ring-inset ring-accent/25',
       )}
@@ -576,128 +607,21 @@ function CardTile({
         data-dragging={isDragging}
         ref={setNodeRef}
       >
-        <button
-          type="button"
-          className="block w-full cursor-grab rounded-[inherit] text-left select-none active:cursor-grabbing [-webkit-touch-callout:none]"
-          {...listeners}
-          data-open-card
-          aria-keyshortcuts="Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Alt+ArrowLeft Alt+ArrowRight M N"
-          aria-label={card.title}
-          title={`${card.title} · Shift + Arrows move it`}
-          onKeyDown={(event) => navigate(event, list, card)}
-          onClick={() => show({ kind: 'card', id: card.id })}
-        >
-          <CardContents card={card} />
-        </button>
-        <button
-          type="button"
-          className="absolute right-1.5 bottom-1 size-9 rounded-full aria-[pressed=false]:hover:[&_svg]:border-success aria-[pressed=false]:hover:[&_svg]:text-success"
-          aria-pressed={card.completed}
-          title={card.completed ? 'Mark incomplete' : 'Mark complete'}
-          aria-label={`Mark ${card.title} ${card.completed ? 'incomplete' : 'complete'}`}
-          onClick={toggle}
-        >
-          <CompletionMark done={card.completed} />
-        </button>
+        <CardFace
+          card={card}
+          today={today}
+          actions={{
+            open: {
+              ...listeners,
+              'aria-keyshortcuts': `Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight Alt+ArrowLeft Alt+ArrowRight${singleKeys ? ' C M N' : ''}`,
+              onKeyDown: (event) => navigate(event, list, card),
+              onClick: () => show({ kind: 'card', id: card.id }),
+            },
+            toggle,
+            discuss: () => show({ kind: 'card', id: card.id, comments: 'read' }),
+          }}
+        />
       </article>
     </motion.div>
-  )
-}
-
-function CompletionMark({ done }: { done: boolean }) {
-  return (
-    <Check
-      strokeWidth={2}
-      className={twMerge(
-        'absolute right-2.5 bottom-2.5 size-4 rounded-full border-[1.5px] border-stone-300 p-0.5 text-transparent transition-colors',
-        done && 'border-transparent bg-[#379773] text-white',
-      )}
-    />
-  )
-}
-
-const dateFormat = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-})
-
-function hasCardDetails(card: Card) {
-  return !!(
-    card.dueDate ||
-    card.checklist.length ||
-    card.description.trim() ||
-    card.commentCount ||
-    photosIn(card.descriptionDoc).length
-  )
-}
-
-function CardContents({ card }: { card: Card }) {
-  const { labels, description, title, cover, dueDate, checklist, completed } = card
-  const checked = checklist.filter((item) => item.done).length
-  const photos = photosIn(card.descriptionDoc).length
-  const hasDetails = hasCardDetails(card)
-  return (
-    <>
-      {cover && (
-        <img
-          className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[11px] object-cover"
-          draggable={false}
-          src={`/covers/${cover}.svg`}
-          alt=""
-        />
-      )}
-      <span className="flex flex-col items-start gap-2 px-3.5 py-3">
-        {labels.length > 0 && (
-          <span className="flex flex-wrap items-center gap-1.5 pr-5">
-            {labels.map((label) => (
-              <Tag label={label} key={label.name} />
-            ))}
-          </span>
-        )}
-        <span
-          className={twMerge(
-            'max-w-full text-[15px]/5.5 font-semibold tracking-[-0.02em] wrap-anywhere',
-            !hasDetails && 'pr-7',
-          )}
-        >
-          {title}
-        </span>
-
-        {!!hasDetails && (
-          <span className="mt-0.5 flex w-full min-h-5 flex-wrap items-center gap-x-3.5 gap-y-1 pr-6 text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1.5 [&>[data-done=true]]:text-success">
-            {dueDate && (
-              <span className="tabular-nums" data-done={completed}>
-                <Calendar size={14} />
-                <time dateTime={dueDate}>{dateFormat.format(new Date(dueDate))}</time>
-              </span>
-            )}
-            {!!checklist.length && (
-              <span data-done={checked === checklist.length}>
-                <CheckboxChecked size={14} />
-                {checked}/{checklist.length}
-              </span>
-            )}
-            {description.trim() && (
-              <span title="Has a description">
-                <AlignLeft size={15} />
-              </span>
-            )}
-            {photos > 0 && (
-              <span title="Photos">
-                <ImageIcon size={14} />
-                {photos}
-              </span>
-            )}
-            {card.commentCount > 0 && (
-              <span title="Comments">
-                <Message size={13} />
-                {card.commentCount}
-              </span>
-            )}
-          </span>
-        )}
-      </span>
-    </>
   )
 }

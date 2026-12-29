@@ -1,0 +1,238 @@
+import type { Page } from '@playwright/test'
+import { fromPlainText } from '../../src/domain/rich-text'
+import { expect, required, test } from './fixtures'
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const textbox = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
+
+test('the comment box stays at the top while the thread scrolls on a split or tabbed card', async ({
+  page,
+  initial,
+  change,
+}) => {
+  const { change: result } = await change({
+    type: 'card.create',
+    title: 'Review copy',
+    listId: required(initial.lists[2]).id,
+  })
+  if (result.kind !== 'card.put') throw new Error('Missing review card')
+  for (let index = 0; index < 6; index++) {
+    await change({
+      type: 'comment.create',
+      cardId: result.card.id,
+      author: 'Ada',
+      body: fromPlainText(`Comment ${index}. ${'Check the layout on small screens. '.repeat(4)}`),
+    })
+  }
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Open 6 comments on Review copy').click()
+  const composer = textbox(page, 'Comment')
+  const feed = page.getByRole('region', { name: 'Discussion' })
+  await expect(feed.getByRole('article')).toHaveCount(6)
+  await expect(feed).toBeFocused()
+  await expect(textbox(page, 'Title')).toBeVisible()
+  await composer.fill('Notes for the copy editor')
+
+  for (const width of [1440, 900, 899, 360]) {
+    await page.setViewportSize({ width, height: 680 })
+    const top = await composer.boundingBox()
+    const thread = await feed.boundingBox()
+    if (!top || !thread) throw new Error('Expected the composer and discussion')
+    expect(top.y + top.height).toBeLessThan(thread.y)
+    const scrolled = await feed.evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+      return element.scrollTop
+    })
+    expect(scrolled).toBeGreaterThan(0)
+    await expect(composer).toBeInViewport({ ratio: 1 })
+    expect((await composer.boundingBox())?.y).toEqual(top.y)
+  }
+  await expect(textbox(page, 'Title')).toBeHidden()
+  await button(page, 'Details').click()
+  await textbox(page, 'Title').fill('Work in progress')
+  await button(page, 'Comments (6)').click()
+  await expect(composer).toHaveText('Notes for the copy editor')
+  await composer.press('Control+Enter')
+  await expect(feed.getByRole('article').first()).toContainText('Notes for the copy editor')
+  await expect(feed.getByRole('article').first()).toBeInViewport()
+  await expect(composer).toHaveText('')
+  await button(page, 'Details').click()
+  await expect(textbox(page, 'Title')).toHaveValue('Work in progress')
+})
+
+test('reply drafts survive tab changes and stop navigation until posted', async ({
+  page,
+  initial,
+  change,
+}) => {
+  const listId = required(initial.lists[2]).id
+  const { change: result } = await change({ type: 'card.create', title: 'Draft copy', listId })
+  if (result.kind !== 'card.put') throw new Error('Missing review card')
+  await change({ type: 'card.create', title: 'Ready to print', listId })
+  await change({
+    type: 'comment.create',
+    cardId: result.card.id,
+    author: 'Ada',
+    body: fromPlainText('Please confirm.'),
+  })
+  await page.setViewportSize({ width: 390, height: 760 })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Open 1 comment on Draft copy').click()
+  await button(page, 'React to comment').click()
+  await button(page, 'React with 👍').press('Escape')
+  await expect(button(page, 'React to comment')).toBeFocused()
+  await button(page, 'Reply to Ada').click()
+  const reply = textbox(page, 'Reply')
+  await expect(reply).toBeFocused()
+  await reply.fill('Confirmed')
+  await button(page, 'Details').click()
+  await button(page, 'Next card').click()
+  await expect(page.getByText(/Post or clear/)).toBeVisible()
+  await expect(reply).toBeFocused()
+  await expect(reply).toHaveText('Confirmed')
+  await reply.press('Meta+Enter')
+  const posted = page.getByRole('article').getByText('Confirmed', { exact: true })
+  await expect(posted).toBeVisible()
+  await button(page, '1 reply').click()
+  await expect(posted).toBeHidden()
+  await button(page, '1 reply').click()
+  await expect(posted).toBeVisible()
+  await button(page, 'Next card').click()
+  await expect(page.getByRole('heading', { name: 'Ready to print' })).toBeVisible()
+  await expect(page.getByText('No comments yet.')).toBeVisible()
+})
+
+test('cover previews and keyboard label choices change only the card draft', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+}) => {
+  const listId = required(initial.lists[2]).id
+  const { change: result } = await change({ type: 'card.create', title: 'Reference', listId })
+  if (result.kind !== 'card.put') throw new Error('Missing reference card')
+  const { id, version } = result.card
+  await change({
+    type: 'card.update',
+    id,
+    version,
+    fields: { labels: [{ name: 'Design', color: 'blue' }] },
+  })
+  await change({ type: 'card.create', title: 'New proposal', listId })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'New proposal').click()
+  const search = page.getByRole('combobox', { name: 'Find or create a label' })
+  await button(page, 'Labels').click()
+  await expect(search).toBeFocused()
+  await search.fill('design')
+  await expect(page.getByRole('option', { name: /Create/ })).toHaveCount(0)
+  await search.press('Enter')
+  await expect(button(page, 'Remove Design')).toBeVisible()
+  await search.press('Escape')
+  await expect(button(page, 'Labels')).toBeFocused()
+  await button(page, 'Labels').click()
+  await search.fill('Editorial')
+  await button(page, 'orange').click()
+  await search.press('Enter')
+  await expect(button(page, 'Remove Editorial')).toBeVisible()
+  await button(page, 'Cover').click()
+  await button(page, 'Choose tide cover').click()
+  await button(page, 'Cover').click()
+  await button(page, 'Choose fold cover').hover()
+  await expect(page.getByRole('img', { name: 'Fold' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(button(page, 'Cover')).toHaveText('Tide')
+  await expect(button(page, 'Previous card')).toBeDisabled()
+  expect((await snapshot()).cards[1]).toMatchObject({ labels: [], cover: null })
+  await button(page, 'Save changes').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect((await snapshot()).cards[1]).toMatchObject({
+    labels: [
+      { name: 'Design', color: 'blue' },
+      { name: 'Editorial', color: 'orange' },
+    ],
+    cover: 'tide',
+  })
+})
+
+test('dragging a checklist item keeps the check and progress attached to it', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+}) => {
+  await change({
+    type: 'card.create',
+    title: 'Prepare press kit',
+    listId: required(initial.lists[2]).id,
+  })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Prepare press kit').click()
+  await button(page, 'Checklist').click()
+  const input = textbox(page, 'New checklist item')
+  for (const item of ['Contact editor', 'Review notes', 'Add screenshots']) {
+    await input.fill(item)
+    await input.press('Enter')
+    await expect(input).toBeFocused()
+    await expect(input).toBeInViewport()
+  }
+  await page.getByLabel('Complete Contact editor').check()
+  await button(page, 'Reorder Contact editor').dragTo(button(page, 'Reorder Add screenshots'), {
+    steps: 12,
+  })
+  await expect(textbox(page, 'Checklist item 3')).toHaveValue('Contact editor')
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+  await button(page, 'Save changes').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect((await snapshot()).cards[0]?.checklist).toMatchObject([
+    { text: 'Review notes', done: false },
+    { text: 'Add screenshots', done: false },
+    { text: 'Contact editor', done: true },
+  ])
+  await expect(page.getByText('1/3')).toBeVisible()
+})
+
+test.describe('local calendar', () => {
+  test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 340, height: 700 } })
+
+  test('fits seven aligned days on a phone and saves the selected local day', async ({
+    page,
+    initial,
+    change,
+    snapshot,
+  }) => {
+    await change({
+      type: 'card.create',
+      title: 'Book flights',
+      listId: required(initial.lists[0]).id,
+    })
+    await page.clock.setFixedTime(new Date('2026-03-09T01:00:00.000Z'))
+    await page.goto(`/b/${initial.board.id}`)
+    await button(page, 'Book flights').click()
+    const date = button(page, 'Due date')
+    await date.click()
+    const grid = page.getByRole('grid')
+    await expect(grid).toBeInViewport({ ratio: 1 })
+    const positions = (role: 'columnheader' | 'gridcell') =>
+      grid.getByRole(role).evaluateAll((nodes) =>
+        nodes.slice(0, 7).map((node) => {
+          const { x, y } = node.getBoundingClientRect()
+          return { x, y }
+        }),
+      )
+    const days = await positions('gridcell')
+    const headers = await positions('columnheader')
+    expect(days).toHaveLength(7)
+    expect(new Set(days.map(({ y }) => y)).size).toBe(1)
+    expect(new Set(days.map(({ x }) => x)).size).toBe(7)
+    expect(days.map(({ x }) => x)).toEqual(headers.map(({ x }) => x))
+    await expect(grid.getByRole('gridcell', { name: 'Sunday, March 8, 2026' })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Enter')
+    await expect(date).toHaveText('Tomorrow')
+    await button(page, 'Save changes').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    expect((await snapshot()).cards[0]?.dueDate).toBe('2026-03-09')
+    await expect(page.getByText('Tomorrow', { exact: true })).toBeVisible()
+  })
+})

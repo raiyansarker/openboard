@@ -1,12 +1,25 @@
-import { useEffect, useState } from 'react'
+import { formatForDisplay, matchesKeyboardEvent, useHotkeys } from '@tanstack/react-hotkeys'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { submitOnShortcut } from '../client/shortcuts'
 import { usePhotos } from '../client/use-photos'
-import { useWorkspace } from '../client/workspace'
+import { matches, useWorkspace } from '../client/workspace'
 import type { Card } from '../domain/model'
 import { fromPlainText, plainText } from '../domain/rich-text'
-import { Checklist, CoverPicker, DueDate, LabelPicker } from './card-fields'
+import { CoverPicker, DueDate, LabelPicker, SelectedLabels } from './card-fields'
+import { Checklist } from './checklist'
 import { Discussion } from './discussion'
-import { AlignLeft, CheckboxChecked, Image, MoveHorizontal, Tag as TagIcon, Trash } from './icons'
-import { ListMark, Tag, useOperation } from './primitives'
+import {
+  AlignLeft,
+  Calendar,
+  CheckboxChecked,
+  ChevronRight,
+  Image,
+  MoveHorizontal,
+  Plus,
+  Tag as TagIcon,
+  Trash,
+} from './icons'
+import { ListMark, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
 import { Button } from './ui'
 
@@ -23,42 +36,71 @@ function content(card: Card) {
   }
 }
 
-const tools = [
-  { label: 'Labels', key: 'labels', icon: TagIcon },
-  { label: 'Cover', key: 'cover', icon: Image },
-  { label: 'Checklist', key: 'checklist', icon: CheckboxChecked },
-] as const
-
-export default function CardEditor({ card }: { card: Card }) {
-  const { board, show, submit, lists } = useWorkspace()
+export default function CardEditor({
+  card,
+  openComments,
+}: {
+  card: Card
+  openComments?: 'read' | 'write'
+}) {
+  const { board, cards, filter, show, notify, notice, submit, lists, singleKeys } = useWorkspace()
   const { busy, error, run } = useOperation()
   const [draft, setDraft] = useState(card)
   const photos = usePhotos(board.id, card.id)
-  const [section, setSection] = useState<'cover' | 'labels' | 'checklist' | null>(null)
+  const [addingChecklist, setAddingChecklist] = useState(false)
+  const sheet = useRef<HTMLDivElement>(null)
+  const form = useRef<HTMLFormElement>(null)
   const [item, setItem] = useState('')
-  const [comments, setComments] = useState(false)
+  const [comments, setComments] = useState(!!openComments)
   const list = lists.find((entry) => entry.id === card.listId)
   const close = () => show(null)
   const changed = JSON.stringify(content(draft)) !== JSON.stringify(content(card)) || !!item.trim()
   const conflict = draft.version !== card.version
-  // The pill in the Save button teaches the shortcut. Render the common case
-  // first and correct it on the client, so the server markup never guesses.
-  const [shortcutHint, setShortcutHint] = useState('⌘ ↵')
-  useEffect(() => {
-    if (!/Mac|iPhone|iPad/.test(navigator.platform)) setShortcutHint('Ctrl ↵')
-  }, [])
+  const siblings = cards.filter((other) => other.listId === card.listId && matches(other, filter))
+  const index = siblings.findIndex((other) => other.id === card.id)
+  const locked = busy || photos.preparing || conflict || !draft.title.trim()
 
-  // Command+Enter on a Mac, Control+Enter elsewhere: the shortcut people expect
-  // from every editor, and it works from the description, a comment or a field.
-  useEffect(() => {
-    function shortcut(event: globalThis.KeyboardEvent) {
-      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
-      event.preventDefault()
-      save()
+  function hasPendingMessage() {
+    const pending = sheet.current?.querySelector<HTMLElement>('[data-unsent]')
+    if (!pending) return false
+    setComments(true)
+    notify('Post or clear your message before leaving this card.')
+    requestAnimationFrame(() => pending.querySelector<HTMLElement>('[role=textbox]')?.focus())
+    return true
+  }
+
+  function browse(step: number) {
+    const next = siblings[index + step]
+    if (index < 0 || !next || locked) return
+    if (changed) {
+      notify('Save changes before browsing other cards.')
+      return
     }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  })
+    if (hasPendingMessage()) return
+    show({ kind: 'card', id: next.id, comments: comments ? 'read' : undefined })
+  }
+
+  useLayoutEffect(() => {
+    if (!openComments) sheet.current?.focus({ preventScroll: true })
+  }, [openComments])
+
+  useHotkeys(
+    [
+      { hotkey: 'ArrowLeft', callback: () => browse(-1), options: { requireReset: true } },
+      { hotkey: 'ArrowRight', callback: () => browse(1), options: { requireReset: true } },
+      {
+        hotkey: 'C',
+        options: { enabled: singleKeys, requireReset: true },
+        callback: () => {
+          setComments(true)
+          requestAnimationFrame(() =>
+            sheet.current?.querySelector<HTMLElement>('[data-comment] [role=textbox]')?.focus(),
+          )
+        },
+      },
+    ],
+    { target: sheet, ignoreInputs: true, ignoreDefaultPrevented: true },
+  )
 
   function withNewItem() {
     if (!item.trim() || draft.checklist.length >= 50) return draft.checklist
@@ -66,7 +108,7 @@ export default function CardEditor({ card }: { card: Card }) {
   }
 
   function save(move = false) {
-    if (conflict || busy || photos.preparing) return
+    if (locked || hasPendingMessage() || !form.current?.reportValidity()) return
     void run(async () => {
       if (changed) {
         await submit(
@@ -84,53 +126,138 @@ export default function CardEditor({ card }: { card: Card }) {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line px-3 md:hidden">
+    <div
+      ref={sheet}
+      tabIndex={-1}
+      onKeyDownCapture={(event) => {
+        const target = event.target
+        if (
+          event.defaultPrevented ||
+          !(target instanceof HTMLElement) ||
+          !event.currentTarget.contains(target)
+        )
+          return
+        // The drag sensor listens on the document. Keep these keys available
+        // to it without also browsing, submitting or closing the card.
+        if (event.currentTarget.querySelector('[data-reordering]')) {
+          if (
+            event.key === 'Escape' ||
+            event.key === 'Enter' ||
+            event.key.startsWith('Arrow') ||
+            matchesKeyboardEvent(event.nativeEvent, 'C')
+          )
+            event.preventDefault()
+          return
+        }
+        // Escape leaves the rich editor first, so arrows can browse the sheet.
+        if (!target.isContentEditable || !matchesKeyboardEvent(event.nativeEvent, 'Escape')) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.currentTarget.focus({ preventScroll: true })
+      }}
+      className="flex h-full min-h-0 flex-col outline-none focus-visible:outline-none"
+    >
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line/80 pr-12 pl-3.5 sm:h-14 sm:gap-4 sm:pr-16 sm:pl-6">
+        <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold">
+          {list && (
+            <ListMark
+              color={list.color}
+              icon={list.icon}
+              stage={{ index: lists.indexOf(list), count: lists.length }}
+            />
+          )}
+          <span className="truncate">{list?.title}</span>
+        </div>
+        {index >= 0 && siblings.length > 1 && (
+          <nav
+            aria-label="Browse cards"
+            className="flex shrink-0 items-center gap-1 border-l border-line pl-1 sm:pl-3"
+          >
+            <Button
+              variant="icon"
+              aria-label="Previous card"
+              aria-keyshortcuts="ArrowLeft"
+              title={changed ? 'Save changes before browsing' : siblings[index - 1]?.title}
+              disabled={locked || changed || index === 0}
+              onClick={() => browse(-1)}
+            >
+              <ChevronRight className="rotate-180" />
+            </Button>
+            <span aria-live="polite" className="text-xs font-medium tabular-nums text-muted">
+              {index + 1} of {siblings.length}
+            </span>
+            <Button
+              variant="icon"
+              aria-label="Next card"
+              aria-keyshortcuts="ArrowRight"
+              title={changed ? 'Save changes before browsing' : siblings[index + 1]?.title}
+              disabled={locked || changed || index === siblings.length - 1}
+              onClick={() => browse(1)}
+            >
+              <ChevronRight />
+            </Button>
+          </nav>
+        )}
         <Button
-          variant="text"
-          className="rounded-md px-2 py-1.5 text-muted aria-pressed:bg-soft aria-pressed:text-ink"
+          variant="icon"
+          className="ml-auto w-auto gap-1.5 px-2 text-xs"
+          aria-label={changed ? 'Save and move' : 'Move card'}
+          title={changed ? 'Save and move' : 'Move card'}
+          onClick={() => save(true)}
+          disabled={locked}
+        >
+          <MoveHorizontal size={16} />
+          <span className="hidden sm:inline">{changed ? 'Save and move' : 'Move card'}</span>
+        </Button>
+      </header>
+      <div className="flex h-11 shrink-0 items-stretch gap-5 border-b border-line px-4 sheet:hidden">
+        <button
+          type="button"
+          className="border-b-2 border-transparent text-[13px] font-semibold text-muted aria-pressed:border-accent aria-pressed:text-accent"
           aria-pressed={!comments}
           onClick={() => setComments(false)}
         >
           Details
-        </Button>
-        <Button
-          variant="text"
-          className="rounded-md px-2 py-1.5 text-muted aria-pressed:bg-soft aria-pressed:text-ink"
+        </button>
+        <button
+          type="button"
+          className="border-b-2 border-transparent text-[13px] font-semibold text-muted aria-pressed:border-accent aria-pressed:text-accent"
           aria-pressed={comments}
           onClick={() => setComments(true)}
         >
           Comments ({card.commentCount})
-        </Button>
+        </button>
       </div>
-      <div className="grid min-h-0 flex-1 grid-rows-1 md:grid-cols-[minmax(0,1fr)_minmax(18rem,36%)]">
+      {notice && (
+        <p
+          role="status"
+          className="bg-violet-50 px-4 py-2 text-[13px] font-medium text-violet-950 sm:px-6"
+        >
+          {notice}
+        </p>
+      )}
+      <div className="grid min-h-0 flex-1 grid-rows-1 sheet:grid-cols-[minmax(0,1fr)_46%]">
         <form
+          ref={form}
+          onKeyDownCapture={submitOnShortcut}
           data-hidden={comments}
-          className="flex min-h-0 min-w-0 flex-col max-md:data-[hidden=true]:hidden"
+          className="flex min-h-0 min-w-0 flex-col max-sheet:data-[hidden=true]:hidden"
           onSubmit={(e) => {
             e.preventDefault()
             save()
           }}
         >
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin] md:px-6 md:py-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-muted">
-                {list && <ListMark color={list.color} icon={list.icon} />}
-                <span className="truncate">{list?.title}</span>
-              </div>
-              <Button
-                variant="text"
-                className="text-xs text-muted hover:text-ink"
-                onClick={() => save(true)}
-                disabled={busy || photos.preparing || conflict || !draft.title.trim()}
-              >
-                <MoveHorizontal size={14} />
-                {changed ? 'Save and move' : 'Move card'}
-              </Button>
-            </div>
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 [scrollbar-width:thin] sm:px-7 sm:py-6">
+            {draft.cover && (
+              <img
+                src={`/covers/${draft.cover}.svg`}
+                alt=""
+                className="h-28 w-full rounded-xl object-cover sm:h-36"
+              />
+            )}
             <div className="flex items-start gap-2">
               <input
-                className="mt-2 size-4.5 rounded-full"
+                className="mt-2 size-5 rounded-full border-stone-400 checked:border-success checked:bg-success"
                 aria-label="Complete card"
                 type="checkbox"
                 checked={draft.completed}
@@ -142,82 +269,52 @@ export default function CardEditor({ card }: { card: Card }) {
                 required
                 maxLength={240}
                 value={draft.title}
-                className="field-sizing-content min-h-8 resize-none rounded-lg border-transparent bg-transparent px-1.5 py-0.5 text-lg leading-7 font-bold tracking-tight hover:bg-soft md:text-xl"
+                className="field-sizing-content min-h-9 resize-none rounded-lg border-transparent bg-transparent px-1 py-0.5 font-display text-xl/7 font-semibold tracking-tight hover:bg-soft focus:bg-white sm:text-[25px]/8"
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {tools.map(({ key, label, icon: Icon }) => (
-                <Button
-                  variant="secondary"
-                  className="min-h-8 gap-1.5 px-2.5 py-1 text-xs"
-                  key={key}
-                  aria-expanded={section === key}
-                  onClick={() => setSection(section === key ? null : key)}
-                >
-                  {key === 'cover' && draft.cover ? (
-                    <img
-                      className="size-4 rounded-sm object-cover"
-                      src={`/covers/${draft.cover}.svg`}
-                      alt=""
-                    />
-                  ) : (
-                    <Icon size={14} />
-                  )}
-                  {label}
-                </Button>
-              ))}
-              <DueDate
-                value={draft.dueDate}
-                setValue={(dueDate) => setDraft({ ...draft, dueDate })}
-              />
-            </div>
-            {draft.labels.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {draft.labels.map((label) => (
-                  <button
-                    key={label.name}
-                    type="button"
-                    className="rounded-lg hover:opacity-75"
-                    aria-label={`Remove ${label.name}`}
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        labels: draft.labels.filter((x) => x.name !== label.name),
-                      })
-                    }
-                  >
-                    <Tag label={label} removable />
-                  </button>
-                ))}
-              </div>
-            )}
-            {section === 'labels' && (
-              <LabelPicker
-                selected={draft.labels}
-                close={() => setSection(null)}
-                add={(label) => {
-                  setDraft({ ...draft, labels: [...draft.labels, label] })
-                  setSection(null)
-                }}
-              />
-            )}
-            {section === 'cover' && (
-              <CoverPicker
-                current={draft.cover}
-                choose={(cover) => {
-                  setDraft({ ...draft, cover })
-                  setSection(null)
-                }}
-              />
-            )}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <h3 className="flex items-center gap-1.5 text-sm font-semibold">
-                  <AlignLeft size={16} />
-                  Description
-                </h3>
-              </div>
+            <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 text-[13px] sm:grid-cols-[7.5rem_minmax(0,1fr)] [&>dt]:flex [&>dt]:items-center [&>dt]:gap-2 [&>dt]:font-medium [&>dt]:text-muted">
+              <dt>
+                <Calendar size={16} />
+                Due date
+              </dt>
+              <dd className="justify-self-start">
+                <DueDate
+                  completed={draft.completed}
+                  value={draft.dueDate}
+                  setValue={(dueDate) => setDraft({ ...draft, dueDate })}
+                />
+              </dd>
+              <dt>
+                <TagIcon size={16} />
+                Labels
+              </dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <SelectedLabels
+                  selected={draft.labels}
+                  change={(labels) => setDraft({ ...draft, labels })}
+                />
+                <LabelPicker
+                  selected={draft.labels}
+                  change={(labels) => setDraft({ ...draft, labels })}
+                />
+              </dd>
+              <dt>
+                <Image size={16} />
+                Cover
+              </dt>
+              <dd>
+                <CoverPicker
+                  current={draft.cover}
+                  choose={(cover) => setDraft({ ...draft, cover })}
+                />
+              </dd>
+            </dl>
+            <div className="space-y-3 border-t border-line/80 pt-5">
+              <h3 className="flex items-center gap-2 text-sm font-semibold">
+                <AlignLeft size={16} className="text-muted" />
+                Description
+              </h3>
               <RichEditor
                 key={draft.version}
                 label="Description"
@@ -233,7 +330,7 @@ export default function CardEditor({ card }: { card: Card }) {
                 }
               />
             </div>
-            {(draft.checklist.length > 0 || section === 'checklist') && (
+            {draft.checklist.length > 0 || addingChecklist ? (
               <Checklist
                 items={draft.checklist}
                 text={item}
@@ -244,6 +341,17 @@ export default function CardEditor({ card }: { card: Card }) {
                   setItem('')
                 }}
               />
+            ) : (
+              <Button
+                variant="text"
+                className="w-full justify-start gap-2 rounded-lg py-2 text-sm text-ink enabled:hover:bg-soft enabled:hover:no-underline"
+                aria-label="Checklist"
+                onClick={() => setAddingChecklist(true)}
+              >
+                <CheckboxChecked size={16} className="text-muted" />
+                Checklist
+                <Plus className="ml-auto mr-1 text-muted" />
+              </Button>
             )}
           </div>
           {conflict && (
@@ -278,20 +386,20 @@ export default function CardEditor({ card }: { card: Card }) {
               type="submit"
               aria-label={busy ? 'Saving' : 'Save changes'}
               aria-keyshortcuts="Meta+Enter Control+Enter"
-              disabled={busy || photos.preparing || conflict || !draft.title.trim()}
+              disabled={locked}
             >
               {busy ? 'Saving…' : 'Save changes'}
-              <kbd className="ml-1.5 rounded border-0 bg-white/10 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white/70">
-                {shortcutHint}
+              <kbd className="ml-1.5 hidden sm:inline rounded border-0 bg-white/10 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-white/70">
+                {formatForDisplay('Mod+Enter')}
               </kbd>
             </Button>
           </footer>
         </form>
         <div
           data-hidden={!comments}
-          className="min-h-0 min-w-0 border-line max-md:data-[hidden=true]:hidden md:border-l"
+          className="min-h-0 min-w-0 border-line max-sheet:data-[hidden=true]:hidden sheet:border-l"
         >
-          <Discussion card={card} />
+          <Discussion card={card} openComments={openComments} />
         </div>
       </div>
     </div>

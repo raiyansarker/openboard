@@ -1,4 +1,13 @@
-import { type Board, type BoardPattern, type BoardTone, type Cover, covers } from '../domain/model'
+import type { CSSProperties } from 'react'
+import {
+  type Board,
+  type BoardList,
+  type BoardPattern,
+  type BoardTone,
+  type Cover,
+  covers,
+  listPalette,
+} from '../domain/model'
 
 // Paper tones are warm and cool greys plus two tints, chosen to keep the white
 // cards and the charcoal chrome readable. No greens, by request.
@@ -28,26 +37,19 @@ export const patternLabels: Record<BoardPattern, string> = {
   none: 'Plain',
 }
 
-const ink = 'rgba(37, 37, 35, 0.16)'
+export function listStyle(list: BoardList) {
+  return { '--list-color': listPalette[list.color] } as CSSProperties
+}
 
-// One helper paints both the board itself and every swatch in settings, so a
-// preview can never drift from the real surface. The picture goes into the same
-// background stack as the pattern, under a translucent paper veil: that way it
-// always fills the element edge to edge, however tall or wide the screen is,
-// and no separate layer can be clipped or stacked away.
-export function boardSurface(pattern: BoardPattern, tone: BoardTone, picture?: string, veil = 0.8) {
+// CSS paints the first background on top. Overlay the pattern lightly on a
+// picture, or use full ink on a plain paper swatch.
+export function boardSurface(pattern: BoardPattern, tone: BoardTone, picture?: string) {
+  const strength = !picture ? 0.16 : pattern === 'cross' ? 0.035 : 0.055
+  const ink = `rgba(37, 37, 35, ${strength})`
   const images: string[] = []
   const sizes: string[] = []
   const positions: string[] = []
   const toneColor = toneColors[tone]
-  if (picture) {
-    const tint = `${toneColor}${Math.round(Math.min(1, Math.max(0, veil)) * 255)
-      .toString(16)
-      .padStart(2, '0')}`
-    images.push(`linear-gradient(${tint}, ${tint})`, `url(${picture})`)
-    sizes.push('auto', 'cover')
-    positions.push('center', 'center')
-  }
   if (pattern === 'dots') {
     images.push(`radial-gradient(circle, ${ink} 0.9px, transparent 1.2px)`)
     sizes.push('21px 21px')
@@ -72,6 +74,12 @@ export function boardSurface(pattern: BoardPattern, tone: BoardTone, picture?: s
       `repeating-linear-gradient(-45deg, ${ink} 0 1px, transparent 1px 15px)`,
     )
     sizes.push('auto', 'auto')
+    positions.push('center', 'center')
+  }
+  if (picture) {
+    const tint = `${toneColor}cc`
+    images.push(`linear-gradient(${tint}, ${tint})`, `url(${picture})`)
+    sizes.push('auto', 'cover')
     positions.push('center', 'center')
   }
   return {

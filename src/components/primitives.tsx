@@ -26,12 +26,18 @@ export function Modal({
   children,
   onDismiss,
   wide = false,
+  finalFocus,
+  headerActions,
+  className,
 }: {
   title: string
   icon?: IconComponent
   children: ReactNode
   onDismiss: () => void
   wide?: boolean
+  finalFocus?: string
+  headerActions?: ReactNode
+  className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -60,31 +66,38 @@ export function Modal({
           // A wide dialog is a working sheet, not an alert: anchoring it near
           // the top keeps the person's place on the board and stops the panel
           // from jumping as its content grows.
-          wide ? 'flex justify-center pt-[6dvh] md:pt-[8vh]' : 'grid place-items-center',
+          wide
+            ? 'flex justify-center p-2 pt-[3dvh] sm:p-5 sm:pt-[5dvh] sheet:px-8 sheet:pt-[6dvh]'
+            : 'grid place-items-center',
         )}
       >
         <DialogContent
           ref={ref}
           initialFocus="[data-focus]"
+          finalFocus={finalFocus}
           className={twMerge(
             'relative max-h-[92dvh] w-full max-w-[27rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border-0 bg-white p-0 text-ink shadow-panel ring-1 ring-ink/5 outline-none',
             wide &&
-              'h-[min(46rem,calc(100dvh-4rem))] max-w-[80rem] overflow-hidden md:h-[min(48rem,calc(100dvh-8rem))]',
+              'h-[94dvh] max-h-[94dvh] max-w-[42rem] overflow-hidden rounded-[18px] sm:h-[min(48rem,90dvh)] sheet:h-[min(48rem,88dvh)] sheet:max-w-[86rem] sheet:rounded-[22px]',
+            className,
           )}
         >
           <header
             className={
               wide
-                ? 'absolute top-2 right-2 z-10 md:top-4 md:right-4'
+                ? 'absolute top-2 right-2 z-10 sm:top-3 sm:right-4'
                 : 'flex items-center gap-2.5 border-b border-line/75 py-3 pr-3.5 pl-5 sm:py-4 sm:pr-4 sm:pl-6'
             }
           >
             {Icon && <Icon size={18} className="text-muted" />}
             <DialogTitle
-              className={wide ? 'sr-only' : 'font-display text-lg font-bold tracking-tight'}
+              className={
+                wide ? 'sr-only' : 'shrink-0 font-display text-lg font-bold tracking-tight'
+              }
             >
               {title}
             </DialogTitle>
+            {headerActions}
             <Button
               variant="icon"
               className="ml-auto rounded-full bg-soft/80 hover:bg-stone-200"
@@ -144,13 +157,13 @@ const labelStyles = {
 
 export function Swatches({ value, onSelect }: { value: Color; onSelect: (c: Color) => void }) {
   return (
-    <div className="grid max-w-56 grid-cols-6 gap-1">
+    <div className="grid grid-cols-6 gap-1.5 p-1">
       {colors.map((color) => (
         <button
           key={color}
           type="button"
-          className="grid aspect-square place-items-center rounded-[4px] text-white ring-ink/50 ring-offset-1 hover:brightness-95 aria-pressed:ring-2"
-          style={{ backgroundColor: listPalette[color] }}
+          className="grid h-7 place-items-center rounded-md ring-ink/60 ring-offset-2 hover:brightness-95 aria-pressed:ring-2"
+          style={{ backgroundColor: listPalette[color], color: paletteInk(color) }}
           aria-label={color}
           aria-pressed={color === value}
           title={color}

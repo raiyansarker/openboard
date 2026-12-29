@@ -31,14 +31,15 @@ const formatting = [
 ] as const
 
 const typography =
-  'text-[13px]/5 wrap-anywhere [&_p]:min-h-5 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_strong]:font-bold'
+  'text-sm/5.5 wrap-anywhere [&_p]:min-h-5 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_strong]:font-bold'
 
 type EditorProps = {
   initial: RichDocument
   onChange: (document: RichDocument) => void
   label: string
   placeholder: string
-  compact?: boolean
+  actions?: ReactNode
+  focusOnMount?: boolean
   photos: ReturnType<typeof usePhotos>
 }
 
@@ -47,7 +48,8 @@ export function RichEditor({
   onChange,
   label,
   placeholder,
-  compact,
+  actions,
+  focusOnMount,
   photos,
 }: EditorProps) {
   const empty =
@@ -62,14 +64,9 @@ export function RichEditor({
     extensions,
     content: initial,
     immediatelyRender: false,
+    autofocus: focusOnMount ? 'end' : false,
     injectCSS: false,
     editorProps: {
-      handleKeyDown(view, event) {
-        if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.isComposing)
-          return false
-        view.dom.closest('form')?.requestSubmit()
-        return true
-      },
       attributes: {
         role: 'textbox',
         'aria-multiline': 'true',
@@ -79,7 +76,7 @@ export function RichEditor({
           'max-h-60 min-h-21 cursor-text overflow-y-auto overscroll-contain px-3 py-2.5 whitespace-pre-wrap outline-none focus-visible:outline-none',
           // The description sits on the same off-white paper as the board, so a
           // long note reads as a page rather than as another input.
-          compact ? 'min-h-16 max-h-40 [&_img]:max-h-22' : 'bg-[#faf9f6]',
+          actions ? 'min-h-15 max-h-[min(9rem,20dvh)] [&_img]:max-h-22' : 'min-h-24 bg-[#faf9f6]',
         ),
       },
     },
@@ -94,55 +91,13 @@ export function RichEditor({
   return (
     <div
       className={twMerge(
-        'overflow-hidden rounded-xl border border-line transition-shadow focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10',
-        compact ? 'bg-white' : 'bg-[#faf9f6]',
+        'flex flex-col overflow-hidden rounded-xl border border-line transition-shadow focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10',
+        actions ? 'bg-white' : 'bg-[#faf9f6]',
       )}
     >
-      <div
-        className={twMerge(
-          'flex items-center gap-0.5 border-b border-line/70 px-1.5 py-1',
-          compact ? 'bg-white' : 'bg-[#faf9f6]',
-        )}
-      >
-        <fieldset aria-label={`${label} formatting`} className="flex items-center gap-0.5">
-          {formatting.map(({ name, mark, action, icon: Icon }, index) => (
-            <button
-              key={mark}
-              type="button"
-              title={name}
-              aria-label={name}
-              aria-pressed={selection?.active[index] ?? false}
-              className="grid size-7 place-items-center rounded-md text-stone-600 hover:bg-soft aria-pressed:bg-violet-100 aria-pressed:text-accent"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => editor?.chain().focus()[action]().run()}
-            >
-              <Icon size={15} />
-            </button>
-          ))}
-        </fieldset>
-        <label
-          className="ml-auto h-7 cursor-pointer flex-row items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted hover:bg-soft focus-within:ring-2 focus-within:ring-accent"
-          title={compact ? 'Add comment photo' : 'Add photo'}
-        >
-          <ImagePlus size={15} />
-          {!compact && <span>Add photo</span>}
-          <input
-            type="file"
-            aria-label={compact ? 'Add comment photo' : 'Add photo'}
-            accept={photoTypes.join(',')}
-            multiple
-            disabled={!editor || photos.preparing}
-            className="sr-only"
-            onChange={(event) => {
-              if (editor) void photos.insert(editor, Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
-        </label>
-      </div>
       <div className="relative">
         {empty && (
-          <span className="pointer-events-none absolute top-2.5 left-3 text-[13px]/5 text-stone-400">
+          <span className="pointer-events-none absolute top-2.5 left-3 text-sm/5.5 text-muted/85">
             {placeholder}
           </span>
         )}
@@ -166,6 +121,49 @@ export function RichEditor({
             void photos.insert(editor, Array.from(event.dataTransfer.files))
           }}
         />
+      </div>
+      <div
+        className={twMerge(
+          'flex flex-wrap items-center gap-0.5 border-t border-line/60 p-1.5',
+          actions ? 'bg-white' : 'bg-[#faf9f6]',
+        )}
+      >
+        <fieldset aria-label={`${label} formatting`} className="flex items-center gap-0.5">
+          {formatting.map(({ name, mark, action, icon: Icon }, index) => (
+            <button
+              key={mark}
+              type="button"
+              title={name}
+              aria-label={name}
+              aria-pressed={selection?.active[index] ?? false}
+              className="grid size-7 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink aria-pressed:bg-violet-100 aria-pressed:text-accent"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => editor?.chain().focus()[action]().run()}
+            >
+              <Icon size={15} />
+            </button>
+          ))}
+        </fieldset>
+        <label
+          className="h-7 cursor-pointer flex-row items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted hover:bg-ink/5 focus-within:ring-2 focus-within:ring-accent"
+          title={actions ? 'Add comment photo' : 'Add photo'}
+        >
+          <ImagePlus size={15} />
+          {!actions && <span className="hidden sm:inline">Add photo</span>}
+          <input
+            type="file"
+            aria-label={actions ? 'Add comment photo' : 'Add photo'}
+            accept={photoTypes.join(',')}
+            multiple
+            disabled={!editor || photos.preparing}
+            className="sr-only"
+            onChange={(event) => {
+              if (editor) void photos.insert(editor, Array.from(event.target.files ?? []))
+              event.target.value = ''
+            }}
+          />
+        </label>
+        {actions}
       </div>
       {photos.preparing && (
         <p role="status" className="px-3 pb-2 text-xs text-muted">

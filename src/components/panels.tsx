@@ -1,4 +1,6 @@
-import { type KeyboardEvent, lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { formatForDisplay } from '@tanstack/react-hotkeys'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { navigateResults } from '../client/shortcuts'
 import { noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
 import { BoardMark } from './boards'
@@ -13,12 +15,12 @@ import {
   ListPlus,
   ListTodo,
   MoveHorizontal,
-  PlusSquare,
   Search,
   ShareIcon,
   Trash,
 } from './icons'
 import { ListAppearance } from './list-menu'
+import NewCard from './new-card'
 import { ListMark, Modal, OperationButtons, useOperation } from './primitives'
 import { Button, CheckLine, Hint, PanelForm } from './ui'
 
@@ -44,12 +46,17 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> })
     case 'share':
       return <Share />
     case 'new-card':
-      return <NewCard listId={panel.listId} />
+      return lists.length ? <NewCard listId={panel.listId} /> : <EditList />
     case 'list':
       return panel.id && !list ? missing : <EditList list={list} />
     case 'card':
       return card ? (
-        <Modal title="Card details" onDismiss={close} wide>
+        <Modal
+          title="Card details"
+          onDismiss={close}
+          wide
+          finalFocus={`[data-card-id="${card.id}"] [data-open-card]`}
+        >
           <Suspense
             fallback={
               <div className="grid h-full place-items-center" role="status">
@@ -57,7 +64,7 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' }> })
               </div>
             }
           >
-            <CardEditor card={card} />
+            <CardEditor card={card} key={card.id} openComments={panel.comments} />
           </Suspense>
         </Modal>
       ) : (
@@ -123,59 +130,6 @@ function EditList({ list }: { list?: BoardList }) {
         <OperationButtons busy={busy} onCancel={close}>
           {list ? 'Save' : 'Add list'}
         </OperationButtons>
-      </PanelForm>
-    </Modal>
-  )
-}
-
-function NewCard({ listId }: { listId?: string }) {
-  const { lists, show, submit, setFilter } = useWorkspace()
-  const [list, setList] = useState(listId ?? lists[0]?.id ?? '')
-  const [title, setTitle] = useState('')
-  const { busy, run, error } = useOperation()
-  const close = () => show(null)
-  if (!lists.length) return <EditList />
-  return (
-    <Modal icon={PlusSquare} title="New card" onDismiss={close}>
-      <PanelForm
-        className="gap-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!title.trim()) return
-          void run(async () => {
-            await submit({ type: 'card.create', title, listId: list })
-            setFilter(noFilter)
-            close()
-          })
-        }}
-      >
-        <input
-          data-focus
-          aria-label="Card title"
-          required
-          maxLength={240}
-          placeholder="Card title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-        {error}
-        <div className="flex items-center gap-2">
-          <select
-            aria-label="List"
-            className="flex-1 truncate"
-            value={list}
-            onChange={(e) => setList(e.target.value)}
-          >
-            {lists.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
-          <Button type="submit" disabled={busy || !title.trim()}>
-            Add card
-          </Button>
-        </div>
       </PanelForm>
     </Modal>
   )
@@ -319,23 +273,9 @@ function FindCard() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   )
-  function navigate(event: KeyboardEvent<HTMLFieldSetElement>) {
-    if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
-    const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input, button'))
-    const current = entries.indexOf(event.target as HTMLElement)
-    if (event.key === 'Enter' && current === 0) {
-      event.preventDefault()
-      entries[1]?.click()
-    }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-    event.preventDefault()
-    const step = event.key === 'ArrowDown' ? 1 : -1
-    entries[(current + step + entries.length) % entries.length]?.focus()
-  }
-
   return (
     <Modal icon={Search} title="Search cards" onDismiss={() => show(null)}>
-      <fieldset className="flex min-w-0 flex-col gap-5" onKeyDown={navigate}>
+      <fieldset className="flex min-w-0 flex-col gap-5" onKeyDown={navigateResults}>
         <label className="relative [&>svg]:absolute [&>svg]:top-3 [&>svg]:left-3 [&>svg]:text-muted [&>input]:pl-10">
           <Search size={17} />
           <input
@@ -352,6 +292,7 @@ function FindCard() {
           {results.map((card) => (
             <button
               key={card.id}
+              data-result
               type="button"
               className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left font-medium hover:bg-soft focus-visible:-outline-offset-2 [&>span]:flex-1 [&>span]:wrap-anywhere [&>small]:max-w-1/3 [&>small]:truncate [&>small]:text-muted"
               onClick={() => show({ kind: 'card', id: card.id })}
@@ -522,44 +463,81 @@ function Share() {
   )
 }
 
-const shortcuts = [
-  ['Navigate lists and cards', '← ↑ ↓ →'],
-  ['Jump to first or last', 'Home / End'],
-  ['Jump to the next or previous list', 'Alt + ← →'],
-  ['Move a list or card', 'Shift + arrows'],
-  ['Open a card or edit a list', 'Enter'],
-  ['Move card to a position', 'M'],
-  ['Save a card or comment', '⌘ / Ctrl + ↵'],
-  ['Add a card', 'N'],
-  ['Search cards', '⌘ / Ctrl + K'],
-  ['Switch boards', 'B'],
-  ['Cancel or close', 'Esc'],
-  ['Keyboard shortcuts', '?'],
-] as const
-
 function Help() {
-  const { show } = useWorkspace()
+  const { show, singleKeys, setSingleKeys } = useWorkspace()
+  const submit = formatForDisplay('Mod+Enter')
+  const groups = [
+    {
+      title: 'On the board',
+      rows: [
+        ['Navigate lists and cards', '← ↑ ↓ →'],
+        ['Jump to first or last', 'Home / End'],
+        ['Jump to a list heading', 'Alt + ← →'],
+        ['Move a list or card', 'Shift + arrows'],
+        ['Open a card or edit a list', 'Enter'],
+        ['Choose a card destination', 'M'],
+        ['Search cards', formatForDisplay('Mod+K')],
+        ['Switch boards', 'B'],
+        ['Show this guide', '?'],
+      ],
+    },
+    {
+      title: 'Quick entry',
+      rows: [
+        ['Add a card', 'N'],
+        ['Add and keep typing', 'Enter'],
+        ['Start a new line', 'Shift + Enter'],
+        ['Add and open', submit],
+      ],
+    },
+    {
+      title: 'Review and edit',
+      rows: [
+        ['Browse cards in this list', '← →'],
+        ['Write a comment', 'C'],
+        ['Reorder a checklist item', 'Alt + ↑ ↓'],
+        ['Save a card or comment', submit],
+        ['Leave the editor or close', 'Esc'],
+      ],
+    },
+  ] as const
+
   return (
     <Modal icon={HelpIcon} title="Using OpenBoard" onDismiss={() => show(null)}>
       <div className="space-y-4">
-        <p>
-          Drag a list by its heading or drag a card into place. On touchscreens, hold briefly before
-          dragging. Use the three dots to change a list’s color or icon.
+        <p className="text-[13px] leading-5 text-muted">
+          Drag a list by its heading or drag a card into place. On touchscreens, hold briefly first.
+          Select a comment count to open the discussion.
         </p>
-        <p>
-          Press an arrow key to start navigating. Press N in a list to add cards there. Enter adds a
-          card and keeps the field ready for the next one.
-        </p>
-        <dl className="space-y-3 border-t border-line pt-4">
-          {shortcuts.map(([action, keys]) => (
-            <div key={action} className="flex items-center justify-between gap-2">
-              <dt>{action}</dt>
-              <dd className="shrink-0">
-                <kbd>{keys}</kbd>
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="rounded-xl bg-soft px-3 py-2.5">
+          <CheckLine checked={singleKeys} onChange={(event) => setSingleKeys(event.target.checked)}>
+            Single-key shortcuts
+            <span className="ml-auto text-xs tracking-widest text-muted">B C M N ?</span>
+          </CheckLine>
+        </div>
+        {groups.map(({ title, rows }) => (
+          <section key={title}>
+            <h3 className="mb-2 font-display text-[15px] font-semibold">{title}</h3>
+            <dl className="space-y-1">
+              {rows.map(([action, keys]) => (
+                <div
+                  key={action}
+                  className="flex min-h-6 items-center justify-between gap-2 text-[13px] data-[off=true]:text-muted data-[off=true]:line-through"
+                  data-off={!singleKeys && keys.length === 1}
+                >
+                  <dt>{action}</dt>
+                  <dd className="shrink-0">
+                    <kbd className="inline-block px-1.5 py-0.5">{keys}</kbd>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+        <Hint>
+          While typing, arrows move the cursor. Press Esc to leave a description, comment or reply
+          before browsing.
+        </Hint>
       </div>
     </Modal>
   )

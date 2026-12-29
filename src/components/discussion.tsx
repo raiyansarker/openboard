@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from '../client/api'
-import { localProfile } from '../client/use-board'
+import { submitOnShortcut } from '../client/shortcuts'
+import { avatarColor, localProfile } from '../client/use-board'
 import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
-import { reactions } from '../domain/model'
+import { listPalette, reactions } from '../domain/model'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
-import { Message, Reply as ReplyIcon, Send, Trash } from './icons'
+import { AddReaction, ChevronDown, Message, Reply as ReplyIcon, Send, Trash } from './icons'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -16,10 +18,12 @@ const displayName = 'openboard:comment-name'
 function CommentForm({
   cardId,
   parentId,
+  focusOnMount,
   onDone,
 }: {
   cardId: string
   parentId?: string
+  focusOnMount?: boolean
   onDone?: () => void
 }) {
   const { submit, board } = useWorkspace()
@@ -39,6 +43,9 @@ function CommentForm({
   const empty = !hasContent(body)
   return (
     <form
+      onKeyDownCapture={submitOnShortcut}
+      data-unsent={!empty || busy || photos.preparing || undefined}
+      data-comment={!parentId || undefined}
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault()
@@ -63,38 +70,45 @@ function CommentForm({
     >
       <RichEditor
         key={key}
-        compact
+        focusOnMount={focusOnMount ?? !!parentId}
         photos={photos}
         initial={body}
         onChange={setBody}
         label={parentId ? 'Reply' : 'Comment'}
         placeholder={parentId ? 'Write a reply…' : 'Write a comment…'}
+        actions={
+          <div className="ml-auto flex min-h-8 flex-wrap items-center justify-end gap-2 pl-1">
+            {!parentId && (
+              <input
+                className="min-h-8 w-25 truncate rounded-lg border-transparent bg-soft px-2 py-1 text-xs font-medium focus:border-line focus:bg-white md:text-xs"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                maxLength={36}
+                aria-label="Comment name"
+                placeholder="Guest"
+                title="Name shown on your comment"
+              />
+            )}
+            {parentId && (
+              <Button
+                variant="text"
+                className="min-h-8 px-2 py-1 text-xs text-muted"
+                onClick={onDone}
+              >
+                Cancel
+              </Button>
+            )}
+            <Button
+              className="min-h-8 rounded-lg px-3 py-1 text-xs"
+              disabled={busy || photos.preparing || empty}
+              type="submit"
+              aria-keyshortcuts="Meta+Enter Control+Enter"
+            >
+              <Send size={14} /> {parentId ? 'Reply' : 'Post'}
+            </Button>
+          </div>
+        }
       />
-      <div className="flex items-center gap-2">
-        {!parentId && (
-          <input
-            className="min-h-8 rounded-lg bg-transparent py-1.5 text-xs md:text-xs"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            maxLength={36}
-            aria-label="Comment name"
-            placeholder="Guest"
-            title="Name shown on your comment"
-          />
-        )}
-        <Button
-          className="min-h-8 px-3 py-1 text-xs"
-          disabled={busy || photos.preparing || empty}
-          type="submit"
-        >
-          <Send size={13} /> {parentId ? 'Reply' : 'Post'}
-        </Button>
-        {parentId && (
-          <Button variant="text" className="min-h-8 px-2 py-1 text-xs" onClick={onDone}>
-            Cancel
-          </Button>
-        )}
-      </div>
       {error}
     </form>
   )
@@ -113,70 +127,68 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
   const [confirm, setConfirm] = useState(false)
   const [replying, setReplying] = useState(false)
   const thread = replies.length > 0
+  const [expanded, setExpanded] = useState(true)
   return (
-    <article className="group flex items-start gap-2.5">
+    <article className="flex items-start gap-2.5 sm:gap-3">
       <span
         aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-full bg-violet-100 text-xs font-bold text-violet-800"
+        className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold text-white sm:size-8"
+        style={{ backgroundColor: listPalette[avatarColor(comment.author)] }}
       >
         {Array.from(comment.author)[0]?.toUpperCase()}
       </span>
       <div className="min-w-0 flex-1">
-        <header className="mb-1 flex min-h-7 items-center gap-2">
-          <strong className="truncate text-[13px] font-semibold" title={comment.author}>
+        <header className="group flex min-h-7 items-center gap-2 sm:min-h-8">
+          <strong className="truncate text-sm font-semibold" title={comment.author}>
             {comment.author}
           </strong>
           <time
             dateTime={new Date(comment.createdAt).toISOString()}
-            className="shrink-0 text-[11px] text-muted"
+            className="shrink-0 text-[11px] text-muted sm:text-xs"
           >
             {timestamp.format(comment.createdAt)}
           </time>
           <Button
-            variant="icon"
-            className="ml-auto size-6 opacity-70 hover:text-danger md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+            variant="danger"
+            className="ml-auto size-7 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100"
             aria-label="Delete comment"
             onClick={() => setConfirm(true)}
           >
-            <Trash size={13} />
+            <Trash size={14} />
           </Button>
         </header>
-        <div className="rounded-xl border border-line/80 bg-white px-3 py-2.5">
+        <div className="mt-0.5">
           <RichContent
             value={comment.body}
             photoUrl={(id) => photoPath(board.id, comment.cardId, id)}
           />
         </div>
-        <div className="mt-1.5 flex items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <Reactions comment={comment} />
-          {!comment.parentId && (
+          <Button
+            variant="text"
+            className="min-h-7 gap-1 rounded-lg px-1.5 text-xs text-muted hover:bg-ink/5 hover:text-ink enabled:hover:no-underline"
+            aria-label={`Reply to ${comment.author}`}
+            aria-expanded={replying}
+            onClick={() => {
+              setReplying(!replying)
+              setExpanded(true)
+            }}
+          >
+            <ReplyIcon size={14} /> Reply
+          </Button>
+          {thread && (
             <Button
               variant="text"
-              className="h-6 gap-1 px-1.5 text-[11px] text-muted hover:text-ink"
-              aria-label={`Reply to ${comment.author}`}
-              aria-expanded={replying}
-              onClick={() => setReplying(!replying)}
+              className="min-h-7 gap-1 rounded-lg px-1.5 text-xs hover:bg-accent/5 enabled:hover:no-underline"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
             >
-              <ReplyIcon size={12} /> Reply
+              <ChevronDown size={13} className={expanded ? undefined : '-rotate-90'} />
+              {replies.length} {replies.length === 1 ? 'reply' : 'replies'}
             </Button>
           )}
         </div>
-        {replying && (
-          <div className="mt-2 rounded-xl border border-line/80 bg-white p-2.5">
-            <CommentForm
-              cardId={comment.cardId}
-              parentId={comment.id}
-              onDone={() => setReplying(false)}
-            />
-          </div>
-        )}
-        {replies.length > 0 && (
-          <div className="mt-3 space-y-3 border-l border-line pl-3">
-            {replies.map((reply) => (
-              <Comment comment={reply} key={reply.id} />
-            ))}
-          </div>
-        )}
         {confirm && (
           <div className="mt-2 flex items-center gap-3 text-xs">
             <button
@@ -197,6 +209,25 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
           </div>
         )}
         {error}
+        {replying && (
+          <div className="mt-2 -ml-9 scroll-mb-4 sm:ml-0">
+            <CommentForm
+              cardId={comment.cardId}
+              parentId={comment.id}
+              onDone={() => setReplying(false)}
+            />
+          </div>
+        )}
+        {thread && (
+          <div
+            hidden={!expanded}
+            className="mt-3 -ml-5 space-y-4 border-l border-ink/15 pl-3 sm:ml-0 sm:pl-4"
+          >
+            {replies.map((reply) => (
+              <Comment comment={reply} key={reply.id} />
+            ))}
+          </div>
+        )}
       </div>
     </article>
   )
@@ -208,12 +239,11 @@ function Reactions({ comment }: { comment: CardComment }) {
   const { submit, notify } = useWorkspace()
   const [open, setOpen] = useState(false)
   const me = localProfile().name
-  const counts = new Map<string, { count: number; mine: boolean }>()
-  for (const reaction of comment.reactions) {
-    const entry = counts.get(reaction.emoji) ?? { count: 0, mine: false }
-    entry.count += 1
-    if (reaction.author === me) entry.mine = true
-    counts.set(reaction.emoji, entry)
+  const counts = new Map<(typeof reactions)[number], string[]>()
+  for (const { emoji, author } of comment.reactions) {
+    const authors = counts.get(emoji) ?? []
+    authors.push(author)
+    counts.set(emoji, authors)
   }
 
   async function toggle(emoji: (typeof reactions)[number], on: boolean) {
@@ -233,52 +263,68 @@ function Reactions({ comment }: { comment: CardComment }) {
   }
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-1">
-      {[...counts.entries()].map(([emoji, entry]) => (
+    <>
+      {[...counts.entries()].map(([emoji, authors]) => (
         <button
           key={emoji}
           type="button"
-          aria-label={`${emoji} ${entry.count}`}
-          aria-pressed={entry.mine}
-          className="flex h-6 items-center gap-1 rounded-full border border-line bg-white px-2 text-[11px] font-semibold aria-pressed:border-accent/40 aria-pressed:bg-accent/5 aria-pressed:text-accent"
-          onClick={() => void toggle(emoji as (typeof reactions)[number], !entry.mine)}
+          aria-label={`${emoji} ${authors.length}`}
+          aria-description={authors.join(', ')}
+          title={authors.join(', ')}
+          aria-pressed={authors.includes(me)}
+          className="flex h-7 items-center gap-1.5 rounded-lg border border-line bg-white px-2 text-xs font-semibold hover:border-accent/40 aria-pressed:border-accent/40 aria-pressed:bg-accent/5 aria-pressed:text-accent"
+          onClick={() => void toggle(emoji, !authors.includes(me))}
         >
-          <span aria-hidden="true">{emoji}</span>
-          {entry.count}
+          <span aria-hidden="true" className="text-sm">
+            {emoji}
+          </span>
+          {authors.length}
         </button>
       ))}
-      <div className="relative">
-        <button
-          type="button"
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
           aria-label="React to comment"
-          aria-expanded={open}
-          className="grid size-6 place-items-center rounded-full border border-dashed border-line text-muted hover:border-ink/30 hover:text-ink"
-          onClick={() => setOpen(!open)}
+          title="Add reaction"
+          className="grid size-7 place-items-center rounded-lg text-muted hover:bg-ink/5 hover:text-ink aria-expanded:bg-accent/10 aria-expanded:text-accent"
         >
-          +
-        </button>
-        {open && (
-          <div className="absolute bottom-7 left-0 z-10 flex gap-0.5 rounded-full border border-line bg-white p-1 shadow-panel">
-            {reactions.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                aria-label={`React with ${emoji}`}
-                className="grid size-7 place-items-center rounded-full text-sm hover:bg-soft"
-                onClick={() => void toggle(emoji, !counts.get(emoji)?.mine)}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+          <AddReaction size={16} />
+        </PopoverTrigger>
+        <PopoverContent
+          side="top"
+          sideOffset={4}
+          aria-label="Add reaction"
+          className="z-30 flex gap-0.5 rounded-2xl border border-line bg-white p-1 shadow-panel"
+        >
+          {reactions.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              aria-label={`React with ${emoji}`}
+              aria-pressed={counts.get(emoji)?.includes(me) ?? false}
+              className="grid size-9 place-items-center rounded-xl text-lg hover:bg-soft aria-pressed:bg-accent/10"
+              onClick={() => void toggle(emoji, !counts.get(emoji)?.includes(me))}
+            >
+              {emoji}
+            </button>
+          ))}
+        </PopoverContent>
+      </Popover>
+    </>
   )
 }
 
-export function Discussion({ card }: { card: Card }) {
+export function Discussion({
+  card,
+  openComments,
+}: {
+  card: Card
+  openComments?: 'read' | 'write'
+}) {
   const [page, setPage] = useState<CommentPage>()
+  const feed = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (openComments === 'read') feed.current?.focus({ preventScroll: true })
+  }, [openComments])
   const [problem, setProblem] = useState('')
   const [retry, setRetry] = useState(0)
   const { run, busy, error } = useOperation()
@@ -337,16 +383,27 @@ export function Discussion({ card }: { card: Card }) {
   }
 
   return (
-    <aside
-      aria-label="Comments"
-      className="flex h-full min-h-0 flex-col gap-4 bg-soft/90 p-4 md:p-5"
-    >
-      <h3 className="flex h-6 items-center gap-2 text-sm font-semibold">
-        <Message size={16} /> Comments
-        <span className="text-xs text-muted">{commentCount}</span>
+    <aside aria-label="Comments" className="flex h-full min-h-0 flex-col bg-[#f7f7f5]">
+      <h3 className="hidden shrink-0 items-center gap-2 px-6 pt-6 pb-3 font-display text-lg font-semibold tracking-tight sheet:flex">
+        Comments
+        <span className="comment-count font-sans">{commentCount}</span>
       </h3>
-      <CommentForm cardId={id} />
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+      <h3 className="line-clamp-2 shrink-0 px-4 pt-3 font-display text-base font-semibold tracking-tight wrap-anywhere sheet:hidden">
+        {card.title}
+      </h3>
+      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sheet:pt-0">
+        <CommentForm
+          cardId={id}
+          focusOnMount={openComments === 'write'}
+          onDone={() => feed.current?.scrollTo({ top: 0 })}
+        />
+      </div>
+      <section
+        ref={feed}
+        tabIndex={-1}
+        aria-label="Discussion"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-5 [scrollbar-width:thin] focus-visible:-outline-offset-2 sm:px-6"
+      >
         {problem ? (
           <p className="text-xs text-danger" role="alert">
             {problem}{' '}
@@ -355,22 +412,25 @@ export function Discussion({ card }: { card: Card }) {
             </Button>
           </p>
         ) : page?.items.length === 0 ? (
-          <p className="border-t border-line pt-4 text-center text-[13px] text-muted">
-            No comments yet.
-          </p>
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted">
+            <Message size={26} />
+            <p>No comments yet.</p>
+          </div>
         ) : !page ? (
           <p className="text-xs text-muted">Loading comments…</p>
         ) : null}
-        {roots.map((comment) => (
-          <Comment comment={comment} key={comment.id} replies={threads.get(comment.id) ?? []} />
-        ))}
+        <div className="divide-y divide-ink/10 [&>article]:py-4 [&>article:first-child]:pt-1">
+          {roots.map((comment) => (
+            <Comment comment={comment} key={comment.id} replies={threads.get(comment.id) ?? []} />
+          ))}
+        </div>
         {page?.more && (
           <Button variant="text" disabled={busy} onClick={() => run(loadMore)}>
             Show earlier comments
           </Button>
         )}
         {error}
-      </div>
+      </section>
     </aside>
   )
 }
