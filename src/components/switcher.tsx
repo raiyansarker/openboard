@@ -1,16 +1,7 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
 import { useHydrated } from '@tanstack/react-router'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import {
-  type CSSProperties,
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { ChevronDown } from './icons'
 import { collapseSpring, navigationSpring } from './navigation-motion'
@@ -40,9 +31,6 @@ export function Switcher({
   // Only the background changes shape. The menu always lays out at its
   // final width, independently of the spring and the outgoing rows.
   const [height, setHeight] = useState(0)
-  // Fit the surface to the rows' natural width instead of the fixed picker
-  // width, so a short menu does not leave a wide empty margin.
-  const [width, setWidth] = useState(0)
   const measure = useCallback((content: HTMLDivElement) => {
     const update = () => setHeight(content.offsetHeight)
     update()
@@ -50,16 +38,6 @@ export function Switcher({
     observer.observe(content)
     return () => observer.disconnect()
   }, [])
-  useLayoutEffect(() => {
-    if (!open) return
-    const nav = anchor.current?.querySelector<HTMLElement>('.switcher-body')
-    if (!nav) return
-    const previous = nav.style.width
-    nav.style.width = 'max-content'
-    const natural = nav.offsetWidth + 10
-    nav.style.width = previous
-    setWidth(Math.min(natural, (board ? 35 : 22) * 16, window.innerWidth - 24))
-  }, [open, board])
   const spring = reduced ? { duration: 0 } : open ? navigationSpring : collapseSpring
   const Heading = board ? 'h1' : 'div'
   useEffect(() => {
@@ -95,7 +73,6 @@ export function Switcher({
       ref={anchor}
       data-expanded={open && height > 0}
       data-board={board}
-      style={width > 0 ? ({ '--picker-width': `${width}px` } as CSSProperties) : undefined}
       className="switcher relative z-30 col-start-2 min-w-0 justify-self-center"
     >
       <motion.div
