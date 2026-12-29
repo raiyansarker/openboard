@@ -37,7 +37,7 @@ export const patternLabels: Record<BoardPattern, string> = {
   none: 'Plain',
 }
 
-export function listStyle(list: BoardList) {
+export function listStyle(list: Pick<BoardList, 'color'>) {
   return { '--list-color': listPalette[list.color] } as CSSProperties
 }
 

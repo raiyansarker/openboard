@@ -1,11 +1,16 @@
-import { Link, useRouter } from '@tanstack/react-router'
+import { Link, useHydrated, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
-import { useToday } from '../client/dates'
 import { useBoard } from '../client/use-board'
 import type { Roster } from '../client/use-board-roster'
 import { preparePhoto } from '../client/use-photos'
-import { boardPatterns, boardTones, covers, type Snapshot } from '../domain/model'
-import { groupCards } from '../domain/placement'
+import {
+  boardPatterns,
+  boardTones,
+  type Card,
+  covers,
+  type Snapshot,
+  workflowLists,
+} from '../domain/model'
 import { BoardUnavailable } from './board-access'
 import {
   boardSurface,
@@ -21,10 +26,64 @@ import { ArrowLeft, Check, Image as ImageIcon, Sliders } from './icons'
 import { ListMark, useOperation } from './primitives'
 import { Button, Hint } from './ui'
 
-function BoardPreview({ board, lists, cards, roster }: Snapshot & { roster: Roster }) {
-  const groups = groupCards(lists, cards)
-  const today = useToday()
-  const comments = cards.reduce((total, card) => total + card.commentCount, 0)
+function sampleCard(
+  title: string,
+  details: Partial<Pick<Card, 'labels' | 'cover' | 'commentCount' | 'completed'>> = {},
+): Card {
+  return {
+    title,
+    id: title,
+    boardId: 'demo',
+    listId: 'demo',
+    position: '',
+    version: 1,
+    description: '',
+    descriptionDoc: null,
+    commentCount: 0,
+    commentsRevision: 0,
+    labels: [],
+    cover: null,
+    photoCover: null,
+    dueDate: null,
+    assigneeId: null,
+    completed: false,
+    checklist: [],
+    ...details,
+  }
+}
+
+const demoLists = [
+  {
+    ...workflowLists[0],
+    cards: [
+      sampleCard('Write the launch email', { labels: [{ name: 'Copy', color: 'orange' }] }),
+      sampleCard('Choose a cover photo', { cover: 'tide' }),
+      sampleCard('Schedule the announcement'),
+    ],
+  },
+  {
+    ...workflowLists[1],
+    cards: [
+      sampleCard('Polish the homepage', {
+        cover: 'bloom',
+        labels: [{ name: 'Design', color: 'violet' }],
+      }),
+      sampleCard('Test on mobile', { commentCount: 2 }),
+    ],
+  },
+  {
+    ...workflowLists[3],
+    cards: [
+      sampleCard('Pick a launch date', { completed: true }),
+      sampleCard('Approve the logo', {
+        completed: true,
+        labels: [{ name: 'Brand', color: 'teal' }],
+      }),
+    ],
+  },
+]
+
+function BoardPreview({ board, roster }: { board: Snapshot['board']; roster: Roster }) {
   return (
     <figure className="sticky top-0 z-10 min-w-0 rounded-[22px] bg-white p-2 shadow-float ring-1 ring-ink/10 lg:top-6 lg:col-start-2 lg:row-start-1 [@media(max-height:490px)]:static">
       <div
@@ -35,48 +94,39 @@ function BoardPreview({ board, lists, cards, roster }: Snapshot & { roster: Rost
         <div className="mx-auto mt-5 flex max-w-[90%] items-center gap-2 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-white shadow-float">
           <span className="font-normal opacity-75">OpenBoard</span>
           <span className="opacity-40">/</span>
-          <span className="truncate">{board.title}</span>
+          <span className="truncate">Studio launch</span>
         </div>
-        {lists.length ? (
-          <section
-            aria-label="Board preview"
-            className="grid min-h-0 flex-1 snap-x snap-proximity auto-cols-[80%] grid-flow-col grid-rows-[min-content] gap-4 overflow-auto overscroll-x-contain scroll-px-6 max-lg:overflow-y-hidden px-6 pb-6 [zoom:0.8] [scrollbar-width:thin] [scrollbar-color:#25252333_transparent] sm:auto-cols-[calc(50%-0.5rem)] xl:auto-cols-[calc((100%-2rem)/3)]"
-          >
-            {lists.map((list, index) => {
-              const items = groups.get(list.id) ?? []
-              return (
-                <div key={list.id} className="min-w-0 snap-start space-y-2" style={listStyle(list)}>
-                  <h3 className="list-heading flex h-10 items-center gap-2 rounded-[14px] px-3 font-account text-[15px] font-[660] shadow-card tracking-tight">
-                    <ListMark
-                      icon={list.icon}
-                      color={list.color}
-                      stage={{ index, count: lists.length }}
-                    />
-                    <span className="truncate">{list.title}</span>
-                    <span className="min-w-5 rounded-full bg-white/80 px-1.5 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
-                      {items.length}
-                    </span>
-                  </h3>
-                  {items.slice(0, 7).map((card) => (
-                    <div className="card-surface" key={card.id}>
-                      <CardFace card={card} today={today} roster={roster} />
-                    </div>
-                  ))}
+        <section
+          aria-label="Board preview"
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: Keyboard users need to scroll the read-only demo on narrow screens.
+          tabIndex={0}
+          className="grid min-h-0 flex-1 snap-x snap-proximity auto-cols-[80%] grid-flow-col grid-rows-[min-content] gap-4 overflow-auto overscroll-x-contain scroll-px-6 max-lg:overflow-y-hidden px-6 pb-6 [zoom:0.8] [scrollbar-width:thin] [scrollbar-color:#25252333_transparent] sm:auto-cols-[calc(50%-0.5rem)] xl:auto-cols-[calc((100%-2rem)/3)]"
+        >
+          {demoLists.map((list, index) => (
+            <div key={list.title} className="min-w-0 snap-start space-y-2" style={listStyle(list)}>
+              <h2 className="list-heading flex h-10 items-center gap-2 rounded-[14px] px-3 font-account text-[15px] font-[660] shadow-card tracking-tight">
+                <ListMark
+                  icon={list.icon}
+                  color={list.color}
+                  stage={{ index, count: demoLists.length }}
+                />
+                <span className="truncate">{list.title}</span>
+                <span className="min-w-5 rounded-full bg-white/80 px-1.5 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
+                  {list.cards.length}
+                </span>
+              </h2>
+              {list.cards.map((card) => (
+                <div className="card-surface" key={card.id}>
+                  <CardFace card={card} roster={roster} />
                 </div>
-              )
-            })}
-          </section>
-        ) : (
-          <p className="m-auto text-center text-sm font-medium">Your lists will appear here.</p>
-        )}
+              ))}
+            </div>
+          ))}
+        </section>
       </div>
-      <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 pt-3 pb-1 text-xs text-muted">
+      <figcaption className="flex items-center justify-between gap-2 px-2 pt-3 pb-1 text-xs text-muted">
         <span className="font-semibold text-ink">Board preview</span>
-        <span className="tabular-nums">
-          {lists.length} {lists.length === 1 ? 'list' : 'lists'} · {cards.length}{' '}
-          {cards.length === 1 ? 'card' : 'cards'} · {comments}{' '}
-          {comments === 1 ? 'comment' : 'comments'}
-        </span>
+        <span>Demo board</span>
       </figcaption>
     </figure>
   )
@@ -86,7 +136,8 @@ type Appearance = Partial<Pick<Snapshot['board'], 'tone' | 'pattern' | 'cover'>>
 
 export function BoardSettings({ initial }: { initial: Snapshot }) {
   const router = useRouter()
-  const { board: saved, lists, cards, submit, end, roster } = useBoard(initial)
+  const hydrated = useHydrated()
+  const { board: saved, submit, end, roster } = useBoard(initial)
   const queued = useRef<Appearance | undefined>(undefined)
   const [preview, setPreview] = useState<Appearance>()
   const board = { ...saved, ...preview }
@@ -161,10 +212,10 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
         </header>
 
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:gap-6 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]">
-          <BoardPreview board={board} lists={lists} cards={cards} roster={roster} />
+          <BoardPreview board={board} roster={roster} />
           <div className="flex min-w-0 flex-col gap-4">
             <fieldset
-              disabled={busy && !preview}
+              disabled={!hydrated || (busy && !preview)}
               aria-busy={busy}
               className="flex min-w-0 flex-col divide-y divide-line overflow-hidden rounded-[22px] bg-white shadow-float ring-1 ring-ink/10 [&>section]:rounded-none [&>section]:shadow-none [&>section]:ring-0"
             >
@@ -217,7 +268,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <UploadPicture busy={busy} onPick={upload} />
+                  <UploadPicture busy={busy} onPick={upload} hydrated={hydrated} />
                   <span className="flex-1 text-xs text-muted">
                     JPEG, PNG or WebP. Large images are resized.
                   </span>
@@ -327,22 +378,32 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-function UploadPicture({ busy, onPick }: { busy: boolean; onPick: (file: File) => void }) {
+function UploadPicture({
+  busy,
+  onPick,
+  hydrated,
+}: {
+  hydrated: boolean
+  busy: boolean
+  onPick: (file: File) => void
+}) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
-      <input
-        ref={input}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="sr-only"
-        aria-label="Upload a board picture"
-        onChange={(event) => {
-          const file = event.target.files?.[0]
-          if (file) onPick(file)
-          event.target.value = ''
-        }}
-      />
+      {hydrated && (
+        <input
+          ref={input}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="sr-only"
+          aria-label="Upload a board picture"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) onPick(file)
+            event.target.value = ''
+          }}
+        />
+      )}
       <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
         <ImageIcon size={15} />
         Upload a picture
