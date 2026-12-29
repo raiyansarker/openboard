@@ -289,6 +289,18 @@ export const Message = (props: IconProps) => (
   </Icon>
 )
 
+export const Grip = (props: IconProps) => (
+  <Icon {...props} strokeWidth={2}>
+    <path d="M6 4h0M6 8h0M6 12h0M10 4h0M10 8h0M10 12h0" />
+  </Icon>
+)
+
+export const AddReaction = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8.5 2.1a6 6 0 1 0 5.4 5.4M5.5 9.25a3 3 0 0 0 5 0M6 6.25v.5M9.75 6.25v.5M12.75 1.25v4M10.75 3.25h4" />
+  </Icon>
+)
+
 export const Send = (props: IconProps) => (
   <Icon {...props}>
     <path d="M13.343 3.421 L10.258 12.288 C10.078 12.806 9.356 12.831 9.14 12.327 L7.595 8.721 C7.534 8.579 7.421 8.466 7.279 8.405 L3.673 6.86 C3.169 6.644 3.194 5.922 3.712 5.742 L12.579 2.657 C13.053 2.493 13.507 2.947 13.343 3.421 Z" />

@@ -83,7 +83,14 @@ export const boardCommand = z.discriminatedUnion('type', [
     ),
   z.strictObject({ type: z.literal('list.move'), id, beforeId }),
   z.strictObject({ type: z.literal('list.delete'), id }),
-  z.strictObject({ type: z.literal('card.create'), listId: id, title: cardTitle }),
+  z.strictObject({
+    type: z.literal('card.create'),
+    listId: id,
+    title: cardTitle,
+    labels: cardFields.shape.labels.optional(),
+    cover: cardFields.shape.cover.optional(),
+    dueDate: cardFields.shape.dueDate.optional(),
+  }),
   z.strictObject({
     type: z.literal('card.update'),
     id,

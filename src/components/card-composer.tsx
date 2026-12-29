@@ -1,13 +1,66 @@
-import { useEffect, useRef, useState } from 'react'
+import { matchesKeyboardEvent } from '@tanstack/react-hotkeys'
+import { Textarea } from '@ui-sdk/react/textarea'
+import { type Ref, useEffect, useRef, useState } from 'react'
 import { focusItem } from '../client/board-navigation'
+import { isSubmitKey } from '../client/shortcuts'
 import { noFilter, useWorkspace } from '../client/workspace'
 import { listPalette } from '../domain/model'
 import { Close, Enter } from './icons'
 import { useOperation } from './primitives'
 import { Button } from './ui'
 
+export function CardTitleInput({
+  ref,
+  value,
+  change,
+  busy,
+  submit,
+  cancel,
+}: {
+  ref?: Ref<HTMLTextAreaElement>
+  value: string
+  change: (value: string) => void
+  busy: boolean
+  submit: (open: boolean) => void
+  cancel?: () => void
+}) {
+  return (
+    <Textarea
+      ref={ref}
+      data-focus
+      rows={1}
+      placeholder={cancel ? 'Card title' : 'What needs to be done?'}
+      aria-label="Card title"
+      aria-keyshortcuts="Enter Shift+Enter Escape Meta+Enter Control+Enter"
+      className={
+        cancel
+          ? 'field-sizing-content max-h-36 min-h-8 flex-1 resize-none rounded-md border-0 px-1 py-1.5 leading-5 font-medium shadow-none focus:ring-0'
+          : 'field-sizing-content max-h-36 min-h-16 resize-none rounded-none border-0 px-0 py-1 font-display text-xl/7 font-semibold tracking-tight caret-accent placeholder:text-stone-500 focus:ring-0 sm:text-[23px]/7'
+      }
+      required
+      readOnly={busy}
+      maxLength={240}
+      value={value}
+      onValueChange={change}
+      onKeyDown={(event) => {
+        if (event.defaultPrevented || busy) return
+        const key = event.nativeEvent
+        if (cancel && matchesKeyboardEvent(key, 'Escape')) {
+          event.preventDefault()
+          cancel()
+          return
+        }
+        const open = isSubmitKey(key)
+        if (!open && !matchesKeyboardEvent(key, 'Enter')) return
+        event.preventDefault()
+        if (!event.repeat) submit(open)
+      }}
+    />
+  )
+}
+
 export function CardComposer({ listId, close }: { listId: string; close: () => void }) {
-  const { submit, setFilter, lists } = useWorkspace()
+  const { submit, setFilter, lists, show } = useWorkspace()
   const { run, busy, error } = useOperation()
   const input = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
@@ -18,7 +71,14 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
     if (!opener.current && document.activeElement instanceof HTMLElement)
       opener.current = document.activeElement
     input.current?.focus({ preventScroll: true })
-    input.current?.form?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const form = input.current?.form
+    if (!form) return
+    const resize = new ResizeObserver(() => {
+      if (form.contains(document.activeElement))
+        form.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    resize.observe(form)
+    return () => resize.disconnect()
   }, [])
 
   function cancel() {
@@ -28,21 +88,21 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
     else input.current?.closest('section')?.querySelector<HTMLElement>('[data-new-card]')?.focus()
   }
 
-  function save(repeat: boolean) {
+  function save(action: 'add' | 'again' | 'open') {
     if (!title.trim() || busy) return
     void run(async () => {
       const { change } = await submit({ type: 'card.create', listId, title })
       setFilter(noFilter)
-      if (!repeat || document.activeElement !== input.current) {
+      if (action !== 'again' || document.activeElement !== input.current) {
         const form = input.current?.form
+        const here =
+          document.activeElement === document.body || form?.contains(document.activeElement)
         close()
-        if (
-          !repeat &&
-          change.kind === 'card.put' &&
-          form &&
-          (document.activeElement === document.body || form.contains(document.activeElement))
-        ) {
-          requestAnimationFrame(() => focusItem({ type: 'card', id: change.card.id }))
+        if (here && action !== 'again' && change.kind === 'card.put') {
+          requestAnimationFrame(() => {
+            focusItem({ type: 'card', id: change.card.id })
+            if (action === 'open') show({ kind: 'card', id: change.card.id })
+          })
         }
         return
       }
@@ -55,36 +115,24 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
 
   return (
     <form
-      className="shrink-0 rounded-xl border border-line border-l-3 bg-white p-2 shadow-card focus-within:border-accent/60 focus-within:ring-2 focus-within:ring-accent/10"
+      className="shrink-0 scroll-mb-3 rounded-xl border border-line border-l-3 bg-white p-2.5 shadow-card focus-within:shadow-float focus-within:ring-2 focus-within:ring-ink/5"
       style={{ borderLeftColor: list ? listPalette[list.color] : undefined }}
       onSubmit={(event) => {
         event.preventDefault()
-        save(false)
+        save('add')
       }}
       onBlur={(event) => {
         if (!title.trim() && !event.currentTarget.contains(event.relatedTarget)) close()
       }}
     >
-      <div className="flex items-end gap-1">
-        <textarea
+      <div className="flex items-start gap-1">
+        <CardTitleInput
           ref={input}
-          rows={1}
-          placeholder="Card title"
-          aria-label="Card title"
-          className="field-sizing-content max-h-36 min-h-8 flex-1 resize-none rounded-md border-0 px-1.5 py-1.5 leading-5 shadow-none focus:ring-0"
-          required
-          readOnly={busy}
-          maxLength={240}
           value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === 'Escape' && !busy) cancel()
-            if (event.key === 'Enter' && !event.shiftKey) {
-              event.preventDefault()
-              save(true)
-            }
-          }}
+          change={setTitle}
+          busy={busy}
+          submit={(open) => save(open ? 'open' : 'again')}
+          cancel={cancel}
         />
         <Button
           variant="icon"
@@ -95,21 +143,27 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
         >
           <Close size={16} />
         </Button>
+      </div>
+      <div className="mt-1.5 flex items-center gap-2">
         <Button
           type="submit"
           disabled={busy || !title.trim()}
           aria-label="Add card"
-          title="Add card (Enter)"
-          className="min-h-8 gap-1 rounded-lg px-2 py-1"
+          title="Enter adds another card. Shift + Enter starts a new line."
+          className="min-h-8 gap-1 rounded-lg px-3 py-1"
         >
-          Add <Enter size={13} />
+          Add <Enter size={14} />
+        </Button>
+        <Button
+          variant="text"
+          className="min-h-8 rounded-lg px-2 text-xs text-muted enabled:hover:bg-soft enabled:hover:text-ink enabled:hover:no-underline"
+          onClick={() => save('open')}
+          disabled={busy || !title.trim()}
+          title="Add and open (⌘ or Ctrl + Enter)"
+        >
+          Add and open
         </Button>
       </div>
-      <p className="mt-1 hidden flex-wrap items-center gap-x-3 px-1 text-[11px] text-muted md:flex">
-        <span>Enter adds and keeps the field ready</span>
-        <span>Shift + Enter starts a line</span>
-        <span>Esc closes</span>
-      </p>
       {error}
     </form>
   )

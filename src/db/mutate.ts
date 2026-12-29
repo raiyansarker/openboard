@@ -238,10 +238,10 @@ export async function mutate(
         descriptionDoc: null,
         commentCount: 0,
         commentsRevision: 0,
-        labels: [],
-        cover: null,
+        labels: command.labels ?? [],
+        cover: command.cover ?? null,
         checklist: [],
-        dueDate: null,
+        dueDate: command.dueDate ?? null,
         completed: false,
       }
       return commit({ kind: 'card.put', card }, db.insert(cards).values(card))
