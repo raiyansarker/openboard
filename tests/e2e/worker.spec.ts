@@ -83,7 +83,9 @@ test('moves, edits, stale editors and deletion cascades respect board boundaries
     await change(edit)
     const stale = await request.post(url, { data: edit })
     expect(stale.status()).toBe(409)
-    expect((await snapshot()).cards[0]).toEqual({ ...moved, ...edit.fields, version: 2 })
+    // Completing the card also sank it; the snapshot order carries the truth.
+    const edited = required((await snapshot()).cards[0])
+    expect(edited).toEqual({ ...moved, ...edit.fields, version: 2, position: edited.position })
     await change({ type: 'list.move', id: destination.id, beforeId: source.id })
     expect((await snapshot()).lists[0]?.id).toBe(destination.id)
     await change({ type: 'list.delete', id: destination.id })
@@ -209,4 +211,44 @@ test('threads paginate by revision, isolate boards and preserve the editor versi
   expect((await snapshot()).cards[0]).toMatchObject({ commentCount: 31, version: 1 })
   await change({ type: 'card.delete', id: card.id })
   expect((await request.get(path)).status()).toBe(404)
+})
+
+test('completing a card sinks it below the open work and reopening lifts it back', async ({
+  initial,
+  change,
+  snapshot,
+}) => {
+  const listId = required(initial.lists[0]).id
+  const first = fromCard(await change({ type: 'card.create', listId, title: 'First' }))
+  await change({ type: 'card.create', listId, title: 'Second' })
+  await change({ type: 'card.create', listId, title: 'Third' })
+  const order = async () => (await snapshot()).cards.map((card) => card.title)
+  await expect.poll(order).toEqual(['First', 'Second', 'Third'])
+
+  await change({
+    type: 'card.update',
+    id: first.id,
+    version: first.version,
+    fields: { completed: true },
+  })
+  await expect.poll(order).toEqual(['Second', 'Third', 'First'])
+
+  // Saving the completed state again keeps the card where it is.
+  await change({
+    type: 'card.update',
+    id: first.id,
+    version: first.version + 1,
+    fields: { completed: true },
+  })
+  const saved = await snapshot()
+  expect(await order()).toEqual(['Second', 'Third', 'First'])
+  expect(saved.board.revision).toBe(5)
+
+  await change({
+    type: 'card.update',
+    id: first.id,
+    version: first.version + 2,
+    fields: { completed: false },
+  })
+  await expect.poll(order).toEqual(['First', 'Second', 'Third'])
 })
