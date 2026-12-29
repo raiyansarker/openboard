@@ -35,6 +35,13 @@ test('the comment box stays at the top while the thread scrolls on a split or ta
 
   for (const width of [1440, 900, 899, 360]) {
     await page.setViewportSize({ width, height: 680 })
+    await expect(page.getByRole('complementary', { name: 'Comments' })).toHaveCSS(
+      'background-color',
+      'rgb(245, 245, 242)',
+    )
+    const comment = feed.getByRole('article').first()
+    await expect(comment).toHaveCSS('box-shadow', 'none')
+    await expect(comment).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     const top = await composer.boundingBox()
     const thread = await feed.boundingBox()
     if (!top || !thread) throw new Error('Expected the composer and discussion')

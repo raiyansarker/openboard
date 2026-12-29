@@ -1,6 +1,6 @@
 import { expect, required, test } from './fixtures'
 
-test('appearance previews the actual cards and follows live edits without opening another board', async ({
+test('appearance previews a demo board while real cards change', async ({
   initial,
   page,
   change,
@@ -10,9 +10,14 @@ test('appearance previews the actual cards and follows live edits without openin
   if (result.kind !== 'card.put') throw new Error('Missing preview card')
   await page.goto(`/b/${initial.board.id}/settings`)
   const preview = page.locator('[data-settings-preview]')
-  await expect(preview.getByText('Original notes')).toBeVisible()
+  await expect(preview.getByText('Studio launch')).toBeVisible()
+  await expect(preview.getByText('Write the launch email')).toBeVisible()
+  await expect(preview.getByText(initial.board.title, { exact: true })).toHaveCount(0)
+  await expect(preview.getByText('Original notes')).toHaveCount(0)
+  const demoContent = await preview.innerText()
   await expect(preview.getByRole('button')).toHaveCount(0)
   const cross = page.getByRole('button', { name: 'Cross', exact: true })
+  await expect(cross).toBeEnabled()
   await cross.press('Enter')
   await expect(cross).toHaveAttribute('aria-pressed', 'true')
   await expect(cross).toBeFocused()
@@ -25,14 +30,13 @@ test('appearance previews the actual cards and follows live edits without openin
     version,
     fields: { title: 'Updated notes', labels: [{ name: 'Review', color: 'orange' }] },
   })
-  await expect(preview.getByText('Updated notes')).toBeVisible()
-  await expect(preview.getByText('Review', { exact: true })).toBeVisible()
   await page.setViewportSize({ width: 360, height: 740 })
   const choice = page.getByRole('button', { name: 'Sand', exact: true })
   await choice.scrollIntoViewIfNeeded()
   await choice.click()
   await expect(choice).toHaveAttribute('aria-pressed', 'true')
   await expect(preview).toBeInViewport({ ratio: 1 })
+  await expect(preview).toHaveText(demoContent, { useInnerText: true })
   await page.getByRole('link', { name: 'Back to board' }).click()
   await expect(page.getByRole('button', { name: 'Updated notes', exact: true })).toBeVisible()
   await expect(page.locator('[data-board-surface]')).toHaveCSS(

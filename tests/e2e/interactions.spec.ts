@@ -107,6 +107,8 @@ test('dragging a heading reorders the whole column, and Escape cancels without a
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.reload()
   await expect(page.getByRole('region').last()).toHaveAccessibleName('To do')
+  // The server-rendered headings are visible before drag listeners attach.
+  await expect(page.locator('[data-status]')).toHaveAttribute('data-status', 'live')
   await handle.dragTo(button(page, 'In progress'), { steps: 22 })
   await expect.poll(async () => (await snapshot()).lists[0]?.id).toBe(first.id)
   expect((await snapshot()).board.revision).toBe(3)
