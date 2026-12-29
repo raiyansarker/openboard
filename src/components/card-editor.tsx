@@ -12,16 +12,12 @@ import { Checklist } from './checklist'
 import { Discussion } from './discussion'
 import {
   AlignLeft,
-  Calendar,
   CheckboxChecked,
   ChevronRight,
-  Image,
   LinkIcon,
   MoveHorizontal,
   Plus,
-  Tag as TagIcon,
   Trash,
-  UserIcon,
 } from './icons'
 import { ListMark, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
@@ -317,61 +313,39 @@ export default function CardEditor({
                 onChange={(e) => setDraft({ ...draft, title: e.target.value })}
               />
             </div>
-            <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 rounded-2xl bg-soft p-3 sm:px-4 text-[13px] sm:grid-cols-[7.5rem_minmax(0,1fr)] [&>dt]:flex [&>dt]:items-center [&>dt]:gap-2 [&>dt]:font-medium [&>dt]:text-muted">
-              <dt>
-                <UserIcon size={16} />
-                Assignee
-              </dt>
-              <dd>
-                <AssigneePicker
-                  value={draft.assigneeId}
-                  change={(assigneeId) => setDraft({ ...draft, assigneeId })}
-                />
-              </dd>
-              <dt>
-                <Calendar size={16} />
-                Due date
-              </dt>
-              <dd className="justify-self-start">
-                <DueDate
-                  completed={draft.completed}
-                  value={draft.dueDate}
-                  setValue={(dueDate) => setDraft({ ...draft, dueDate })}
-                />
-              </dd>
-              <dt>
-                <TagIcon size={16} />
-                Labels
-              </dt>
-              <dd className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <SelectedLabels
-                  selected={draft.labels}
-                  change={(labels) => setDraft({ ...draft, labels })}
-                />
-                <LabelPicker
-                  selected={draft.labels}
-                  change={(labels) => setDraft({ ...draft, labels })}
-                />
-              </dd>
-              <dt>
-                <Image size={16} />
-                Cover
-              </dt>
-              <dd>
-                <CoverPicker
-                  current={photo ? null : draft.cover}
-                  photo={photo}
-                  upload={(next) => {
-                    setFile(next)
-                    setDraft({ ...draft, cover: null, photoCover: null })
-                  }}
-                  choose={(cover) => {
-                    setFile(null)
-                    setDraft({ ...draft, cover, photoCover: null })
-                  }}
-                />
-              </dd>
-            </dl>
+            <fieldset className="flex min-w-0 flex-wrap items-center gap-2">
+              <legend className="sr-only">Card properties</legend>
+              <AssigneePicker
+                compact
+                value={draft.assigneeId}
+                change={(assigneeId) => setDraft({ ...draft, assigneeId })}
+              />
+              <DueDate
+                completed={draft.completed}
+                value={draft.dueDate}
+                setValue={(dueDate) => setDraft({ ...draft, dueDate })}
+              />
+              <LabelPicker
+                selected={draft.labels}
+                change={(labels) => setDraft({ ...draft, labels })}
+              />
+              <CoverPicker
+                current={photo ? null : draft.cover}
+                photo={photo}
+                upload={(next) => {
+                  setFile(next)
+                  setDraft({ ...draft, cover: null, photoCover: null })
+                }}
+                choose={(cover) => {
+                  setFile(null)
+                  setDraft({ ...draft, cover, photoCover: null })
+                }}
+              />
+              <SelectedLabels
+                selected={draft.labels}
+                change={(labels) => setDraft({ ...draft, labels })}
+              />
+            </fieldset>
             <div className="space-y-2 pt-1">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <AlignLeft size={16} className="text-muted" />
@@ -481,7 +455,7 @@ export default function CardEditor({
         </form>
         <div
           data-hidden={!comments}
-          className="min-h-0 min-w-0 max-sheet:data-[hidden=true]:hidden sheet:py-3 sheet:pr-3"
+          className="min-h-0 min-w-0 max-sheet:data-[hidden=true]:hidden"
         >
           <Discussion card={card} openComments={openComments} />
         </div>

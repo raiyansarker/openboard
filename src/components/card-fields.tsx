@@ -71,13 +71,11 @@ function PickerHeading({ title }: { title: string }) {
 }
 
 export function CoverPicker({
-  compact,
   current,
   photo,
   upload,
   choose,
 }: {
-  compact?: boolean
   current: Cover | null
   photo?: string
   upload?: (file: File) => void
@@ -112,8 +110,7 @@ export function CoverPicker({
           </>
         ) : (
           <>
-            {compact ? <Image size={15} /> : <Plus size={14} />}
-            {compact ? 'Cover' : 'Add cover'}
+            <Image size={15} /> Cover
           </>
         )}
       </PopoverTrigger>
@@ -210,7 +207,7 @@ export function SelectedLabels({ selected, change }: LabelProps) {
   ))
 }
 
-export function LabelPicker({ selected, change, compact }: LabelProps & { compact?: boolean }) {
+export function LabelPicker({ selected, change }: LabelProps) {
   const { cards } = useWorkspace()
   const [query, setQuery] = useState('')
   const [color, setColor] = useState<Color>('violet')
@@ -235,15 +232,8 @@ export function LabelPicker({ selected, change, compact }: LabelProps & { compac
         setQuery('')
       }}
     >
-      <PopoverTrigger
-        aria-label="Labels"
-        className={twMerge(
-          fieldButton,
-          !compact && selected.length > 0 && 'size-8 justify-center px-0',
-        )}
-      >
-        {compact ? <TagIcon size={15} /> : <Plus size={14} />}
-        {compact ? 'Labels' : !selected.length && 'Add label'}
+      <PopoverTrigger aria-label="Labels" className={fieldButton}>
+        <TagIcon size={15} /> Labels
       </PopoverTrigger>
       <PopoverContent
         align="start"
@@ -349,25 +339,25 @@ export function NewCardFields({
           change={(assigneeId) => change({ ...options, assigneeId })}
         />
         <DueDate
-          compact
+          placeholder="Due date"
           value={dueDate}
           setValue={(dueDate) => change({ ...options, dueDate })}
           completed={false}
         />
-        <LabelPicker compact selected={labels} change={setLabels} />
-        <CoverPicker compact current={cover} choose={(cover) => change({ ...options, cover })} />
+        <LabelPicker selected={labels} change={setLabels} />
+        <CoverPicker current={cover} choose={(cover) => change({ ...options, cover })} />
       </div>
     </>
   )
 }
 
 export function DueDate({
-  compact,
+  placeholder = 'No date',
   value,
   setValue,
   completed,
 }: {
-  compact?: boolean
+  placeholder?: string
   value: string | null
   setValue: (value: string | null) => void
   completed: boolean
@@ -392,9 +382,8 @@ export function DueDate({
           title={value ?? 'Choose a due date'}
           className="flex min-h-8 items-center justify-center gap-1.5 rounded-lg px-2.5"
         >
-          {compact && <Calendar size={15} />}
-          {value ? dueLabel(value, today) : compact ? 'Due date' : 'No date'}
-          {!compact && !value && <ChevronDown size={14} />}
+          <Calendar size={15} />
+          {value ? dueLabel(value, today) : placeholder}
         </DatePickerTrigger>
         {value && (
           <DatePickerClear
