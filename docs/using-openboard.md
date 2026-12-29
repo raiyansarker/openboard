@@ -6,14 +6,14 @@ Open a card by its title. The number beside the arrows in the header shows your 
 
 To go straight to a discussion, select the speech bubble on a card. Its count includes replies. On a wide screen you can edit details beside the conversation. Below 900 pixels, use **Details** and **Comments** to switch views. Both keep your draft while the card is open.
 
-The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions. Select a reaction again to remove yours.
+The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions, and each person keeps one: picking another emoji moves yours. Select a reaction again to remove it.
 
 Posting a message and saving card details are separate actions. A draft message blocks browsing, saving and moving until you post or clear it. Closing or canceling the sheet discards unsubmitted changes.
 
 ## Create a card
 
 - For quick entry, use **+** in a list or press `N` with a card or list heading focused. Type a title and press `Enter` to add it and start another. **Add** finishes entry. **Add and open** takes you straight to the editor.
-- For a card with more detail, choose **New card** in the board tools. Pick a list beside the heading, type the title and optionally choose a date, labels or cover. **Add card** saves everything together. **Add and open** also opens the new card for a description, photos or a checklist.
+- For a card with more detail, choose **New card** in the board tools. Pick a list beside the heading, type the title and optionally choose a date, labels, a cover or a photo. **Add card** saves everything together. **Add and open** also opens the new card for a description, photos or a checklist.
 - In either title field, use `Shift + Enter` for a new line and `⌘ / Ctrl + Enter` to add and open. Adding a card clears active filters so you can find it.
 
 ## Edit a card
