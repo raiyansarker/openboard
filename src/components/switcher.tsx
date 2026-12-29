@@ -136,6 +136,9 @@ export function Switcher({
                 reduced
                   ? { duration: 0 }
                   : {
+                      // Let the shell mostly finish growing before the rows
+                      // fade in, so nothing appears over the small pill.
+                      delay: 0.12,
                       duration: 0.2,
                       ease: [0.34, 0, 0.28, 1],
                     }
