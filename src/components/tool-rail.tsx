@@ -6,7 +6,7 @@ import { Close, Home, ListTodo, MenuIcon, Sliders, UserIcon, Users } from './ico
 import { collapseSpring, navigationSpring } from './navigation-motion'
 
 export const railItem =
-  'rail-action relative flex w-full shrink-0 items-center rounded-xl text-stone-300 hover:bg-white/10 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white'
+  'rail-action relative flex w-full shrink-0 items-center rounded-full text-stone-300 hover:bg-white/10 hover:text-white focus-visible:bg-white/15 data-[active=true]:bg-white/15 data-[active=true]:text-white'
 
 export function RailTip({ label }: { label: string }) {
   return (
