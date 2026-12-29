@@ -5,7 +5,7 @@ import { submitOnShortcut } from '../client/shortcuts'
 import { usePhotos } from '../client/use-photos'
 import { useWorkspace } from '../client/workspace'
 import type { Card, CardComment, CommentPage } from '../domain/model'
-import { avatarColor, listPalette, reactions } from '../domain/model'
+import { avatarColor, initials, listPalette, reactions } from '../domain/model'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
 import { AddReaction, ChevronDown, Message, Reply as ReplyIcon, Send, Trash } from './icons'
 import { useOperation } from './primitives'
@@ -131,13 +131,13 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
     <article className="flex items-start gap-2.5 sm:gap-3">
       <span
         aria-hidden="true"
-        className="grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold text-white sm:size-8"
+        className="grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white sm:size-8"
         style={{ backgroundColor: listPalette[avatarColor(comment.author)] }}
       >
-        {Array.from(comment.author)[0]?.toUpperCase()}
+        {initials(comment.author)}
       </span>
       <div className="min-w-0 flex-1">
-        <header className="group flex min-h-7 items-center gap-2 sm:min-h-8">
+        <header className="group flex min-h-7 items-center gap-2">
           <strong className="truncate text-sm font-semibold" title={comment.author}>
             {comment.author}
           </strong>
@@ -162,7 +162,7 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
             photoUrl={(id) => photoPath(board.id, comment.cardId, id)}
           />
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <div className="mt-1 -ml-1.5 flex flex-wrap items-center gap-1">
           <Reactions comment={comment} />
           <Button
             variant="text"
@@ -220,7 +220,7 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
         {thread && (
           <div
             hidden={!expanded}
-            className="mt-3 -ml-5 space-y-4 border-l border-ink/15 pl-3 sm:ml-0 sm:pl-4"
+            className="mt-3 -ml-6 space-y-4 border-l border-line pl-3 sm:-ml-7 sm:pl-6"
           >
             {replies.map((reply) => (
               <Comment comment={reply} key={reply.id} />
@@ -398,9 +398,9 @@ export function Discussion({
   return (
     <aside
       aria-label="Comments"
-      className="flex h-full min-h-0 flex-col bg-soft max-sheet:mt-2 sheet:rounded-2xl"
+      className="flex h-full min-h-0 flex-col bg-soft sheet:border-l sheet:border-line"
     >
-      <h3 className="hidden shrink-0 items-center gap-2 px-5 pt-5 pb-3 text-base font-[660] tracking-tight sheet:flex">
+      <h3 className="hidden shrink-0 items-center gap-2 px-6 pt-6 pb-3 text-base font-[660] tracking-tight sheet:flex">
         <Message size={17} className="text-muted" /> Comments
         <span className="comment-count font-sans">{commentCount}</span>
       </h3>
@@ -408,7 +408,7 @@ export function Discussion({
         {card.title}
       </h3>
       {/* Top padding leaves room for the editor's focus ring; flush would clip it. */}
-      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-5 sheet:pt-1.5">
+      <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sheet:pt-1.5">
         <CommentForm
           cardId={id}
           focusOnMount={openComments === 'write'}
@@ -430,7 +430,7 @@ export function Discussion({
           </p>
         ) : page?.items.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-muted">
-            <span className="grid size-11 place-items-center rounded-2xl bg-white text-accent shadow-card">
+            <span className="grid size-11 place-items-center rounded-full bg-white text-muted">
               <Message size={21} />
             </span>
             <p>No comments yet.</p>
@@ -438,7 +438,7 @@ export function Discussion({
         ) : !page ? (
           <p className="text-xs text-muted">Loading comments…</p>
         ) : null}
-        <div className="space-y-3 [&>article]:rounded-2xl [&>article]:bg-white [&>article]:p-3 [&>article]:shadow-card">
+        <div className="space-y-5">
           {roots.map((comment) => (
             <Comment comment={comment} key={comment.id} replies={threads.get(comment.id) ?? []} />
           ))}
