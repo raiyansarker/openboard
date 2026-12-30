@@ -1,5 +1,14 @@
 import type { Board, BoardList, Card, Role, Snapshot } from './api'
 
+export type BoardCommand =
+  | { type: 'board.rename'; title: string }
+  | { type: 'list.create'; title: string; color: BoardList['color']; icon?: BoardList['icon'] }
+  | { type: 'card.create'; title: string; listId: string }
+  | { type: 'list.move'; id: string; beforeId: string | null }
+  | { type: 'card.move'; id: string; listId: string; beforeId: string | null }
+
+export type Submit = (command: BoardCommand) => Promise<BoardEvent>
+
 export type Participant = { id: string; name: string }
 
 export type BoardEvent = {

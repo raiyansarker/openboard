@@ -1,3 +1,4 @@
+import type { ListColor, ListIcon } from './board/palette'
 import { queryOptions } from '@tanstack/react-query'
 
 export type Session = { id: string; name: string; email: string }
@@ -10,7 +11,13 @@ export type Organization = {
   role: Role
 }
 export type Board = { id: string; title: string; revision: number }
-export type BoardList = { id: string; title: string; color: string; icon: string; position: string }
+export type BoardList = {
+  id: string
+  title: string
+  color: ListColor
+  icon: ListIcon
+  position: string
+}
 export type Card = { id: string; listId: string; title: string; position: string; version: number }
 export type Snapshot = {
   organizationId: string

@@ -1,7 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Role, type Snapshot } from './api'
-import { applyEvent, type BoardEvent, type Participant, type RoomMessage } from './board-events'
+import {
+  applyEvent,
+  type BoardCommand,
+  type BoardEvent,
+  type Participant,
+  type RoomMessage,
+} from './board-events'
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'
 
@@ -151,7 +157,7 @@ export function useBoardLive(id: string) {
     }
   }, [cache, id, loaded, merge, path])
 
-  async function submit(command: object) {
+  async function submit(command: BoardCommand) {
     const change = await api<BoardEvent>(path, command)
     if (!merge(change)) await cache.refetchQueries({ queryKey: ['board', id], exact: true })
     return change
