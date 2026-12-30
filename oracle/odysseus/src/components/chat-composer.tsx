@@ -12,6 +12,7 @@ export function ChatComposer({ open }: { open: boolean }) {
   const [mentions, setMentions] = useState<ChatMention[]>([])
   const [caret, setCaret] = useState<number>()
   const input = useRef<HTMLTextAreaElement>(null)
+  const dismissedCaret = useRef<number | undefined>(undefined)
   const pendingCaret = useRef<number | undefined>(undefined)
   useLayoutEffect(() => {
     const position = pendingCaret.current
@@ -28,39 +29,37 @@ export function ChatComposer({ open }: { open: boolean }) {
     query: token?.query,
     remaining: token ? 500 - text.length + token.end - token.start : 0,
     select,
-    dismiss: () => setCaret(undefined),
+    dismiss: () => {
+      dismissedCaret.current = caret
+      setCaret(undefined)
+    },
   })
 
   function change(next: string, position: number) {
+    dismissedCaret.current = undefined
     setMentions(editMentions(text, next, position, mentions))
     setText(next)
     setCaret(position)
   }
 
-  function insert(start: number, end: number, value: string, person?: Person) {
-    const next = text.slice(0, start) + value + text.slice(end)
-    if (next.length > 500) return
-    const position = start + value.length
-    change(next, position)
-    if (person) {
-      const hit = { memberId: person.id, start, end: start + 1 + person.name.length }
-      setMentions((current) => [...current, hit].toSorted((a, b) => a.start - b.start))
-    }
-    pendingCaret.current = position
-  }
-
   function select(person: Person) {
     if (!token) return
+    const { start, end } = token
     const label = '@' + person.name
-    const space =
-      text.length - (token.end - token.start) + label.length < 500 &&
-      !/^\s/.test(text.slice(token.end))
-    insert(token.start, token.end, label + (space ? ' ' : ''), person)
+    const suffix = text.slice(end)
+    const length = start + label.length + suffix.length
+    if (length > 500) return
+    const value = length < 500 && !/^\s/.test(suffix) ? label + ' ' : label
+    const position = start + value.length
+    change(text.slice(0, start) + value + suffix, position)
+    const hit = { memberId: person.id, start, end: start + label.length }
+    setMentions((current) => [...current, hit].toSorted((a, b) => a.start - b.start))
+    pendingCaret.current = position
   }
 
   return (
     <form
-      className="relative mx-4 mt-auto mb-4 flex items-end gap-1 rounded-2xl border border-transparent bg-soft p-2.5 focus-within:border-accent/50 focus-within:bg-white focus-within:ring-2 focus-within:ring-accent/10"
+      className="relative mx-4 mt-auto mb-4 flex items-end gap-1 rounded-2xl border border-white/15 bg-black/20 p-2 focus-within:border-white/45"
       onSubmit={(event) => {
         event.preventDefault()
         if (!live || !sendChat(text, mentions)) return
@@ -78,13 +77,16 @@ export function ChatComposer({ open }: { open: boolean }) {
         aria-autocomplete="list"
         aria-controls={picker.listId}
         aria-activedescendant={picker.activeId}
-        className="max-h-32 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1.5 py-2 text-base leading-5 outline-none focus:ring-0 md:text-sm [field-sizing:content]"
+        className="max-h-32 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent px-1.5 py-2 text-base leading-5 outline-none placeholder:text-muted focus:ring-0 md:text-[15px] [field-sizing:content]"
         maxLength={500}
         placeholder={live ? 'Message the board…' : 'Waiting for connection…'}
         value={text}
         onChange={({ currentTarget }) => change(currentTarget.value, currentTarget.selectionStart)}
         onSelect={({ currentTarget }) => {
           const pos = currentTarget.selectionStart
+          // Escape can dispatch a selection event without moving the caret.
+          if (pos === dismissedCaret.current && pos === currentTarget.selectionEnd) return
+          dismissedCaret.current = undefined
           setCaret(pos === currentTarget.selectionEnd ? pos : undefined)
         }}
         onBlur={() => setCaret(undefined)}
@@ -97,25 +99,10 @@ export function ChatComposer({ open }: { open: boolean }) {
         disabled={!live}
       />
       <button
-        type="button"
-        aria-label="Mention a member"
-        disabled={!live || text.length >= 500}
-        className="grid size-9 shrink-0 place-items-center rounded-full text-lg font-medium text-muted hover:bg-violet-50 hover:text-accent"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => {
-          const el = input.current
-          if (!el) return
-          const start = el.selectionStart
-          insert(start, el.selectionEnd, start && !/\s$/.test(text.slice(0, start)) ? ' @' : '@')
-        }}
-      >
-        @
-      </button>
-      <button
         type="submit"
         aria-label="Send message"
         disabled={!live || !text.trim()}
-        className="grid size-9 shrink-0 place-items-center rounded-full bg-charcoal text-white hover:bg-accent disabled:bg-line disabled:text-muted"
+        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-charcoal hover:bg-neutral-200 disabled:bg-line disabled:text-muted disabled:opacity-100"
       >
         <Send size={19} />
       </button>

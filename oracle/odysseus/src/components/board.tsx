@@ -1,4 +1,4 @@
-import { useHotkeys } from '@tanstack/react-hotkeys'
+import { matchesKeyboardEvent, useHotkeys } from '@tanstack/react-hotkeys'
 import { useNavigate, useRouteContext, useRouter } from '@tanstack/react-router'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -99,6 +99,27 @@ export function BoardPage({
     void navigate({ search: {}, replace: true })
   }, [linkedChat, navigate, setChatOpen])
   const [filter, setFilter] = useState(noFilter)
+  useEffect(() => {
+    if (!chatOpen || panel) return
+    // Let pickers and other board controls consume Escape first.
+    function closeChat(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        !matchesKeyboardEvent(event, 'Escape') ||
+        document.querySelector('main[data-dragging=true], [role=menu], [data-inbox]')
+      )
+        return
+      event.preventDefault()
+      setChatOpen(false)
+      requestAnimationFrame(() => {
+        document.querySelector<HTMLButtonElement>('.chat-toggle')?.focus({ preventScroll: true })
+      })
+    }
+    window.addEventListener('keydown', closeChat)
+    return () => window.removeEventListener('keydown', closeChat)
+  }, [chatOpen, panel])
   const [reveal, setReveal] = useState<BoardTarget>()
   const [notice, setNotice] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)

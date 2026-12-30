@@ -391,8 +391,26 @@
   --chat-width: clamp(20rem, 28vw, 26rem);
 }
 .board-chat {
+  --color-ink: #fafafa;
+  --color-muted: #d0d0cb;
+  --color-soft: #292927;
+  --color-line: #565653;
+  --color-accent: #ddd6fe;
+  color-scheme: dark;
   width: 0;
   overflow: hidden;
+}
+.board-chat ::selection {
+  background: #ddd6fe;
+  color: black;
+}
+.board-chat .mention-tag {
+  background: #342c4a;
+  color: var(--color-accent);
+}
+.board-chat .mention-tag[data-mine] {
+  background: #493715;
+  color: #ffe4a3;
 }
 .board-chat[data-open] {
   width: var(--chat-width);
@@ -430,11 +448,8 @@
     }
   }
   @container (width < 42rem) {
-    .workspace-header :is(.chat-toggle > span:not(.absolute), .share-label, [data-status]) {
+    .workspace-header :is(.share-label, [data-status]) {
       display: none;
-    }
-    .workspace-header .chat-toggle {
-      padding-inline: 0.625rem;
     }
     .workspace-header .board-title {
       max-width: calc(100cqw - 15rem);

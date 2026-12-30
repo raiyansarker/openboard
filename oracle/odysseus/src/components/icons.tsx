@@ -290,6 +290,13 @@ export const ShareIcon = (props: IconProps) => (
   </Icon>
 )
 
+export const Conversations = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M6.25 1.75c-3 0-5 1.8-5 4.25 0 1.28.53 2.35 1.5 3.13L2 11.5l2.9-1.38c.43.09.88.13 1.35.13 3 0 5-1.8 5-4.25s-2-4.25-5-4.25Z" />
+    <path d="M13.35 6.55a3.8 3.8 0 0 1-.1 5.83l.75 2.12-2.8-1.3a6.1 6.1 0 0 1-4-.65" />
+  </Icon>
+)
+
 export const ChatBubble = (props: IconProps) => (
   <Icon {...props}>
     <path d="M8 1.75c4.2 0 6.5 2.1 6.5 5.65S12.2 13 8 13c-.85 0-1.63-.09-2.33-.26l-3.5 1.51.88-3.18C2.04 10.15 1.5 8.92 1.5 7.4 1.5 3.85 3.8 1.75 8 1.75Z" />

@@ -94,6 +94,43 @@ test('chat reaches everyone here, takes board width and keeps its history', asyn
   await other.close()
 })
 
+test('chat avatars show the member popover', async ({ page, initial }) => {
+  await page.goto(`/b/${initial.board.id}`)
+  await page.getByRole('button', { name: 'Board chat' }).click()
+  const input = page.getByRole('textbox', { name: 'Message', exact: true })
+  await input.fill('Ready for review')
+  await input.press('Enter')
+  await page.getByRole('log').locator('[data-avatar]').hover()
+  const tip = page.locator('[data-slot="hover-card-content"]')
+  await expect(tip).toContainText('Robin')
+})
+
+test('Escape dismisses mentions before closing chat and preserves the draft', async ({
+  page,
+  initial,
+}) => {
+  await page.goto(`/b/${initial.board.id}`)
+  const trigger = page.getByRole('button', { name: 'Board chat' })
+  const input = page.getByRole('textbox', { name: 'Message', exact: true })
+  const picker = page.getByRole('listbox', { name: 'Board members' })
+  await trigger.click()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+  await trigger.click()
+  await expect(page.getByRole('button', { name: 'Mention a member' })).toHaveCount(0)
+  await input.pressSequentially('Hello @')
+  await expect(picker).toBeVisible()
+  await input.press('Escape')
+  await expect(picker).toBeHidden()
+  await expect(input).toBeFocused()
+  await input.press('Escape')
+  await expect(input).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await trigger.press('Enter')
+  await expect(input).toHaveValue('Hello @')
+})
+
 test('phone chat uses the board area and returns to the lists', async ({ page, initial }) => {
   await page.setViewportSize({ width: 375, height: 720 })
   await page.goto(`/b/${initial.board.id}`)
@@ -125,7 +162,7 @@ test('chat mentions follow selected members, survive reload and distinguish iden
   await input.fill('hello@example.com')
   await expect(picker).toHaveCount(0)
   await input.fill('')
-  await page.getByRole('button', { name: 'Mention a member' }).click()
+  await input.pressSequentially('@')
   await expect(picker).toBeVisible()
   await input.press('ArrowDown')
   await input.press('Escape')

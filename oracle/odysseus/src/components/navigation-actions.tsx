@@ -7,7 +7,7 @@ import {
   HelpIcon,
   LinkIcon,
   ListPlus,
-  ChatBubble,
+  Conversations,
   PlusSquare,
   Search,
   Sliders,
@@ -192,12 +192,13 @@ export function ChatTrigger({
       aria-expanded={open}
       disabled={!onClick}
       onClick={onClick}
-      className="chat-toggle relative flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-2.5 text-[13px] font-semibold text-ink shadow-card hover:bg-violet-50 aria-expanded:bg-violet-100 aria-expanded:text-accent aria-expanded:ring-1 aria-expanded:ring-accent/25 md:px-3.5"
+      title={open ? 'Close board chat' : 'Board chat'}
+      className="chat-toggle relative grid size-9 shrink-0 pointer-coarse:size-10 place-items-center rounded-full bg-white/75 text-charcoal shadow-card backdrop-blur-md hover:bg-white aria-expanded:bg-charcoal/95 aria-expanded:text-white"
     >
-      <ChatBubble size={18} className="text-accent" />
-      <span className="hidden md:inline">Chat</span>
+      <Conversations size={17} />
+      <span className="sr-only">Chat</span>
       {unread > 0 && (
-        <span className="absolute -top-1 -right-1 grid min-w-4 place-items-center ring-2 ring-white rounded-full bg-accent px-1 text-[10px] font-semibold text-white">
+        <span className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-white ring-2 ring-white">
           {mentioned && '@'}
           {unread > 9 ? '9+' : unread}
         </span>

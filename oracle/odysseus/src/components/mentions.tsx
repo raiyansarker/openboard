@@ -117,7 +117,7 @@ export function useMentionPicker({
     <div
       ref={popup}
       popover={anchor ? 'manual' : undefined}
-      className={`flex flex-col overflow-hidden rounded-2xl border border-line bg-white p-1.5 text-ink shadow-panel ${anchor ? 'fixed inset-auto m-0 w-[min(19rem,94vw)]' : 'absolute inset-x-0 bottom-full z-10 mb-2'}`}
+      className={`flex flex-col overflow-hidden rounded-2xl border border-line bg-white in-[.board-chat]:bg-soft p-1.5 text-ink shadow-panel ${anchor ? 'fixed inset-auto m-0 w-[min(19rem,94vw)]' : 'absolute inset-x-0 bottom-full z-10 mb-2'}`}
     >
       <div className="px-2.5 py-2 text-xs font-semibold">Mention a member</div>
       <div
@@ -136,13 +136,17 @@ export function useMentionPicker({
             role="option"
             aria-selected={active === person}
             onClick={() => select(person)}
-            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-soft aria-selected:bg-violet-50 aria-selected:text-accent"
+            className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-soft aria-selected:bg-violet-50 aria-selected:text-accent in-[.board-chat]:hover:bg-line in-[.board-chat]:aria-selected:bg-neutral-700"
           >
             <span className="relative shrink-0">
-              <Avatar name={person.name} image={person.image} className="size-8 text-xs" />
+              <Avatar
+                name={person.name}
+                image={person.image}
+                className="size-8 text-xs in-[.board-chat]:text-black"
+              />
               {here.has(person.id) && (
                 <span
-                  className="absolute right-0 bottom-0 size-2 rounded-full bg-success ring-2 ring-white"
+                  className="absolute right-0 bottom-0 size-2 rounded-full bg-success ring-2 ring-white in-[.board-chat]:ring-soft"
                   title="Here now"
                 />
               )}

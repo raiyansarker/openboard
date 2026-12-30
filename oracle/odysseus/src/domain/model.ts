@@ -241,7 +241,7 @@ export type ChatMessage = {
   id: string
   memberId: string
   name: string
-  color: ListColor
+  color?: ListColor
   text: string
   at: number
 }
