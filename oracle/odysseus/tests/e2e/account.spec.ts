@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { create, expect, test, state } from './fixtures'
+import { apiGet, apiPost, create, expect, state, test } from './fixtures'
 
 async function setSession(page: Page, key: 'invited' | 'first' | 'profile' | 'settings') {
   const { cookies } = JSON.parse(readFileSync(state(key), 'utf8'))
@@ -12,7 +12,7 @@ test('sign-in offers Google and GitHub and allows retry', async ({ page }) => {
   await page.context().clearCookies()
   await page.goto('/onboarding')
   await expect(page).toHaveURL('/login')
-  expect((await page.request.get('/api/boards')).status()).toBe(401)
+  expect((await apiGet(page.request, '/api/boards')).status()).toBe(401)
   await page.route('**/api/auth/sign-in/social', (route) =>
     route.fulfill({ status: 503, json: { message: 'Unavailable' } }),
   )
@@ -46,7 +46,7 @@ test('home creates a board on mobile', async ({ page, request }) => {
       page.getByRole('button', { name: 'Switch boards, current board: Spring launch' }),
     ).toBeVisible()
   } finally {
-    await request.post(`/api/boards/${board.id}`, { data: { type: 'board.delete' } })
+    await apiPost(request, `/api/boards/${board.id}`, { data: { type: 'board.delete' } })
   }
 })
 
@@ -62,8 +62,8 @@ test('onboarding is required until an organization exists', async ({ page, initi
     await page.goto(path)
     await expect(page).toHaveURL('/onboarding')
   }
-  expect((await page.request.get('/api/boards')).status()).toBe(403)
-  expect((await page.request.get(`/api/boards/${initial.board.id}/live`)).status()).toBe(403)
+  expect((await apiGet(page.request, '/api/boards')).status()).toBe(403)
+  expect((await apiGet(page.request, `/api/boards/${initial.board.id}/live`)).status()).toBe(403)
   await page.getByLabel('Organization name').fill('North Star')
   const handle = page.getByLabel('Organization handle')
   await expect(handle).toHaveValue('north-star')
@@ -76,7 +76,7 @@ test('onboarding is required until an organization exists', async ({ page, initi
   })
   await expect(page).toHaveURL('/')
   await expect(page.getByText('North Star', { exact: true })).toBeVisible()
-  expect((await page.request.get('/api/boards')).status()).toBe(200)
+  expect((await apiGet(page.request, '/api/boards')).status()).toBe(200)
   await page.goto('/onboarding')
   await expect(page).toHaveURL('/')
   await page.getByRole('button', { name: /Switch organization/ }).click()
@@ -193,11 +193,11 @@ test('organization switcher, creation link and independent settings on mobile', 
   await page.getByRole('button', { name: /Ocean/ }).click()
   await expect(toggle).toContainText('Ocean')
   await expect(page.getByRole('link', { name: initial.board.title })).toHaveCount(0)
-  expect(await (await page.request.get('/api/boards')).json()).toEqual([])
+  expect(await (await apiGet(page.request, '/api/boards')).json()).toEqual([])
   for (const suffix of ['', '/live', '/cover', '/cards/test/comments', '/cards/test/photos/test']) {
-    expect((await page.request.get(url + suffix)).status()).toBe(404)
+    expect((await apiGet(page.request, url + suffix)).status()).toBe(404)
   }
-  expect((await page.request.post(url, { data: { type: 'board.delete' } })).status()).toBe(404)
+  expect((await apiPost(page.request, url, { data: { type: 'board.delete' } })).status()).toBe(404)
   await toggle.click()
   await page.getByRole('link', { name: 'Settings for Stone' }).click()
   await page.getByLabel('Organization name').fill('Stone Studio')
@@ -217,14 +217,14 @@ test('organization switcher, creation link and independent settings on mobile', 
   await picker.getByRole('button', { name: 'Stone Studio' }).click()
   const destination = picker.getByRole('button', { name: initial.board.title })
   await expect(destination).toBeVisible()
-  expect((await page.request.get(url)).status()).toBe(404)
+  expect((await apiGet(page.request, url)).status()).toBe(404)
   await picker.getByRole('searchbox').fill('unmatched board')
   await expect(destination).toHaveCount(0)
   await picker.getByRole('searchbox').fill(initial.board.title)
   await destination.click()
   await expect(page).toHaveURL(`/b/${initial.board.id}`)
-  expect((await page.request.get(url)).status()).toBe(200)
-  expect((await page.request.get(`/api/boards/${other.board.id}`)).status()).toBe(404)
+  expect((await apiGet(page.request, url)).status()).toBe(200)
+  expect((await apiGet(page.request, `/api/boards/${other.board.id}`)).status()).toBe(404)
 
   await page.setViewportSize({ width: 1024, height: 720 })
   await page.getByRole('button', { name: /Switch boards/ }).click()
@@ -233,7 +233,7 @@ test('organization switcher, creation link and independent settings on mobile', 
   const planning = picker.getByRole('button', { name: other.board.title })
   await expect(planning).toBeVisible()
   // Keep the picker open while another session action changes membership.
-  const leave = await page.request.post('/api/auth/organization/leave', {
+  const leave = await apiPost(page.request, '/api/auth/organization/leave', {
     headers: { origin: new URL(page.url()).origin },
     data: { organizationId: 'two' },
   })
@@ -268,10 +268,10 @@ test('invite a new user, promote them and remove board access', async ({
     await guest.getByRole('link', { name: 'Review' }).click()
     await guest.getByRole('button', { name: 'Accept invitation' }).click()
     await expect(guest).toHaveURL('/')
-    expect((await guest.request.get(url)).status()).toBe(200)
+    expect((await apiGet(guest.request, url)).status()).toBe(200)
     expect(
       (
-        await guest.request.post('/api/auth/organization/invite-member', {
+        await apiPost(guest.request, '/api/auth/organization/invite-member', {
           data: { organizationId: 'one', email: 'other@example.com', role: 'member' },
         })
       ).ok(),
@@ -297,15 +297,15 @@ test('invite a new user, promote them and remove board access', async ({
     await page.getByLabel(`Remove ${email}`).click()
     await page.getByRole('button', { name: 'Remove member' }).click()
     await expect(page.getByText('Member removed.')).toBeVisible()
-    expect((await guest.request.get(url)).status()).toBe(403)
+    expect((await apiGet(guest.request, url)).status()).toBe(403)
     const before = await snapshot()
-    const denied = await guest.request.post(url, {
+    const denied = await apiPost(guest.request, url, {
       data: { type: 'board.rename', title: 'Former member edit' },
     })
     expect(denied.status()).toBe(403)
-    expect((await guest.request.get(`${url}/live?since=${before.board.revision}`)).status()).toBe(
-      403,
-    )
+    expect(
+      (await apiGet(guest.request, `${url}/live?since=${before.board.revision}`)).status(),
+    ).toBe(403)
     expect(await snapshot()).toEqual(before)
     await change({ type: 'board.rename', title: 'After removal' })
     await expect(guest.locator('body')).toHaveAttribute('data-closed', '1008')

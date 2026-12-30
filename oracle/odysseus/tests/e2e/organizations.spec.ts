@@ -1,4 +1,4 @@
-import { expect, test, state } from './fixtures'
+import { expect, state, teamId, test } from './fixtures'
 
 test.use({ storageState: state('directory') })
 
@@ -25,7 +25,7 @@ test('the directory filters memberships and switches without changing the role',
   await expect(page.getByRole('button', { name: /Switch organization/ })).toContainText(
     'Arc Studio',
   )
-  await page.goto('/organizations/one/settings?section=Invitations')
+  await page.goto(`/organizations/${teamId('one')}/settings?section=Invitations`)
   await expect(page.getByText(/Only owners and admins/)).toBeVisible()
   await page.getByRole('button', { name: /Settings.*General/ }).click()
   await expect(page.getByRole('link', { name: 'Invitations' })).toHaveCount(0)
@@ -39,7 +39,7 @@ test('the directory filters memberships and switches without changing the role',
 test('filter the roster, cancel an ownership change and preserve the last owner', async ({
   page,
 }) => {
-  await page.goto('/organizations/three/settings?section=Members')
+  await page.goto(`/organizations/${teamId('three')}/settings?section=Members`)
   const list = page.getByRole('list', { name: 'Organization members' })
   await expect(list.getByRole('listitem')).toHaveCount(2)
   await expect(page.getByRole('button', { name: 'Leave', exact: true })).toHaveCount(0)
@@ -74,7 +74,7 @@ test('invite, recover from denied clipboard access and revoke', async ({ page })
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { value: undefined })
   })
-  await page.goto('/organizations/three/settings?section=Invitations')
+  await page.goto(`/organizations/${teamId('three')}/settings?section=Invitations`)
   const email = page.getByLabel('Email address')
   const submit = page.getByRole('button', { name: 'Invite', exact: true })
   const invitationRole = page.getByLabel('Invitation role')

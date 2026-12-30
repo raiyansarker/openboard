@@ -50,7 +50,7 @@ func checkAssignee(ctx context.Context, team string, id *string) error {
 		return err
 	}
 	if !member {
-		return web.Errorf(400, "Choose a current member of this organization.")
+		return web.Errorf(409, "That person is not a current member of this organization.")
 	}
 	return nil
 }

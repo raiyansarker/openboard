@@ -1,4 +1,4 @@
-import { expect, test, state } from './fixtures'
+import { apiGet, apiPost, expect, state, test } from './fixtures'
 
 test('sign-in keeps a shared board or settings path through a retry', async ({ page, initial }) => {
   await page.context().clearCookies()
@@ -31,7 +31,7 @@ test('a shared link offers a switch only to a current member of that team', asyn
   const member = await context.newPage()
   try {
     const setActive = async (organizationId: string) => {
-      const response = await member.request.post('/api/auth/organization/set-active', {
+      const response = await apiPost(member.request, '/api/auth/organization/set-active', {
         data: { organizationId },
         headers: { origin: new URL(member.url()).origin },
       })
@@ -54,7 +54,7 @@ test('a shared link offers a switch only to a current member of that team', asyn
     await dialog.getByRole('button', { name: 'Create board' }).click()
     await expect(dialog.getByRole('alert')).toContainText('organization changed')
     await expect(dialog.getByLabel('Board name')).toHaveValue('Private draft')
-    expect(await (await member.request.get('/api/boards')).json()).not.toContainEqual(
+    expect(await (await apiGet(member.request, '/api/boards')).json()).not.toContainEqual(
       expect.objectContaining({ title: 'Private draft' }),
     )
     await change({ type: 'board.rename', title: 'Changed while away' })
@@ -62,7 +62,7 @@ test('a shared link offers a switch only to a current member of that team', asyn
     await member.getByRole('button', { name: 'Check access' }).click()
     await expect(member.getByRole('button', { name: 'Switch and open board' })).toBeVisible()
     await expect(member.getByText('Changed while away')).toHaveCount(0)
-    expect((await member.request.get(url)).status()).toBe(404)
+    expect((await apiGet(member.request, url)).status()).toBe(404)
     await member.goto(`${path}/settings`)
     await member.getByRole('button', { name: 'Switch and open board' }).click()
     await expect(member.getByLabel('Board name')).toHaveValue('Changed while away')
@@ -72,7 +72,7 @@ test('a shared link offers a switch only to a current member of that team', asyn
     await page.getByRole('link', { name: 'Invite people' }).click()
     await expect(page.getByLabel('Email address')).toBeVisible()
     await setActive('four')
-    const other = await member.request.post('/api/boards', { data: { title: 'Cedar only' } })
+    const other = await apiPost(member.request, '/api/boards', { data: { title: 'Cedar only' } })
     expect(other.ok()).toBe(true)
     const { board } = await other.json()
     try {
@@ -81,7 +81,7 @@ test('a shared link offers a switch only to a current member of that team', asyn
       await expect(page.getByText('Cedar', { exact: true })).toHaveCount(0)
       await expect(page.getByRole('button', { name: 'Switch and open board' })).toHaveCount(0)
     } finally {
-      await member.request.post(`/api/boards/${board.id}`, { data: { type: 'board.delete' } })
+      await apiPost(member.request, `/api/boards/${board.id}`, { data: { type: 'board.delete' } })
     }
   } finally {
     await context.close()

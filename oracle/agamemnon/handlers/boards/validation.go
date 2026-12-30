@@ -69,7 +69,7 @@ func (cmd *command) parse(o object) bool {
 		}
 	case "board.assign":
 		_, ok := o["assigneeId"]
-		if !ok || !o.nullable("assigneeId", &cmd.AssigneeID, validID) {
+		if !ok || !o.nullable("assigneeId", &cmd.AssigneeID, validRef) {
 			return false
 		}
 	case "board.design":

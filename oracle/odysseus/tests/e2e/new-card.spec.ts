@@ -1,4 +1,4 @@
-import { expect, required, test } from './fixtures'
+import { apiGet, apiPost, expect, required, test } from './fixtures'
 
 test('a new card lands with its list, date, cover and labels in one revision', async ({
   initial,
@@ -101,7 +101,7 @@ test('invalid new card fields fail before a card or revision is written', async 
       ],
     },
   ]) {
-    const response = await request.post(url, { data: { ...data, ...fields } })
+    const response = await apiPost(request, url, { data: { ...data, ...fields } })
     expect(response.status()).toBe(400)
   }
   const { board, cards } = await snapshot()
@@ -146,7 +146,8 @@ test('a new card carries a photo cover, rejects an oversized one and keeps it th
   expect(card).toMatchObject({ title: 'Photo card', photoCover: expect.any(String) })
   const tile = page.locator(`[data-card-id="${card.id}"]`)
   await expect(tile.locator('img[src*="/photos/"]')).toBeVisible()
-  const photo = await page.request.get(
+  const photo = await apiGet(
+    page.request,
     `/api/boards/${initial.board.id}/cards/${card.id}/photos/${card.photoCover}`,
   )
   expect(photo.status()).toBe(200)
@@ -155,7 +156,7 @@ test('a new card carries a photo cover, rejects an oversized one and keeps it th
   await page.getByRole('textbox', { name: 'Description' }).fill('Retain the printed artwork')
   await button('Save changes').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  expect((await page.request.get(photo.url())).status()).toBe(200)
+  expect((await apiGet(page.request, photo.url())).status()).toBe(200)
   await page.reload()
   await expect(tile.locator('img')).toHaveJSProperty('naturalWidth', 1)
 })

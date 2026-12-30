@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"app/models"
+	"app/workspace"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -17,6 +18,11 @@ import (
 func DevSession(r *web.Request) *web.Response {
 	type credentials struct {
 		Email string `json:"email"`
+		// Organization is the handle of the team the session starts on. The
+		// fixtures act inside known teams, and without a selection the server
+		// picks the earliest membership, which is arbitrary when they were
+		// granted in one transaction.
+		Organization string `json:"organization"`
 	}
 	data, err := r.JSON[credentials]()
 	if err != nil {
@@ -37,6 +43,18 @@ func DevSession(r *web.Request) *web.Response {
 	}
 	if err := auth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
+	}
+	if organization := strings.ToLower(strings.TrimSpace(data.Organization)); organization != "" {
+		member, err := db.SelectOne[string](r, `SELECT m.id FROM memberships m
+            JOIN organizations o ON o.id=m.organization_id
+            WHERE m.user_id=? AND o.slug=?`, user.ID, organization)
+		if db.IsNotFound(err) {
+			return web.Abortf(400, "That account is not a member of that team.")
+		}
+		if err != nil {
+			return web.Fail(err)
+		}
+		r.Session().Put(workspace.Chosen, member)
 	}
 	return web.NoContent()
 }

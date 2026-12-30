@@ -47,12 +47,26 @@ function csrfToken() {
 
 let initializing: Promise<void> | undefined
 
+export type PhotoFiles = { id: string; file: File }[]
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+
+// A call names its method, its photo uploads and the team it acts in. The
+// method alone is the common case, so it stands in for the whole shape.
+type Send = { method?: Method; files?: PhotoFiles; organizationId?: string }
+
 export async function request<T = void>(
   path: string,
   body?: object,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = body ? 'POST' : 'GET',
+  shape: Method | Send = {},
 ): Promise<T> {
+  const {
+    method = body ? 'POST' : 'GET',
+    files,
+    organizationId,
+  } = typeof shape === 'string' ? { method: shape } : shape
   const headers = new Headers({ Accept: 'application/json' })
+  if (organizationId) headers.set('X-OpenBoard-Organization', organizationId)
   if (method !== 'GET') {
     if (!navigator.onLine) throw new ApiError(0, 'You’re offline. Reconnect and try again.')
     if (!csrfToken()) {
@@ -63,7 +77,12 @@ export async function request<T = void>(
     }
     headers.set('X-XSRF-TOKEN', csrfToken())
   }
-  if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  // A photo upload is multipart, and the browser sets its own boundary, so no
+  // Content-Type header goes with it.
+  const form = files?.length ? new FormData() : undefined
+  if (form && body !== undefined) form.set('command', JSON.stringify(body))
+  for (const photo of files ?? []) form?.set(photo.id, photo.file)
+  if (!form && body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const init: RequestInit = {
     method,
     headers,
@@ -73,7 +92,8 @@ export async function request<T = void>(
     credentials: 'include',
   }
   // A GET carries no body at all, rather than an explicit undefined one.
-  if (body !== undefined) init.body = body instanceof FormData ? body : JSON.stringify(body)
+  if (form) init.body = form
+  else if (body !== undefined) init.body = body instanceof FormData ? body : JSON.stringify(body)
   let response: Response
   try {
     response = await fetch(apiUrl(path), init)

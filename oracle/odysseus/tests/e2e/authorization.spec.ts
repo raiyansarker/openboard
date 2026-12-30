@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { expect, required, test, state } from './fixtures'
+import { apiGet, apiPost, expect, required, state, teamId, test } from './fixtures'
 
 test.use({ storageState: state('policyOwner') })
 
@@ -18,8 +18,8 @@ test('only the current team can read or write and denials preserve the snapshot'
       storageState: name ? state(name) : { cookies: [], origins: [] },
     })
     try {
-      expect((await context.request.get(url)).status()).toBe(status)
-      const result = await context.request.post(url, {
+      expect((await apiGet(context.request, url)).status()).toBe(status)
+      const result = await apiPost(context.request, url, {
         data: { type: 'board.rename', title: 'Denied' },
       })
       expect(result.status()).toBe(status)
@@ -55,7 +55,7 @@ test('role updates use current membership and preserve the last owner', async ({
     expect((await update(member.request, 'Admin', 'member')).status()).toBe(403)
     expect((await update(admin.request, 'Owner', 'member')).status()).toBe(403)
     expect((await update(admin.request, 'Member', 'owner')).status()).toBe(403)
-    const leave = await request.post('/api/auth/organization/leave', {
+    const leave = await apiPost(request, '/api/auth/organization/leave', {
       headers,
       data: { organizationId },
     })
@@ -68,7 +68,9 @@ test('role updates use current membership and preserve the last owner', async ({
     await expect(deleteBoard).toBeVisible()
     expect((await update(request, 'Admin', 'member')).ok()).toBe(true)
     expect((await update(admin.request, 'Member', 'admin')).status()).toBe(403)
-    expect((await admin.request.post(url, { data: { type: 'board.delete' } })).status()).toBe(403)
+    expect((await apiPost(admin.request, url, { data: { type: 'board.delete' } })).status()).toBe(
+      403,
+    )
     await expect(deleteBoard).toHaveCount(0)
     await expect(settings.getByRole('heading', { name: before.board.title })).toBeVisible()
     expect(await snapshot()).toEqual(before)
@@ -97,7 +99,7 @@ test('members can delete cards but only managers can delete lists and boards', a
     const removeList = { type: 'list.delete', id: list.id }
     const removeBoard = { type: 'board.delete' }
     for (const data of [removeList, removeBoard]) {
-      expect((await member.request.post(url, { data })).status()).toBe(403)
+      expect((await apiPost(member.request, url, { data })).status()).toBe(403)
       expect(await snapshot()).toEqual(before)
     }
     const page = await member.newPage()
@@ -113,11 +115,13 @@ test('members can delete cards but only managers can delete lists and boards', a
     await expect(page.getByRole('button', { name: 'Delete board' })).toHaveCount(0)
     expect(
       (
-        await member.request.post(url, { data: { type: 'card.delete', id: result.change.card.id } })
+        await apiPost(member.request, url, {
+          data: { type: 'card.delete', id: result.change.card.id },
+        })
       ).status(),
     ).toBe(200)
-    expect((await admin.request.post(url, { data: removeList })).status()).toBe(200)
-    expect((await admin.request.post(url, { data: removeBoard })).status()).toBe(200)
+    expect((await apiPost(admin.request, url, { data: removeList })).status()).toBe(200)
+    expect((await apiPost(admin.request, url, { data: removeBoard })).status()).toBe(200)
   } finally {
     await admin.close()
     await member.close()
@@ -144,7 +148,7 @@ test('only the posting membership can delete a comment, even with identical sign
     if (result.change.kind !== 'card.put') throw new Error('Expected a card')
     const cardId = result.change.card.id
     const comments = async () =>
-      (await (await request.get(`${url}/cards/${cardId}/comments`)).json()).items
+      (await (await apiGet(request, `${url}/cards/${cardId}/comments`)).json()).items
     const post = async (actor: APIRequestContext, text: string, parentId?: string) => {
       const response = await actor.post(url, {
         data: {
@@ -215,7 +219,7 @@ test('the owner count includes subsequent roster pages', async ({ page }) => {
     }
     await route.fulfill({ json: { members: offset ? [second] : [owner], total: 2 } })
   })
-  await page.goto('/organizations/policy/settings?section=Members')
+  await page.goto(`/organizations/${teamId('policy')}/settings?section=Members`)
   await expect(page.getByText('second@example.com')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Leave', exact: true })).toBeVisible()
 })

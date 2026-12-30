@@ -1,4 +1,4 @@
-import { expect, test, state } from './fixtures'
+import { apiGet, expect, state, teamId, test } from './fixtures'
 
 test('profile changes survive canceled navigation, sign-out and team switching', async ({
   browser,
@@ -21,7 +21,7 @@ test('profile changes survive canceled navigation, sign-out and team switching',
     await expect(prompt).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(name).toHaveValue('My edited name')
-    expect((await page.request.get('/api/boards')).status()).toBe(200)
+    expect((await apiGet(page.request, '/api/boards')).status()).toBe(200)
     await page.getByRole('link', { name: 'Back to boards' }).click()
     await prompt.getByRole('button', { name: 'Discard and leave' }).click()
     await expect(page).toHaveURL('/')
@@ -33,7 +33,7 @@ test('profile changes survive canceled navigation, sign-out and team switching',
 })
 
 test('organization links retain drafts until the user chooses to leave', async ({ page }) => {
-  await page.goto('/organizations/one/settings')
+  await page.goto(`/organizations/${teamId('one')}/settings`)
   const input = page.getByLabel('Organization name')
   await input.fill('Draft name')
   const members = page.getByRole('link', { name: 'Members', exact: true })

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { fromPlainText } from '../../src/domain/rich-text'
-import { expect, required, test, state } from './fixtures'
+import { apiGet, expect, required, state, test } from './fixtures'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const textbox = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
@@ -312,7 +312,7 @@ test('two members named Robin can react independently across browsers', async ({
     await button(peer, '👍 2').click()
     await expect(button(peer, '👍 1')).toHaveAttribute('aria-pressed', 'false')
     await expect(button(page, '👍 1')).toHaveAttribute('aria-pressed', 'true')
-    const response = await page.request.get(`${url}/cards/${result.card.id}/comments`)
+    const response = await apiGet(page.request, `${url}/cards/${result.card.id}/comments`)
     const { items } = await response.json()
     expect(items[0].reactions).toEqual([{ emoji: '👍', author: 'Robin', memberId: 'member' }])
   } finally {

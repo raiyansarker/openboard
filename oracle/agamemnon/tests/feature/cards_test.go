@@ -61,7 +61,7 @@ func TestInvalidCardPatchesAreAtomic(t *testing.T) {
 	id := str.ULID()
 	for _, fields := range []payload{
 		{}, {"version": 1}, {"title": ""}, {"description": strings.Repeat("a", 8001)}, {"completed": nil},
-		{"cover": "unknown"}, {"assigneeId": other.MemberID}, {"dueDate": "2027-02-29"}, {"dueDate": "2028-2-2"},
+		{"cover": "unknown"}, {"assigneeId": " padded "}, {"assigneeId": ""}, {"dueDate": "2027-02-29"}, {"dueDate": "2028-2-2"},
 		{"labels": nil}, {"labels": []payload{{"name": "Red", "color": "green"}, {"name": " RED ", "color": "blue"}}},
 		{"labels": []payload{{"name": "ok", "color": "peach"}}}, {"labels": []payload{{"name": "A", "color": "teal", "id": id}}},
 		{"checklist": nil}, {"checklist": []payload{{"id": id, "text": "Missing done"}}},
@@ -70,7 +70,10 @@ func TestInvalidCardPatchesAreAtomic(t *testing.T) {
 	} {
 		owner.PostJSON(path, patch(initial, fields)).AssertStatus(400)
 	}
-	owner.PostJSON(path, payload{"type": "card.create", "listId": initial.ListID, "assigneeId": other.MemberID, "title": "Cross-team"}).AssertStatus(400)
+	// Another team's membership resolves to nobody here, which is a conflict with
+	// the roster rather than a malformed request.
+	owner.PostJSON(path, payload{"type": "card.create", "listId": initial.ListID, "assigneeId": other.MemberID, "title": "Cross-team"}).AssertStatus(409)
+	owner.PostJSON(path, patch(initial, payload{"assigneeId": other.MemberID})).AssertStatus(409)
 	owner.AssertDatabaseCount("board_events", 1).AssertDatabaseCount("cards", 1).AssertDatabaseHas("cards", db.Values{"id": initial.ID, "version": 1, "title": "Launch"})
 }
 

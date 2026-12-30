@@ -1,5 +1,5 @@
 import { fromPlainText } from '../../src/domain/rich-text'
-import { expect, required, test } from './fixtures'
+import { apiGet, apiPost, expect, required, test } from './fixtures'
 
 test('profile photos identify comment authors even without assignments, then follow assignment', async ({
   change,
@@ -21,10 +21,10 @@ test('profile photos identify comment authors even without assignments, then fol
     author: 'Design desk',
     body: fromPlainText('Looks good.'),
   } as const
-  const forged = await request.post(url, { data: { ...comment, memberId: 'peer' } })
+  const forged = await apiPost(request, url, { data: { ...comment, memberId: 'peer' } })
   expect(forged.status()).toBe(400)
   await change(comment)
-  const response = await request.get(`${url}/cards/${cardId}/comments`)
+  const response = await apiGet(request, `${url}/cards/${cardId}/comments`)
   expect(await response.json()).toMatchObject({
     items: [{ author: 'Design desk', memberId: 'member' }],
   })

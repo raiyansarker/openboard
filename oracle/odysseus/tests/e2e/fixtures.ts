@@ -5,7 +5,7 @@ import {
   expect,
 } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import type { Command } from '../../src/domain/commands'
 import type { BoardEvent, Snapshot } from '../../src/domain/model'
@@ -40,12 +40,72 @@ async function remove(request: APIRequestContext, id: string) {
   expect([200, 404]).toContain(response.status())
 }
 
+// The app and the API are separate origins, and the dev server no longer
+// forwards `/api`, so a request that reaches the API states its address. The
+// session cookie is host-scoped rather than port-scoped, so the browser
+// context's cookie still travels; the origin header names the app that the API
+// expects to hear from, and a spec that tests origin checking overrides it.
+type ApiOptions = NonNullable<Parameters<APIRequestContext['post']>[1]>
+
+// The browser client sends the CSRF cookie's value back as a header, and the
+// API refuses a mutation without it, so these helpers act the same way. The
+// origin header names the app the API expects, and a spec that checks origin
+// handling overrides it.
+async function headersFor(context: APIRequestContext, extra: ApiOptions['headers'] = {}) {
+  const cookies = await context.cookies()
+  const token = cookies.find((cookie) => cookie.name === 'XSRF-TOKEN')
+  return {
+    origin: appURL,
+    ...(token ? { 'X-XSRF-TOKEN': decodeURIComponent(token.value) } : {}),
+    ...extra,
+  }
+}
+
+export const appURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
+
+export async function apiGet(context: APIRequestContext, path: string, options: ApiOptions = {}) {
+  const headers = await headersFor(context, options.headers)
+  return context.get(`${apiURL}${path}`, { ...options, headers })
+}
+
+export async function apiPost(context: APIRequestContext, path: string, options: ApiOptions = {}) {
+  const headers = await headersFor(context, options.headers)
+  return context.post(`${apiURL}${path}`, { ...options, headers })
+}
+
 // A captured session for one actor. The suite needs several signed-in people at
 // once (a peer editing the same board, a guest, someone being removed), and
 // Agamemnon issues sessions through provider sign-in, so each one is captured
 // once with `playwright codegen --save-storage` into tests/e2e/.auth.
 export function state(name: string) {
   return join(process.env.E2E_STATE_DIR ?? 'tests/e2e/.auth', `${name}.json`)
+}
+
+// The identifiers the seed wrote: the fixtures read as people and team slugs,
+// the database stores ULIDs, and these are the join between the two. Read on
+// first use, because global setup imports this module before it seeds.
+let seeded: { teams: Record<string, string>; members: Record<string, string> } | undefined
+
+function identifiers() {
+  seeded ??= JSON.parse(readFileSync(join(dirname(state('x')), 'fixtures.json'), 'utf8')) as {
+    teams: Record<string, string>
+    members: Record<string, string>
+  }
+  return seeded
+}
+
+export function teamId(slug: string) {
+  const id = identifiers().teams[slug]
+  if (!id) throw new Error(`No seeded team ${slug}`)
+  return id
+}
+
+// memberId names a person by the actor the specs sign in as and the team they
+// act in: memberId('peer', 'one') is the membership the UI shows as Robin.
+export function memberId(actor: string, team = 'one') {
+  const id = identifiers().members[`${actor}/${team}`]
+  if (!id) throw new Error(`No seeded membership ${actor} in ${team}`)
+  return id
 }
 
 export const test = base.extend<{
@@ -55,7 +115,8 @@ export const test = base.extend<{
   change: (command: Command) => Promise<BoardEvent>
   snapshot: () => Promise<Snapshot>
 }>({
-  api: async (_, use) => {
+  // oxlint-disable-next-line -- Playwright requires a destructuring first argument
+  api: async ({}, use) => {
     // The same session the page uses: the spec's storage state is part of the
     // project options, so the API context reads it from there. Mutations carry
     // the CSRF token the browser client sends, which is the cookie's value.

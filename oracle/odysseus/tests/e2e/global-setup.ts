@@ -50,13 +50,35 @@ const actors = [
   'visitor',
 ]
 
+// The team each actor starts in. The Worker fixtures wrote active_organization_id
+// straight into the session; without a selection the server picks the earliest
+// membership, and every membership here is granted in one transaction, so the
+// choice has to be made explicitly.
+const teams: Record<string, string | undefined> = {
+  sharingowner: 'sharing',
+  sharingadmin: 'sharing',
+  unverifiedadmin: 'sharing',
+  outside: 'sharing',
+  policyOwner: 'policy',
+  policyAdmin: 'policy',
+  policyMember: 'policy',
+  member: 'one',
+  profile: 'one',
+  settings: 'one',
+  directory: 'one',
+  departing: 'one',
+  peer: 'one',
+  links: 'one',
+  late: undefined,
+}
+
 // Presence checks run in their own session so switching team in one does not
 // move the other, as the Worker fixtures did.
 const secondSessions = ['directory-presence', 'links-presence']
 
 // The dev sign-in route is CSRF-protected like everything else, so each browser
 // asks for a token first, exactly as the client does.
-async function signIn(email: string, path: string) {
+async function signIn(email: string, path: string, organization?: string) {
   const context = await request.newContext({ baseURL: api })
   try {
     const cold = await context.get('/api/csrf-cookie')
@@ -64,7 +86,7 @@ async function signIn(email: string, path: string) {
     const token = (await context.storageState()).cookies.find((c) => c.name === 'XSRF-TOKEN')
     if (!token) throw new Error('no CSRF cookie for ' + email)
     const response = await context.post('/api/dev/session', {
-      data: { email },
+      data: { email, organization },
       headers: { 'X-XSRF-TOKEN': decodeURIComponent(token.value) },
     })
     if (!response.ok()) {
@@ -93,12 +115,21 @@ export default async function globalSetup() {
     encoding: 'utf8',
   })
   const result = JSON.parse(seeded.trim().split('\n').at(-1) ?? '{}') as {
+    teams?: Record<string, string>
+    members?: Record<string, string>
     expired?: { board: string; key: string }
   }
+  // Hand the spec files the real identifiers: the fixtures name people the way
+  // they read in the UI ('peer', 'sharingowner'), and the database names them
+  // with ULIDs.
+  writeFileSync(
+    join(dirname(state('x')), 'fixtures.json'),
+    JSON.stringify({ teams: result.teams ?? {}, members: result.members ?? {} }),
+  )
   // The invitation spec opens a link that has already expired.
   if (result.expired) writeFileSync(state('expired-guest'), JSON.stringify(result.expired))
   const people = actors.filter((actor) => actor !== 'expired-guest')
-  for (const actor of people) await signIn(`${actor}@example.com`, state(actor))
+  for (const actor of people) await signIn(`${actor}@example.com`, state(actor), teams[actor])
   for (const actor of secondSessions)
     await signIn(`${actor.replace('-presence', '')}@example.com`, state(actor))
   // `member` also reaches the API on the plain loopback address, so the same

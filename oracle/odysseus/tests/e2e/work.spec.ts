@@ -1,4 +1,4 @@
-import { create, expect, required, test } from './fixtures'
+import { apiPost, create, expect, required, test } from './fixtures'
 
 test('My work groups personal assignments and links to the right card across boards', async ({
   request,
@@ -19,7 +19,7 @@ test('My work groups personal assignments and links to the right card across boa
     })
     await change({ type: 'card.create', listId, title: 'Ask another Robin', assigneeId: 'peer' })
     const assigned = required((await snapshot()).cards.find((card) => card.assigneeId === 'member'))
-    const second = await request.post(`/api/boards/${other.board.id}`, {
+    const second = await apiPost(request, `/api/boards/${other.board.id}`, {
       data: {
         type: 'card.create',
         listId: required(other.lists[2]).id,
@@ -84,7 +84,7 @@ test('My work groups personal assignments and links to the right card across boa
     await expect(page.getByRole('dialog', { name: 'Item removed' })).toBeVisible()
     await expect(page.getByText('Pick a location')).toHaveCount(0)
   } finally {
-    await request.post(`/api/boards/${other.board.id}`, { data: { type: 'board.delete' } })
+    await apiPost(request, `/api/boards/${other.board.id}`, { data: { type: 'board.delete' } })
   }
 })
 

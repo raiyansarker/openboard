@@ -1,4 +1,4 @@
-import { expect, required, test, state } from './fixtures'
+import { apiGet, apiPost, expect, required, state, test } from './fixtures'
 
 test('share persists public viewing and manages guest roles independently', async ({
   page,
@@ -16,8 +16,18 @@ test('share persists public viewing and manages guest roles independently', asyn
   })
   await page.goto(`/b/${initial.board.id}`)
   const trigger = page.getByRole('button', { name: 'Share board' })
+  await expect(trigger).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const resting = await trigger.boundingBox()
   await trigger.click()
   const popup = page.getByRole('dialog', { name: 'Share board' })
+  await expect(popup).toBeVisible()
+  expect(await trigger.boundingBox()).toEqual(resting)
+  const selector = popup.getByRole('combobox', { name: 'New guest role' })
+  await selector.click()
+  await expect(page.getByRole('option', { name: /Editor/ })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(selector).toHaveAttribute('aria-expanded', 'false')
   await expect(popup).toBeVisible()
   await expect(popup).not.toContainText(page.url())
   await expect(popup.locator('input')).toHaveCount(1)
@@ -126,14 +136,14 @@ test('signed-out readers see published content only, including photos, until rev
     ]) {
       expect(
         (
-          await request.post(url, {
+          await apiPost(request, url, {
             multipart: { command: JSON.stringify(command), [imageId]: png },
           })
         ).status(),
       ).toBe(200)
     }
     expect(initial.board.publicId).toBeNull()
-    expect((await guest.request.get(`/public/${initial.board.id}`)).status()).toBe(404)
+    expect((await apiGet(guest.request, `/public/${initial.board.id}`)).status()).toBe(404)
     const publish = async (enabled: boolean) =>
       (await change({ type: 'board.publish', enabled })).board.publicId
     const key = await publish(true)
@@ -158,13 +168,15 @@ test('signed-out readers see published content only, including photos, until rev
     await expect(page.getByText('Shared discussion')).toBeVisible()
     await expect(page.getByRole('textbox')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /delete|reply|post/i })).toHaveCount(0)
-    expect((await page.request.get(url)).status()).toBe(401)
-    expect((await page.request.get(url + '/live')).status()).toBe(401)
+    expect((await apiGet(page.request, url)).status()).toBe(401)
+    expect((await apiGet(page.request, url + '/live')).status()).toBe(401)
     expect(
-      (await page.request.post(url, { data: { type: 'board.rename', title: 'Denied' } })).status(),
+      (
+        await apiPost(page.request, url, { data: { type: 'board.rename', title: 'Denied' } })
+      ).status(),
     ).toBe(401)
     for (const file of ['cover', imageId]) {
-      const media = await page.request.get(`/public-media/${key}/${file}`)
+      const media = await apiGet(page.request, `/public-media/${key}/${file}`)
       expect(media.status()).toBe(200)
       expect(await media.body()).toEqual(png.buffer)
     }
@@ -174,14 +186,14 @@ test('signed-out readers see published content only, including photos, until rev
     await publish(false)
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect(page.getByText('Board unavailable')).toBeVisible()
-    expect((await page.request.get(link)).status()).toBe(404)
+    expect((await apiGet(page.request, link)).status()).toBe(404)
     for (const file of ['cover', imageId]) {
-      expect((await page.request.get(`/public-media/${key}/${file}`)).status()).toBe(404)
+      expect((await apiGet(page.request, `/public-media/${key}/${file}`)).status()).toBe(404)
     }
     const next = await publish(true)
     expect(next).not.toBe(key)
-    expect((await page.request.get(link)).status()).toBe(404)
-    expect((await page.request.get(`/public/${next}`)).status()).toBe(200)
+    expect((await apiGet(page.request, link)).status()).toBe(404)
+    expect((await apiGet(page.request, `/public/${next}`)).status()).toBe(200)
   } finally {
     await guest.close()
   }
@@ -195,16 +207,18 @@ test('a member cannot publish a board', async ({ browser, url, initial, snapshot
     await page.getByRole('button', { name: 'Share board' }).click()
     await expect(page.getByRole('switch', { name: 'Public viewing' })).toBeDisabled()
     await expect(page.getByLabel('Guest email')).toHaveCount(0)
-    expect((await member.request.get(url + '/guests')).status()).toBe(403)
+    expect((await apiGet(member.request, url + '/guests')).status()).toBe(403)
     expect(
       (
-        await member.request.post(url + '/guests', {
+        await apiPost(member.request, url + '/guests', {
           data: { type: 'invite', email: 'other@example.com', role: 'editor' },
         })
       ).status(),
     ).toBe(403)
     expect(
-      (await member.request.post(url, { data: { type: 'board.publish', enabled: true } })).status(),
+      (
+        await apiPost(member.request, url, { data: { type: 'board.publish', enabled: true } })
+      ).status(),
     ).toBe(403)
     expect(await snapshot()).toEqual(initial)
   } finally {

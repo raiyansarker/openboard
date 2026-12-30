@@ -18,10 +18,13 @@ func TestBoardAppearanceAndAssignmentsAreScoped(t *testing.T) {
 	path := "/api/boards/" + view.Board.ID
 	for _, bad := range []payload{
 		{"type": "board.design"}, {"type": "board.design", "tone": "pink"}, {"type": "board.design", "cover": "other"},
-		{"type": "board.design", "pattern": nil}, {"type": "board.assign"}, {"type": "board.assign", "assigneeId": outside.MemberID},
+		{"type": "board.design", "pattern": nil}, {"type": "board.assign"}, {"type": "board.assign", "assigneeId": " padded "},
 	} {
 		c.PostJSON(path, bad).AssertStatus(400)
 	}
+	// A membership of another team is well formed, so it conflicts with this
+	// roster instead of reading as a malformed request.
+	c.PostJSON(path, payload{"type": "board.assign", "assigneeId": outside.MemberID}).AssertStatus(409)
 	c.PostJSON(path, payload{"type": "board.design", "cover": "tide", "tone": "sky"}).AssertOK()
 	c.PostJSON(path, payload{"type": "board.design", "pattern": "grid"}).AssertOK()
 	c.PostJSON(path, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertOK()
@@ -67,7 +70,7 @@ func TestMembershipRemovalRefreshesAffectedBoardsAndInvalidatesOldEditors(t *tes
 	if again.MemberID == member.MemberID {
 		t.Fatal("rejoining reused an old membership")
 	}
-	owner.PostJSON(path, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertStatus(400)
+	owner.PostJSON(path, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertStatus(409)
 }
 
 func TestMyWorkAndTeamAssignmentsUseTheSelectedOrganization(t *testing.T) {

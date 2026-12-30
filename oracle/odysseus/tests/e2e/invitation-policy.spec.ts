@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { APIRequestContext } from '@playwright/test'
-import { expect, required, test, state } from './fixtures'
+import { apiGet, apiPost, expect, required, state, test } from './fixtures'
 
 test.use({ storageState: state('sharingowner') })
 
@@ -12,15 +12,15 @@ test('an unverified manager cannot send either kind of invitation', async ({
   const actor = await browser.newContext({ storageState: state('unverifiedadmin') })
   try {
     const email = 'sample@example.com'
-    expect((await actor.request.get(url + '/guests')).status()).toBe(200)
+    expect((await apiGet(actor.request, url + '/guests')).status()).toBe(200)
     expect(
       (
-        await actor.request.post(url + '/guests', {
+        await apiPost(actor.request, url + '/guests', {
           data: { type: 'invite', email, role: 'viewer' },
         })
       ).status(),
     ).toBe(403)
-    const team = await actor.request.post('/api/auth/organization/invite-member', {
+    const team = await apiPost(actor.request, '/api/auth/organization/invite-member', {
       headers: { origin: new URL(required(baseURL)).origin },
       data: { organizationId: 'sharing', email, role: 'member' },
     })
@@ -38,25 +38,25 @@ test('an expired guest key stays invalid after a fresh offer for the same email'
   const url = '/api/boards/' + board + '/guests'
   const guest = await browser.newContext({ storageState: state('late') })
   try {
-    expect((await guest.request.get('/shared/' + key)).status()).toBe(404)
+    expect((await apiGet(guest.request, '/shared/' + key)).status()).toBe(404)
     expect(
       (
-        await guest.request.post('/shared/' + key, { data: { type: 'accept', role: 'editor' } })
+        await apiPost(guest.request, '/shared/' + key, { data: { type: 'accept', role: 'editor' } })
       ).status(),
     ).toBe(404)
-    expect((await (await request.get(url)).json()).guests).toEqual([])
-    const offer = await request.post(url, {
+    expect((await (await apiGet(request, url)).json()).guests).toEqual([])
+    const offer = await apiPost(request, url, {
       data: { type: 'invite', email: 'late@example.com', role: 'viewer' },
     })
     expect(offer.status(), await offer.text()).toBe(201)
     const { id } = await offer.json()
     expect(id).not.toBe(key)
-    expect((await guest.request.get('/shared/' + key)).status()).toBe(404)
-    expect((await request.post(url, { data: { type: 'role', id, role: 'editor' } })).ok()).toBe(
+    expect((await apiGet(guest.request, '/shared/' + key)).status()).toBe(404)
+    expect((await apiPost(request, url, { data: { type: 'role', id, role: 'editor' } })).ok()).toBe(
       true,
     )
     const respond = (role: string) =>
-      guest.request.post('/shared/' + id, { data: { type: 'accept', role } })
+      apiPost(guest.request, '/shared/' + id, { data: { type: 'accept', role } })
     expect((await respond('viewer')).status()).toBe(404)
     expect((await respond('editor')).status()).toBe(200)
   } finally {
@@ -79,12 +79,12 @@ test('organization invitations enforce the role policy on initial offers and res
   for (const role of ['owner', 'member,owner', ['member', 'admin'], 'unknown']) {
     expect((await invite(request, role)).status()).toBe(403)
   }
-  const update = await request.post('/api/auth/organization/update-member-role', {
+  const update = await apiPost(request, '/api/auth/organization/update-member-role', {
     headers,
     data: { organizationId: 'sharing', memberId: 'sharing-sharingowner', role: 'admin' },
   })
   expect(update.status()).toBe(403)
-  const remove = await request.post('/api/auth/organization/remove-member', {
+  const remove = await apiPost(request, '/api/auth/organization/remove-member', {
     headers,
     data: { organizationId: 'sharing', memberIdOrEmail: 'sharingowner@example.com' },
   })
@@ -96,14 +96,14 @@ test('organization invitations enforce the role policy on initial offers and res
   expect(await (await invite(request, 'member', true)).json()).toMatchObject({ id, role: 'member' })
   const recipient = await browser.newContext({ storageState: state('unverified') })
   try {
-    const blocked = await recipient.request.post('/api/auth/organization/accept-invitation', {
+    const blocked = await apiPost(recipient.request, '/api/auth/organization/accept-invitation', {
       headers,
       data: { invitationId: id },
     })
     expect(blocked.status()).toBe(403)
   } finally {
     await recipient.close()
-    await request.post('/api/auth/organization/cancel-invitation', {
+    await apiPost(request, '/api/auth/organization/cancel-invitation', {
       headers,
       data: { invitationId: id },
     })
@@ -120,37 +120,40 @@ test('demotion invalidates outstanding team and guest invitations', async ({
   const guest = await browser.newContext({ storageState: state('pending') })
   const headers = { origin: new URL(required(baseURL)).origin }
   const update = (role: string) =>
-    request.post('/api/auth/organization/update-member-role', {
+    apiPost(request, '/api/auth/organization/update-member-role', {
       headers,
       data: { organizationId: 'sharing', memberId: 'sharing-sharingadmin', role },
     })
   try {
-    const teamOffer = await admin.request.post('/api/auth/organization/invite-member', {
+    const teamOffer = await apiPost(admin.request, '/api/auth/organization/invite-member', {
       headers,
       data: { organizationId: 'sharing', email: 'pending@example.com', role: 'member' },
     })
     expect(teamOffer.status()).toBe(200)
     const { id: invitationId } = await teamOffer.json()
-    const offer = await admin.request.post(url + '/guests', {
+    const offer = await apiPost(admin.request, url + '/guests', {
       data: { type: 'invite', email: 'pending@example.com', role: 'viewer' },
     })
     expect(offer.status(), await offer.text()).toBe(201)
     const path = '/shared/' + (await offer.json()).id
-    expect((await guest.request.get(path)).ok()).toBe(true)
+    expect((await apiGet(guest.request, path)).ok()).toBe(true)
     expect((await update('member')).status()).toBe(200)
-    expect((await admin.request.get(url + '/guests')).status()).toBe(403)
+    expect((await apiGet(admin.request, url + '/guests')).status()).toBe(403)
     expect(
       (
-        await admin.request.get('/api/auth/organization/list-invitations?organizationId=sharing')
+        await apiGet(
+          admin.request,
+          '/api/auth/organization/list-invitations?organizationId=sharing',
+        )
       ).status(),
     ).toBe(403)
-    expect((await guest.request.get(path)).status()).toBe(404)
-    const stale = await guest.request.post('/api/auth/organization/accept-invitation', {
+    expect((await apiGet(guest.request, path)).status()).toBe(404)
+    const stale = await apiPost(guest.request, '/api/auth/organization/accept-invitation', {
       headers,
       data: { invitationId },
     })
     expect(stale.status()).toBe(400)
-    expect((await guest.request.get(url)).status()).toBe(403)
+    expect((await apiGet(guest.request, url)).status()).toBe(403)
   } finally {
     await update('admin')
     await admin.close()
@@ -167,34 +170,34 @@ test('joining a team replaces a guest grant and leaving cannot revive it', async
   const guest = await browser.newContext({ storageState: state('joiner') })
   const headers = { origin: new URL(required(baseURL)).origin }
   try {
-    const offer = await request.post(url + '/guests', {
+    const offer = await apiPost(request, url + '/guests', {
       data: { type: 'invite', email: 'joiner@example.com', role: 'editor' },
     })
     expect(offer.status()).toBe(201)
     const path = '/shared/' + (await offer.json()).id
     expect(
-      (await guest.request.post(path, { data: { type: 'accept', role: 'editor' } })).ok(),
+      (await apiPost(guest.request, path, { data: { type: 'accept', role: 'editor' } })).ok(),
     ).toBe(true)
-    const teamOffer = await request.post('/api/auth/organization/invite-member', {
+    const teamOffer = await apiPost(request, '/api/auth/organization/invite-member', {
       headers,
       data: { organizationId: 'sharing', email: 'joiner@example.com', role: 'member' },
     })
     expect(teamOffer.status(), await teamOffer.text()).toBe(200)
     const { id: invitationId } = await teamOffer.json()
-    const join = await guest.request.post('/api/auth/organization/accept-invitation', {
+    const join = await apiPost(guest.request, '/api/auth/organization/accept-invitation', {
       headers,
       data: { invitationId },
     })
     expect(join.status(), await join.text()).toBe(200)
-    expect((await guest.request.get(url)).status()).toBe(200)
-    expect((await guest.request.get(path)).status()).toBe(404)
-    const leave = await guest.request.post('/api/auth/organization/leave', {
+    expect((await apiGet(guest.request, url)).status()).toBe(200)
+    expect((await apiGet(guest.request, path)).status()).toBe(404)
+    const leave = await apiPost(guest.request, '/api/auth/organization/leave', {
       headers,
       data: { organizationId: 'sharing' },
     })
     expect(leave.ok()).toBe(true)
-    expect((await guest.request.get(path)).status()).toBe(404)
-    expect((await guest.request.get(url)).status()).toBe(403)
+    expect((await apiGet(guest.request, path)).status()).toBe(404)
+    expect((await apiGet(guest.request, url)).status()).toBe(403)
   } finally {
     await guest.close()
   }

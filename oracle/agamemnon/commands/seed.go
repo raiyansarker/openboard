@@ -70,7 +70,10 @@ var seedPeople = map[string]struct {
 // Result is what the UI suite needs to know after seeding: the handle of each
 // team, and the expired guest invite the invitation spec opens.
 type Result struct {
-	Teams   map[string]string `json:"teams"`
+	Teams map[string]string `json:"teams"`
+	// Members maps "<actor>/<team>" to that membership's id, so a spec can name
+	// a person the way it reads in the UI instead of hardcoding a ULID.
+	Members map[string]string `json:"members"`
 	Expired GuestPair         `json:"expired"`
 }
 
@@ -83,30 +86,20 @@ func (*Seed) Run(ctx context.Context, c *console.Console) error {
 	if config.From(ctx).App.Env == config.Production {
 		return errors.New("seed:e2e creates fixture accounts, so it will not run in production")
 	}
-	emails := make([]string, 0, len(seedPeople))
-	for key := range seedPeople {
-		emails = append(emails, key+"@example.com")
-	}
+	members := map[string]string{}
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		// Deleting the team removes its boards, guests and memberships through
-		// the foreign keys, and the owner guard allows it because the team is
-		// already gone when the memberships follow.
-		if _, err := db.Exec(ctx, `DELETE FROM organizations WHERE slug IN
-            ('one','two','three','four','policy','sharing')`); err != nil {
-			return err
-		}
-		for _, email := range emails {
-			if _, err := db.Exec(ctx, `DELETE FROM users WHERE email=?`, email); err != nil {
-				return err
-			}
-		}
+		// Teams and people are upserted, never deleted: an organization must always
+		// keep an owner, so a wipe would trip that guard on its own fixture data.
+		// Re-running therefore refreshes the fixtures instead of rebuilding them.
 		teams := map[string]string{}
 		for _, team := range seedTeams {
-			id := str.ULID()
-			teams[team.slug] = id
-			if _, err := db.Exec(ctx, `INSERT INTO organizations(id,name,slug) VALUES (?,?,?)`, id, team.name, team.slug); err != nil {
+			stored, err := db.SelectOne[string](ctx, `INSERT INTO organizations(id,name,slug) VALUES (?,?,?)
+                ON CONFLICT(slug) DO UPDATE SET name=excluded.name RETURNING id`,
+				str.ULID(), team.name, team.slug)
+			if err != nil {
 				return err
 			}
+			teams[team.slug] = stored
 		}
 		for key, person := range seedPeople {
 			email := key + "@example.com"
@@ -118,20 +111,30 @@ func (*Seed) Run(ctx context.Context, c *console.Console) error {
 			if person.verified {
 				verified = "CURRENT_TIMESTAMP"
 			}
-			user := str.ULID()
-			if _, err := db.Exec(ctx, `INSERT INTO users(id,name,email,email_verified_at,password,created_at,updated_at,image)
-                VALUES (?,?,?,`+verified+`,'',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?)`,
-				user, person.name, email, "/covers/"+picture+".svg"); err != nil {
+			user, err := db.SelectOne[string](ctx, `INSERT INTO users(id,name,email,email_verified_at,password,created_at,updated_at,image)
+                VALUES (?,?,?,`+verified+`,'',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?)
+                ON CONFLICT(email) DO UPDATE SET name=excluded.name, image=excluded.image,
+                    email_verified_at=excluded.email_verified_at RETURNING id`,
+				str.ULID(), person.name, email, "/covers/"+picture+".svg")
+			if err != nil {
 				return err
 			}
 			for slug, role := range person.teams {
-				if _, err := db.Exec(ctx, `INSERT INTO memberships(id,user_id,organization_id,role) VALUES (?,?,?,?)`,
-					str.ULID(), user, teams[slug], role); err != nil {
+				stored, err := db.SelectOne[string](ctx, `INSERT INTO memberships(id,user_id,organization_id,role) VALUES (?,?,?,?)
+                    ON CONFLICT(user_id,organization_id) DO UPDATE SET role=excluded.role RETURNING id`,
+					str.ULID(), user, teams[slug], role)
+				if err != nil {
 					return err
 				}
+				members[key+"/"+slug] = stored
 			}
 		}
-		// An invitation that has already expired, opened by the late spec.
+		// The expired invitation the invitation spec opens. Last run's copy is
+		// removed first, and the boards cascade takes its guest with it.
+		if _, err := db.Exec(ctx, `DELETE FROM boards WHERE title='Late invitation' AND organization_id=?`,
+			teams["sharing"]); err != nil {
+			return err
+		}
 		board := str.ULID()
 		if _, err := db.Exec(ctx, `INSERT INTO boards(id,organization_id,title,created_at,updated_at)
             VALUES (?,?,'Late invitation',0,0)`, board, teams["sharing"]); err != nil {
@@ -143,7 +146,7 @@ func (*Seed) Run(ctx context.Context, c *console.Console) error {
             WHERE m.organization_id=? AND m.role='owner' LIMIT 1`, guest, board, teams["sharing"]); err != nil {
 			return err
 		}
-		line, err := json.Marshal(Result{Teams: teams, Expired: GuestPair{Board: board, Key: guest}})
+		line, err := json.Marshal(Result{Teams: teams, Members: members, Expired: GuestPair{Board: board, Key: guest}})
 		if err != nil {
 			return err
 		}

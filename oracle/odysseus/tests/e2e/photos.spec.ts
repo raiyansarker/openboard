@@ -1,5 +1,5 @@
 import { maxPhotoBytes, maxPhotos, photoPath, photosIn } from '../../src/domain/rich-text'
-import { expect, required, test, state } from './fixtures'
+import { apiGet, apiPost, expect, required, state, test } from './fixtures'
 
 const png = {
   name: 'pixel.png',
@@ -52,7 +52,9 @@ test('photo previews survive typing, and descriptions and comments own their pho
   const photos = photosIn(card.descriptionDoc)
   expect(photos).toHaveLength(1)
   const url = photoPath(initial.board.id, card.id, required(photos[0]).attrs.id)
-  expect((await request.get(photoPath(initial.board.id, card.id, removedId))).status()).toBe(404)
+  expect((await apiGet(request, photoPath(initial.board.id, card.id, removedId))).status()).toBe(
+    404,
+  )
   await page.reload()
   await open.click()
   await expect(images).toHaveAttribute('src', url)
@@ -67,13 +69,13 @@ test('photo previews survive typing, and descriptions and comments own their pho
   await editor.getByRole('button', { name: 'Remove photo' }).click()
   await save.click()
   await expect(editor).not.toBeVisible()
-  expect((await request.get(url)).status()).toBe(404)
-  expect((await request.get(commentUrl)).status()).toBe(200)
+  expect((await apiGet(request, url)).status()).toBe(404)
+  expect((await apiGet(request, commentUrl)).status()).toBe(200)
   await open.click()
   await page.getByRole('button', { name: 'Delete comment' }).click()
   await page.getByRole('button', { name: 'Delete for everyone' }).click()
   await expect(posted).toHaveCount(0)
-  await expect.poll(async () => (await request.get(commentUrl)).status()).toBe(404)
+  await expect.poll(async () => (await apiGet(request, commentUrl)).status()).toBe(404)
 })
 
 test('the editor validates images, handles drop and paste, and reduces large files before upload', async ({
@@ -130,7 +132,8 @@ test('the editor validates images, handles drop and paste, and reduces large fil
   const card = required((await snapshot()).cards[0])
   const photos = photosIn(card.descriptionDoc)
   expect(photos).toHaveLength(2)
-  const image = await request.get(
+  const image = await apiGet(
+    request,
     photoPath(initial.board.id, card.id, required(photos[0]).attrs.id),
   )
   expect(image.headers()['content-type']).toBe('image/webp')
@@ -167,24 +170,24 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
     fields: { description },
   })
   const upload = (version: number, file = png, key: string = photo) =>
-    request.post(url, { multipart: { command: JSON.stringify(command(version)), [key]: file } })
+    apiPost(request, url, { multipart: { command: JSON.stringify(command(version)), [key]: file } })
   expect((await upload(1, { ...png, buffer: Buffer.alloc(32) })).status()).toBe(415)
   expect((await upload(1, { ...png, mimeType: 'image/jpeg' })).status()).toBe(415)
   expect((await upload(1, { ...png, buffer: Buffer.alloc(maxPhotoBytes + 1) })).status()).toBe(413)
   expect((await upload(1, png, crypto.randomUUID())).status()).toBe(400)
-  expect((await request.post(url, { data: command(1) })).status()).toBe(400)
+  expect((await apiPost(request, url, { data: command(1) })).status()).toBe(400)
   expect((await snapshot()).board.revision).toBe(1)
-  expect((await request.get(path)).status()).toBe(404)
+  expect((await apiGet(request, path)).status()).toBe(404)
 
   expect((await upload(1)).status()).toBe(200)
   expect((await upload(2)).status()).toBe(409)
   const borrowed = { type: 'comment.create', cardId: id, body: description, author: 'Guest' }
-  expect((await request.post(url, { data: borrowed })).status()).toBe(400)
+  expect((await apiPost(request, url, { data: borrowed })).status()).toBe(400)
   expect((await snapshot()).board.revision).toBe(2)
   await expect
-    .poll(async () => (await request.get(`${path}?ignored=1`)).headers()['x-photo-cache'])
+    .poll(async () => (await apiGet(request, `${path}?ignored=1`)).headers()['x-photo-cache'])
     .toBe('HIT')
-  const hit = await request.get(path)
+  const hit = await apiGet(request, path)
   expect(await hit.body()).toEqual(png.buffer)
   expect(hit.headers()).toMatchObject({
     'x-photo-cache': 'HIT',
@@ -196,35 +199,35 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
   // A second host reaches the same isolated Worker with a cold cache key.
   const alternate = new URL(path, baseURL)
   alternate.hostname = 'localhost'
-  const cold = await request.get(alternate.href)
+  const cold = await apiGet(request, alternate.href)
   expect(cold.headers()['x-photo-cache']).toBe('MISS')
   expect(await cold.body()).toEqual(png.buffer)
   await expect
-    .poll(async () => (await request.get(alternate.href)).headers()['x-photo-cache'])
+    .poll(async () => (await apiGet(request, alternate.href)).headers()['x-photo-cache'])
     .toBe('HIT')
   const headers = { 'If-None-Match': `W/${tag}` }
-  expect((await request.get(path, { headers })).status()).toBe(304)
+  expect((await apiGet(request, path, { headers })).status()).toBe(304)
   const outsider = await browser.newContext({
     storageState: state('policyOwner'),
   })
   try {
-    expect((await outsider.request.get(path)).status()).toBe(404)
-    expect((await outsider.request.get(path, { headers })).status()).toBe(404)
+    expect((await apiGet(outsider.request, path)).status()).toBe(404)
+    expect((await apiGet(outsider.request, path, { headers })).status()).toBe(404)
   } finally {
     await outsider.close()
   }
-  expect((await request.get(photoPath(crypto.randomUUID(), id, photo), { headers })).status()).toBe(
-    404,
-  )
+  expect(
+    (await apiGet(request, photoPath(crypto.randomUUID(), id, photo), { headers })).status(),
+  ).toBe(404)
   expect(
     (
-      await request.get(photoPath(initial.board.id, crypto.randomUUID(), photo), { headers })
+      await apiGet(request, photoPath(initial.board.id, crypto.randomUUID(), photo), { headers })
     ).status(),
   ).toBe(404)
-  expect((await request.post(url, { data: command(2) })).status()).toBe(200)
-  expect((await request.get(path, { headers })).status()).toBe(304)
+  expect((await apiPost(request, url, { data: command(2) })).status()).toBe(200)
+  expect((await apiGet(request, path, { headers })).status()).toBe(304)
   await change({ type: 'card.update', id, version: 3, fields: { description: '' } })
-  expect((await request.get(path, { headers })).status()).toBe(404)
+  expect((await apiGet(request, path, { headers })).status()).toBe(404)
 
   const replacement = Buffer.from(
     await page.evaluate(() => {
@@ -235,11 +238,11 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
     'base64',
   )
   expect((await upload(4, { ...png, buffer: replacement })).status()).toBe(200)
-  const fresh = await request.get(path, { headers })
+  const fresh = await apiGet(request, path, { headers })
   expect(fresh.headers().etag).not.toBe(tag)
   expect(await fresh.body()).toEqual(replacement)
   await change({ type: 'card.delete', id })
-  expect((await request.get(path)).status()).toBe(404)
+  expect((await apiGet(request, path)).status()).toBe(404)
 })
 
 test('cover drafts, replacements, preset changes and removal leave inline photos alone', async ({
@@ -279,15 +282,15 @@ test('cover drafts, replacements, preset changes and removal leave inline photos
   const inline = src(required(photosIn(first.descriptionDoc)[0]).attrs.id)
   const cover = src(first.photoCover)
   expect(cover).not.toEqual(inline)
-  expect((await request.get(cover)).status()).toBe(200)
-  expect((await request.get(inline)).status()).toBe(200)
+  expect((await apiGet(request, cover)).status()).toBe(200)
+  expect((await apiGet(request, inline)).status()).toBe(200)
   const command = {
     type: 'card.update',
     id: first.id,
     version: first.version,
     fields: { photoCover: crypto.randomUUID() },
   }
-  expect((await request.post(url, { data: command })).status()).toBe(400)
+  expect((await apiPost(request, url, { data: command })).status()).toBe(400)
   expect((await snapshot()).board.revision).toBe(2)
   await open.click()
   await upload()
@@ -297,13 +300,13 @@ test('cover drafts, replacements, preset changes and removal leave inline photos
   await upload()
   const second = await save()
   expect(second.photoCover).not.toBe(first.photoCover)
-  expect((await request.get(cover)).status()).toBe(404)
-  expect((await request.get(src(second.photoCover))).status()).toBe(200)
+  expect((await apiGet(request, cover)).status()).toBe(404)
+  expect((await apiGet(request, src(second.photoCover))).status()).toBe(200)
   await open.click()
   await button('Cover').click()
   await button('Choose tide cover').click()
   expect(await save()).toMatchObject({ cover: 'tide', photoCover: null })
-  expect((await request.get(src(second.photoCover))).status()).toBe(404)
+  expect((await apiGet(request, src(second.photoCover))).status()).toBe(404)
   await open.click()
   await upload()
   const third = await save()
@@ -312,6 +315,6 @@ test('cover drafts, replacements, preset changes and removal leave inline photos
   await button('Cover').click()
   await button('Remove cover').click()
   expect(await save()).toMatchObject({ cover: null, photoCover: null })
-  expect((await request.get(src(third.photoCover))).status()).toBe(404)
-  expect((await request.get(inline)).status()).toBe(200)
+  expect((await apiGet(request, src(third.photoCover))).status()).toBe(404)
+  expect((await apiGet(request, inline)).status()).toBe(200)
 })

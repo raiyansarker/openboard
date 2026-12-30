@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { expect, required, test, state } from './fixtures'
+import { apiPost, expect, memberId, required, state, teamId, test } from './fixtures'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -38,7 +38,7 @@ test('pick a teammate on mobile and change the assignee while both people filter
     const title = button(peer, 'Prepare the playlist')
     await expect(title).toBeVisible()
     const card = required((await snapshot()).cards[0])
-    expect(card.assigneeId).toBe('peer')
+    expect(card.assigneeId).toBe(memberId('peer'))
     await change({
       type: 'card.move',
       id: card.id,
@@ -53,7 +53,7 @@ test('pick a teammate on mobile and change the assignee while both people filter
     await peer.getByRole('button', { name: /member@example/ }).click()
     await button(peer, 'Save changes').click()
     await expect(title).toHaveCount(0)
-    await expect.poll(async () => (await snapshot()).cards[0]?.assigneeId).toBe('member')
+    await expect.poll(async () => (await snapshot()).cards[0]?.assigneeId).toBe(memberId('member'))
     await page.reload()
     await expect(page.getByRole('article')).toContainText('Assigned to Robin')
     await page.keyboard.press('Control+k')
@@ -88,24 +88,29 @@ test('out-of-team assignments fail without moving the board revision', async ({
     title: 'Sketch',
   } as const
   for (const [id, status] of [
-    ['three-peer', 409],
+    [memberId('peer', 'three'), 409],
     ['missing', 409],
     ['  ', 400],
   ] as const) {
-    const response = await request.post(url, { data: { ...create, assigneeId: id } })
-    expect(response.status()).toBe(status)
+    const response = await apiPost(request, url, { data: { ...create, assigneeId: id } })
+    expect(response.status(), await response.text()).toBe(status)
   }
   expect((await snapshot()).board.revision).toBe(0)
-  const event = await change({ ...create, assigneeId: 'member' })
+  const event = await change({ ...create, assigneeId: memberId('member') })
   expect(JSON.stringify(event)).not.toContain('@example.com')
   const card = required((await snapshot()).cards[0])
-  const response = await request.post(url, {
-    data: { type: 'card.update', id: card.id, version: 1, fields: { assigneeId: 'three-peer' } },
+  const response = await apiPost(request, url, {
+    data: {
+      type: 'card.update',
+      id: card.id,
+      version: 1,
+      fields: { assigneeId: memberId('peer', 'three') },
+    },
   })
   expect(response.status()).toBe(409)
   expect(await snapshot()).toMatchObject({
     board: { revision: 1 },
-    cards: [{ assigneeId: 'member', version: 1 }],
+    cards: [{ assigneeId: memberId('member'), version: 1 }],
   })
 })
 
@@ -120,12 +125,12 @@ test('a former member can be replaced without blocking edits to existing cards',
     type: 'card.create',
     listId: required(initial.lists[0]).id,
     title: 'Keep this work',
-    assigneeId: 'departing',
+    assigneeId: memberId('departing'),
   })
   const path = `/b/${initial.board.id}`
   await page.goto(path)
   await expect(page.getByRole('article')).toContainText('Eli Baker')
-  const roster = '/organizations/one/settings?section=Members'
+  const roster = `/organizations/${teamId('one')}/settings?section=Members`
   await page.goto(roster)
   await button(page, '1 open card for departing@example.com').click()
   const work = page.getByRole('dialog', { name: 'Open cards' })
@@ -137,10 +142,7 @@ test('a former member can be replaced without blocking edits to existing cards',
   await button(page, 'Cancel').click()
   const other = await browser.newPage({ storageState: state('departing') })
   try {
-    const response = await other.request.post('/api/auth/organization/leave', {
-      headers: { origin: new URL(page.url()).origin },
-      data: { organizationId: 'one' },
-    })
+    const response = await apiPost(other.request, `/api/organizations/${teamId('one')}/leave`)
     expect(response.ok()).toBe(true)
   } finally {
     await other.close()
@@ -157,7 +159,7 @@ test('a former member can be replaced without blocking edits to existing cards',
   await page.getByRole('button', { name: /member@example/ }).click()
   await button(page, 'Save changes').click()
   await expect(page.getByRole('article')).toContainText('Assigned to Robin')
-  expect((await snapshot()).cards[0]).toMatchObject({ version: 3, assigneeId: 'member' })
+  expect((await snapshot()).cards[0]).toMatchObject({ version: 3, assigneeId: memberId('member') })
   await page.goto(roster)
   await expect(page.getByRole('button', { name: /open cards? for member@example/ })).toBeVisible()
   await expect(button(page, 'Review cards')).toHaveCount(0)

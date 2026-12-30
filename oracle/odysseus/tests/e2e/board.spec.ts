@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect, required, test, state } from './fixtures'
+import { apiGet, apiPost, expect, required, state, test } from './fixtures'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -182,13 +182,13 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
     await page.getByLabel('Board name').fill('Renamed')
     await button(page, 'Save name').click()
     await expect
-      .poll(async () => (await (await request.get(`/api/boards/${id}`)).json()).board.title)
+      .poll(async () => (await (await apiGet(request, `/api/boards/${id}`)).json()).board.title)
       .toBe('Renamed')
     await button(page, 'Delete board').click()
     await button(page, 'Delete for good').click()
-    await expect.poll(async () => (await request.get(`/api/boards/${id}`)).status()).toBe(404)
+    await expect.poll(async () => (await apiGet(request, `/api/boards/${id}`)).status()).toBe(404)
   } finally {
-    await request.post(`/api/boards/${id}`, { data: { type: 'board.delete' } })
+    await apiPost(request, `/api/boards/${id}`, { data: { type: 'board.delete' } })
   }
 })
 
@@ -558,7 +558,7 @@ test('a board picture can be uploaded and swapped for a preset', async ({
         .evaluate((node) => getComputedStyle(node).backgroundImage),
     )
     .toContain('/api/boards/')
-  const picture = await page.request.get(`/api/boards/${initial.board.id}/cover`)
+  const picture = await apiGet(page.request, `/api/boards/${initial.board.id}/cover`)
   expect(picture.status()).toBe(200)
   expect(picture.headers()['content-type']).toBe('image/png')
   await page.getByRole('button', { name: 'Use a preset' }).click()

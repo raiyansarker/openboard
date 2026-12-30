@@ -263,6 +263,12 @@ func Show(r *web.Request) *web.Response {
 }
 func validID(id string) bool { return routing.ULID(id) }
 
+// An assignee names a membership. Whether that membership is on this team is a
+// question for the database, so only the shape is checked here: a person who
+// left the team then answers as a conflict with the roster rather than as a
+// malformed request.
+func validRef(id string) bool { return id != "" && len(id) <= 64 && id == strings.TrimSpace(id) }
+
 func result(data any, err error) *web.Response {
 	var missing *db.NotFoundError
 	if errors.As(err, &missing) {

@@ -1,5 +1,5 @@
 import type { BoardEvent, RoomMessage } from '../../src/domain/model'
-import { create, expect, required, test } from './fixtures'
+import { apiGet, apiPost, create, expect, required, test } from './fixtures'
 
 function fromCard(event: BoardEvent) {
   if (event.change.kind !== 'card.put') throw new Error('Expected a card')
@@ -57,10 +57,10 @@ test('moves, edits, stale editors and deletion cascades respect board boundaries
       { type: 'list.delete', id: foreign.id },
       { type: 'card.create', listId: foreign.id, title: 'Invalid' },
     ]) {
-      const response = await request.post(url, { data })
+      const response = await apiPost(request, url, { data })
       expect(response.status()).toBe(404)
     }
-    const misplaced = await request.post(url, {
+    const misplaced = await apiPost(request, url, {
       data: { type: 'card.move', id: card.id, listId: destination.id, beforeId: card.id },
     })
     expect(misplaced.status()).toBe(409)
@@ -81,7 +81,7 @@ test('moves, edits, stale editors and deletion cascades respect board boundaries
       fields: { title: 'Revised', dueDate: '2030-02-16', completed: true },
     } as const
     await change(edit)
-    const stale = await request.post(url, { data: edit })
+    const stale = await apiPost(request, url, { data: edit })
     expect(stale.status()).toBe(409)
     // Completing the card also sank it; the snapshot order carries the truth.
     const edited = required((await snapshot()).cards[0])
@@ -93,11 +93,11 @@ test('moves, edits, stale editors and deletion cascades respect board boundaries
     expect(after.cards).toEqual([])
     expect(after.board.revision).toBe(5)
     await change({ type: 'board.delete' })
-    expect((await request.get(url)).status()).toBe(404)
-    const untouched = await request.get(`/api/boards/${other.board.id}`)
+    expect((await apiGet(request, url)).status()).toBe(404)
+    const untouched = await apiGet(request, `/api/boards/${other.board.id}`)
     expect(await untouched.json()).toEqual(other)
   } finally {
-    await request.post(`/api/boards/${other.board.id}`, { data: { type: 'board.delete' } })
+    await apiPost(request, `/api/boards/${other.board.id}`, { data: { type: 'board.delete' } })
   }
 })
 
@@ -108,22 +108,22 @@ test('malformed and cross-origin requests do not change D1', async ({
   snapshot,
 }) => {
   const headers = { 'Content-Type': 'application/json' }
-  expect((await request.post(url, { data: '{', headers })).status()).toBe(400)
-  expect((await request.post(url, { data: 'not-json' })).status()).toBe(415)
-  expect((await request.post(url, { headers, data: 'x'.repeat(140000) })).status()).toBe(413)
-  expect((await request.post(url, { data: { type: 'board.rename', title: ' ' } })).status()).toBe(
-    400,
-  )
+  expect((await apiPost(request, url, { data: '{', headers })).status()).toBe(400)
+  expect((await apiPost(request, url, { data: 'not-json' })).status()).toBe(415)
+  expect((await apiPost(request, url, { headers, data: 'x'.repeat(140000) })).status()).toBe(413)
+  expect(
+    (await apiPost(request, url, { data: { type: 'board.rename', title: ' ' } })).status(),
+  ).toBe(400)
   expect(
     (
-      await request.post(url, {
+      await apiPost(request, url, {
         headers: { Origin: 'https://unrelated.example' },
         data: { type: 'board.delete' },
       })
     ).status(),
   ).toBe(403)
-  expect((await request.get(`${url}/live`)).status()).toBe(426)
-  expect((await request.get('/api/boards/missing')).status()).toBe(404)
+  expect((await apiGet(request, `${url}/live`)).status()).toBe(426)
+  expect((await apiGet(request, '/api/boards/missing')).status()).toBe(404)
   expect(await snapshot()).toEqual(initial)
 })
 
@@ -193,24 +193,26 @@ test('threads paginate by revision, isolate boards and preserve the editor versi
     version: 1,
     commentsRevision: 33,
   })
-  const recent = await (await request.get(path)).json()
+  const recent = await (await apiGet(request, path)).json()
   expect(recent.items).toHaveLength(30)
   expect(recent.more).toBe(true)
   expect(recent.items[0].revision).toBe(33)
-  const older = await (await request.get(`${path}?before=${recent.items[29].revision}`)).json()
+  const older = await (await apiGet(request, `${path}?before=${recent.items[29].revision}`)).json()
   expect(older.items).toHaveLength(2)
   expect(older.more).toBe(false)
   expect(older.items[0].revision).toBe(3)
-  expect((await request.get(`${path}?before=-1`)).status()).toBe(400)
+  expect((await apiGet(request, `${path}?before=-1`)).status()).toBe(400)
   expect(
-    (await request.get(`/api/boards/${crypto.randomUUID()}/cards/${card.id}/comments`)).status(),
+    (
+      await apiGet(request, `/api/boards/${crypto.randomUUID()}/cards/${card.id}/comments`)
+    ).status(),
   ).toBe(404)
   const remove = { type: 'comment.delete', cardId: card.id, id: recent.items[0].id } as const
   await change(remove)
-  expect((await request.post(url, { data: remove })).status()).toBe(404)
+  expect((await apiPost(request, url, { data: remove })).status()).toBe(404)
   expect((await snapshot()).cards[0]).toMatchObject({ commentCount: 31, version: 1 })
   await change({ type: 'card.delete', id: card.id })
-  expect((await request.get(path)).status()).toBe(404)
+  expect((await apiGet(request, path)).status()).toBe(404)
 })
 
 test('completing a card sinks it below the open work and reopening lifts it back', async ({
