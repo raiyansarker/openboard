@@ -1,6 +1,6 @@
 import { expect, required, test } from './fixtures'
 
-test('share persists public viewing and keeps guest roles local', async ({
+test('share persists public viewing and manages guest roles independently', async ({
   page,
   initial,
   snapshot,
@@ -50,9 +50,15 @@ test('share persists public viewing and keeps guest roles local', async ({
   await page.reload()
   await trigger.click()
   await expect(viewing).toBeChecked()
+  await expect(role).toHaveText('Editor')
   await viewing.click()
   await expect(viewing).not.toBeChecked()
   expect((await snapshot()).board.publicId).toBeNull()
+  await expect(role).toHaveText('Editor')
+  await popup.getByRole('button', { name: 'Copy guest link' }).click()
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /\/shared\/[a-f0-9-]{36}$/)
+  await popup.getByRole('button', { name: 'Remove alex@example.com' }).click()
+  await popup.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(role).toHaveCount(0)
   await page.mouse.click(8, 8)
   await expect(popup).toHaveCount(0)
@@ -142,6 +148,12 @@ test('signed-out readers see published content only, including photos, until rev
     await expect(page.getByRole('heading', { name: initial.board.title })).toBeVisible()
     await expect(page.getByText('View only')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Share board' })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Find cards' }).click()
+    const filter = page.getByRole('searchbox', { name: 'Find cards' })
+    await expect(filter).toBeFocused()
+    await filter.fill('Missing card')
+    await expect(page.getByRole('button', { name: 'Published card' })).toHaveCount(0)
+    await filter.press('Escape')
     await page.getByRole('button', { name: 'Published card' }).click()
     await expect(page.getByText('Shared discussion')).toBeVisible()
     await expect(page.getByRole('textbox')).toHaveCount(0)
@@ -182,6 +194,15 @@ test('a member cannot publish a board', async ({ browser, url, initial, snapshot
     await page.goto(`/b/${initial.board.id}`)
     await page.getByRole('button', { name: 'Share board' }).click()
     await expect(page.getByRole('switch', { name: 'Public viewing' })).toBeDisabled()
+    await expect(page.getByLabel('Guest email')).toHaveCount(0)
+    expect((await member.request.get(url + '/guests')).status()).toBe(403)
+    expect(
+      (
+        await member.request.post(url + '/guests', {
+          data: { type: 'invite', email: 'other@example.com', role: 'editor' },
+        })
+      ).status(),
+    ).toBe(403)
     expect(
       (await member.request.post(url, { data: { type: 'board.publish', enabled: true } })).status(),
     ).toBe(403)

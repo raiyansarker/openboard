@@ -30,8 +30,9 @@ test('My work groups personal assignments and links to the right card across boa
     expect(second.ok()).toBe(true)
     await page.setViewportSize({ width: 320, height: 740 })
     await page.goto('/')
+    await page.getByRole('button', { name: 'Workspace tools' }).click()
     await page
-      .getByRole('navigation', { name: 'Organization', exact: true })
+      .getByRole('navigation', { name: 'Workspace actions' })
       .getByRole('link', { name: 'My work' })
       .click()
     await expect(page.getByRole('heading', { name: 'My work' })).toBeVisible()
@@ -60,11 +61,20 @@ test('My work groups personal assignments and links to the right card across boa
     await expect(page.getByRole('button', { name: 'Pick a location', exact: true })).toBeFocused()
     await page.goBack()
     await expect(page).toHaveURL('/work')
-    await page.getByRole('button', { name: 'Mark Pick a location complete' }).click()
+    const notice = page.getByRole('main').getByRole('status')
+    // Back updates the URL before the board's identically named button unmounts.
+    await page
+      .getByRole('region', { name: 'Overdue' })
+      .getByRole('button', { name: 'Mark Pick a location complete' })
+      .click()
+    await expect(notice).toHaveText('Pick a location marked complete.')
     await expect(link).toHaveCount(0)
-    await page.getByRole('button', { name: /Completed \d/ }).click()
+    const completed = page.getByRole('button', { name: /Completed [1-9]/ })
+    await completed.click()
+    await expect(completed).toHaveAttribute('aria-pressed', 'true')
     await expect(link).toBeVisible()
     await page.getByRole('button', { name: 'Mark Pick a location incomplete' }).click()
+    await expect(notice).toHaveText('Pick a location marked incomplete.')
     await expect(link).toHaveCount(0)
     expect((await snapshot()).cards.find((card) => card.id === assigned.id)).toMatchObject({
       completed: false,

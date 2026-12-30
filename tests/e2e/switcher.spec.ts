@@ -21,9 +21,7 @@ test('the centered pill grows around each picker and returns to its original bou
       .poll(() =>
         page.evaluate(() => {
           const surface = document.querySelector('.switcher-shell')?.getBoundingClientRect()
-          const content = document
-            .querySelector('.switcher nav')
-            ?.getBoundingClientRect()
+          const content = document.querySelector('.switcher nav')?.getBoundingClientRect()
           return (
             !!surface &&
             !!content &&

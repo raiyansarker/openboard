@@ -157,6 +157,8 @@ test('quick entry, navigation and keyboard moves keep focus on the active item',
   await expect
     .poll(async () => (await snapshot()).cards.map((c) => c.title))
     .toEqual(['Bravo', 'Alpha'])
+  // D1 can confirm the write before the client has unlocked the next move.
+  await expect(page.getByRole('status').filter({ hasText: 'Alpha moved in To do.' })).toHaveCount(1)
   await expect(a).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(button(page, 'In progress')).toBeFocused()
@@ -167,6 +169,9 @@ test('quick entry, navigation and keyboard moves keep focus on the active item',
   await expect
     .poll(async () => (await snapshot()).cards.find((c) => c.title === 'Bravo')?.listId)
     .toBe(initial.lists[1]?.id)
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Bravo moved in In progress.' }),
+  ).toHaveCount(1)
   await expect(b).toBeFocused()
   await page.keyboard.press('m')
   await expect(page.getByRole('dialog', { name: 'Move card' })).toBeVisible()
@@ -192,6 +197,7 @@ test.describe('touch controls', () => {
     await page.locator('[data-status=live]').waitFor({ state: 'attached' })
     const main = page.getByRole('main')
     const width = await main.evaluate((node) => node.scrollWidth)
+    expect(await main.evaluate((node) => node.clientWidth)).toBeLessThan(width)
     const handle = button(page, 'To do')
     const start = required((await handle.boundingBox()) ?? undefined)
     const session = await page.context().newCDPSession(page)

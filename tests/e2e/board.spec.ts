@@ -81,7 +81,8 @@ test('two independent browsers edit, move and resync without refreshing', async 
     'Check small screens',
   )
   await button(peer, 'Move card').click()
-  await peer.getByLabel('Destination list').selectOption({ label: 'In progress' })
+  await peer.getByRole('combobox', { name: 'Destination list' }).click()
+  await peer.getByRole('option', { name: 'In progress' }).click()
   await button(peer, 'Move card').click()
   const doing = page.getByRole('region', { name: 'In progress' })
   await expect(doing.getByText('Test prototype')).toBeVisible()
@@ -163,7 +164,8 @@ test('create a blank board, add lists and cards, reorder, filter and delete', as
     await page.getByRole('menuitem', { name: 'Move left' }).click()
     await expect(page.getByRole('region').first()).toHaveAccessibleName('Waiting')
     await button(page, 'Filter cards').click()
-    await page.getByLabel('Completion').selectOption({ label: 'Complete' })
+    await page.getByRole('combobox', { name: 'Completion' }).click()
+    await page.getByRole('option', { name: 'Complete', exact: true }).click()
     await button(page, 'Apply filters').click()
     await expect(button(page, 'Look me up')).toHaveCount(0)
     await button(page, 'Clear filters').click()
@@ -207,7 +209,8 @@ test('phone layout has a collapsible rail and usable card editor', async ({
     true,
   )
   await button(page, 'Move card').click()
-  await page.getByLabel('Destination list').selectOption({ label: 'Done' })
+  await page.getByRole('combobox', { name: 'Destination list' }).click()
+  await page.getByRole('option', { name: 'Done', exact: true }).click()
   await button(page, 'Move card').click()
   await expect.poll(async () => (await snapshot()).cards[0]?.listId).toBe(initial.lists[3]?.id)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
@@ -407,8 +410,8 @@ test('a presence card follows the pointer and names the person behind it', async
 test('four people online collapse to two chips and a count', async ({ page, initial, browser }) => {
   const sessions = [
     '.wrangler/test-state/peer.json',
-    '.wrangler/test-state/links.json',
-    '.wrangler/test-state/directory.json',
+    '.wrangler/test-state/links-presence.json',
+    '.wrangler/test-state/directory-presence.json',
   ]
   const extra = []
   for (const storageState of sessions) {
@@ -482,7 +485,7 @@ test('board design applies from settings and paints every viewer', async ({
       ),
     )
     .toContain('/covers/bloom.svg')
-  await page.getByRole('link', { name: 'Back to board' }).click()
+  await page.getByRole('link', { name: 'Back to board', exact: true }).click()
   await button(page, 'All boards').click()
   await expect(page.locator('img[src="/covers/bloom.svg"]').first()).toBeVisible()
   // The open board repaints from the socket, without a reload.
