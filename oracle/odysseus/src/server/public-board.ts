@@ -1,166 +1,93 @@
-import { env } from 'cloudflare:workers'
-import { createServerFn } from '@tanstack/react-start'
-import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
-import { and, desc, eq, gt, isNull, lt, or, type SQL } from 'drizzle-orm'
-import { drizzle } from 'drizzle-orm/d1'
-import { z } from 'zod'
-import { coverOf } from '../components/board-design'
-import {
-  boardCovers,
-  boardGuests,
-  boards,
-  cards,
-  comments,
-  lists,
-  organization,
-  user,
-} from '../db/schema'
+import { optional, request } from '../client/http'
 import { id } from '../domain/commands'
-import { resolveDocumentMentions } from '../domain/rich-text'
-import { signedIn } from './auth'
-import { guestScope } from './guest-scope'
+import type { GuestRole } from '../domain/guests'
+import type { BoardList, BoardPattern, BoardTone, Card, Cover } from '../domain/model'
+import type { RichDocument } from '../domain/rich-text'
 
-// Public reads never return a workspace snapshot. Select display fields only,
-// with a fresh publication check in every query (including media and replies).
-export const publicBoard = createServerFn({ method: 'GET' })
-  .validator((key: string) => id.parse(key))
-  .handler(async ({ data }) => {
-    setResponseHeader('Cache-Control', 'no-store')
-    return displayBoard(eq(boards.publicId, data))
-  })
-
-export const guestBoard = createServerFn({ method: 'GET' })
-  .validator((key: string) => id.parse(key))
-  .handler(async ({ data }) => {
-    setResponseHeader('Cache-Control', 'private, no-store')
-    const account = await signedIn(getRequest(), env)
-    if (!account?.user.emailVerified) return null
-    const grant = await drizzle(env.DB)
-      .select({
-        role: boardGuests.role,
-        title: boards.title,
-        invitedBy: user.name,
-        organization: organization.name,
-        userId: boardGuests.userId,
-        expiresAt: boardGuests.expiresAt,
-      })
-      .from(boardGuests)
-      .innerJoin(boards, eq(boards.id, boardGuests.boardId))
-      .innerJoin(organization, eq(organization.id, boards.organizationId))
-      .innerJoin(user, eq(user.id, boardGuests.inviterId))
-      .where(
-        and(
-          eq(boardGuests.id, data),
-          eq(boardGuests.email, account.user.email.toLowerCase()),
-          or(
-            eq(boardGuests.userId, account.user.id),
-            and(isNull(boardGuests.userId), gt(boardGuests.expiresAt, Date.now())),
-          ),
-        ),
-      )
-      .get()
-    if (!grant || (grant.role !== 'viewer' && grant.role !== 'editor')) return null
-    if (!grant.userId)
-      return {
-        kind: 'pending' as const,
-        title: grant.title,
-        invitedBy: grant.invitedBy,
-        organization: grant.organization,
-        role: grant.role,
-        expiresAt: grant.expiresAt,
-      }
-    const snapshot = await displayBoard(guestScope(data, account.user))
-    return snapshot ? { kind: 'accepted' as const, role: grant.role, snapshot } : null
-  })
-
-async function displayBoard(published: SQL) {
-  const db = drizzle(env.DB)
-  const [[board], columns, items] = await db.batch([
-    db
-      .select({
-        id: boards.id,
-        title: boards.title,
-        pattern: boards.pattern,
-        tone: boards.tone,
-        cover: boards.cover,
-        coverVersion: boardCovers.updatedAt,
-      })
-      .from(boards)
-      .leftJoin(boardCovers, eq(boardCovers.boardId, boards.id))
-      .where(published),
-    db
-      .select({ id: lists.id, title: lists.title, icon: lists.icon, color: lists.color })
-      .from(boards)
-      .innerJoin(lists, eq(lists.boardId, boards.id))
-      .where(published)
-      .orderBy(lists.position),
-    db
-      .select({
-        id: cards.id,
-        listId: cards.listId,
-        version: cards.version,
-        title: cards.title,
-        description: cards.description,
-        descriptionDoc: cards.descriptionDoc,
-        commentCount: cards.commentCount,
-        commentsRevision: cards.commentsRevision,
-        labels: cards.labels,
-        cover: cards.cover,
-        photoCover: cards.photoCover,
-        dueDate: cards.dueDate,
-        completed: cards.completed,
-        checklist: cards.checklist,
-      })
-      .from(boards)
-      .innerJoin(cards, eq(cards.boardId, boards.id))
-      .where(published)
-      .orderBy(cards.listId, cards.position),
-  ])
-  if (!board) return null
-  // Derive the fallback picture without serializing the workspace board ID.
-  const { id: _id, ...visible } = board
-  for (const card of items) {
-    if (card.descriptionDoc) card.descriptionDoc = resolveDocumentMentions(card.descriptionDoc)
-  }
-  return { board: { ...visible, cover: coverOf(board) }, columns, items }
+// The public and guest projections describe the same board, so one mapper
+// serves both. Only display fields are present; the API never sends a
+// workspace snapshot to an anonymous or granted reader.
+type Shared = {
+  board: { title: string; pattern: BoardPattern; tone: BoardTone; cover: Cover | null }
+  lists: Pick<BoardList, 'id' | 'title' | 'color' | 'icon'>[]
+  cards: (Omit<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'> &
+    Partial<Pick<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'>>)[]
+}
+type Display = {
+  board: Shared['board'] & { coverVersion: null }
+  columns: Pick<BoardList, 'id' | 'title' | 'color' | 'icon'>[]
+  items: Card[]
+}
+type Comment = {
+  id: string
+  parentId: string | null
+  author: string
+  body: RichDocument
+  revision: number
+  createdAt: number
 }
 
-export const publicComments = createServerFn({ method: 'GET' })
-  .validator((input: { key: string; guest: boolean; cardId: string; before?: number }) =>
-    z
-      .strictObject({
-        key: id,
-        guest: z.boolean(),
-        cardId: id,
-        before: z.int().positive().optional(),
-      })
-      .parse(input),
+function display(shared: Shared): Display {
+  const { board, lists, cards } = shared
+  return {
+    // Media cache busting lives on the authenticated cover endpoint; the public
+    // projection has no version to offer.
+    board: { ...board, coverVersion: null },
+    columns: lists,
+    // A reader never learns who a card belongs to or where it sits, so the
+    // workspace-only fields are filled rather than sent.
+    items: cards.map((card) => ({
+      ...card,
+      boardId: '',
+      position: '',
+      assigneeId: null,
+      photoCover: null,
+      commentsRevision: 0,
+    })),
+  }
+}
+
+export async function publicBoard({ data }: { data: string }) {
+  if (!id.safeParse(data).success) return null
+  const shared = await optional(request<Shared>('/api/public/' + encodeURIComponent(data)))
+  return shared ? display(shared) : null
+}
+
+export async function guestBoard({ data }: { data: string }) {
+  if (!id.safeParse(data).success) return null
+  const grant = await optional(
+    request<
+      | {
+          kind: 'pending'
+          organization: string
+          title: string
+          invitedBy: string
+          role: GuestRole
+          expiresAt: number
+        }
+      | { kind: 'accepted'; role: GuestRole; snapshot: Shared }
+    >('/api/shared/' + encodeURIComponent(data)),
   )
-  .handler(async ({ data }) => {
-    setResponseHeader('Cache-Control', 'no-store')
-    const rows = await drizzle(env.DB)
-      .select({
-        id: comments.id,
-        author: comments.author,
-        body: comments.body,
-        createdAt: comments.createdAt,
-        parentId: comments.parentId,
-        revision: comments.revision,
-      })
-      .from(boards)
-      .innerJoin(cards, eq(cards.boardId, boards.id))
-      .innerJoin(comments, eq(comments.cardId, cards.id))
-      .where(
-        and(
-          data.guest
-            ? guestScope(data.key, (await signedIn(getRequest(), env))?.user)
-            : eq(boards.publicId, data.key),
-          eq(cards.id, data.cardId),
-          data.before ? lt(comments.revision, data.before) : undefined,
-        ),
-      )
-      .orderBy(desc(comments.revision))
-      .limit(30)
-    for (const row of rows) row.body = resolveDocumentMentions(row.body)
-    return rows
-  })
+  if (!grant) return null
+  return grant.kind === 'accepted'
+    ? { kind: 'accepted' as const, role: grant.role, snapshot: display(grant.snapshot) }
+    : grant
+}
+
+export async function publicComments({
+  data,
+}: {
+  data: { key: string; guest: boolean; cardId: string; before?: number }
+}) {
+  const scope = data.guest ? '/api/shared/' : '/api/public/'
+  const query = data.before ? '?before=' + data.before : ''
+  const page = await request<{ items: Comment[] }>(
+    scope +
+      encodeURIComponent(data.key) +
+      '/cards/' +
+      encodeURIComponent(data.cardId) +
+      '/comments' +
+      query,
+  )
+  return page.items
+}
