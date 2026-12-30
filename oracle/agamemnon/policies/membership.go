@@ -37,3 +37,15 @@ func UpdateMember(actor, target models.Membership, role models.Role) auth.Abilit
 func RemoveMember(actor, target models.Membership) auth.Ability[models.User] {
 	return manageMember(actor, target)
 }
+
+func ViewOpenAssignments(actor, target models.Membership) auth.Ability[models.User] {
+	return func(ctx context.Context, user *models.User) error {
+		if err := ViewOrganization(actor)(ctx, user); err != nil {
+			return err
+		}
+		if target.ID == "" || !target.Role.Valid() || target.OrganizationID != actor.OrganizationID {
+			return auth.DenyAsNotFound()
+		}
+		return nil
+	}
+}

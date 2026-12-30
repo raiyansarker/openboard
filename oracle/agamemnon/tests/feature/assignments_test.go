@@ -69,3 +69,46 @@ func TestMembershipRemovalRefreshesAffectedBoardsAndInvalidatesOldEditors(t *tes
 	}
 	owner.PostJSON(path, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertStatus(400)
 }
+
+func TestMyWorkAndTeamAssignmentsUseTheSelectedOrganization(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	elsewhere := createTeam(t, c, "Other")
+	team := createTeam(t, c, "Olympus")
+	peer, member := join(t, c, team, "Hector", "member")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	c.PostJSON(path, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertOK()
+	add := func(title string, due any) boards.Card {
+		return c.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[1].ID, "title": title, "assigneeId": member.MemberID, "dueDate": due}).AssertOK().JSON[frame]().Change.Card
+	}
+	done := add("Done", "2027-01-01")
+	c.PostJSON(path, patch(done, payload{"completed": true})).AssertOK()
+	undated := add("No due date", nil)
+	next := add("Next", "2027-01-04")
+	addCard(t, c, view, "Unassigned")
+	work := peer.GetJSON("/api/work?organizationId=" + team.ID).AssertOK().JSON[boards.Work]()
+	if work.MemberID != member.MemberID || work.OrganizationID != team.ID || len(work.Boards) != 1 || work.Boards[0].ID != view.Board.ID ||
+		len(work.Cards) != 3 || work.Cards[0].ID != next.ID || work.Cards[1].ID != undated.ID || work.Cards[2].ID != done.ID || work.Cards[2].Version != 2 {
+		t.Fatalf("wrong work projection %+v", work)
+	}
+	c.GetJSON("/api/work").AssertOK().AssertJSON(payload{"cards": []any{}, "boards": []any{}})
+	c.GetJSON("/api/work?memberId=" + member.MemberID).AssertStatus(400)
+	members := "/api/organizations/" + team.ID + "/members"
+	open := members + "/" + member.MemberID + "/work"
+	assignments := c.GetJSON(open).AssertOK().JSON[[]boards.AssignedCard]()
+	if len(assignments) != 2 || assignments[0].List != view.Lists[1].Title || assignments[1].BoardID != view.Board.ID {
+		t.Fatalf("wrong open work %+v", assignments)
+	}
+	roster := c.GetJSON(members).AssertOK().JSON[[]struct {
+		OpenCards int `json:"openCards"`
+	}]()
+	if len(roster) != 2 || roster[0].OpenCards != 0 || roster[1].OpenCards != 2 {
+		t.Fatalf("wrong assignment counts %+v", roster)
+	}
+	c.GetJSON(members + "/" + elsewhere.MemberID + "/work").AssertNotFound()
+	c.PostJSON("/api/organizations/"+elsewhere.ID+"/activate", payload{}).AssertNoContent()
+	c.GetJSON(open).AssertNotFound()
+	c.GetJSON("/api/work?organizationId=" + team.ID).AssertStatus(409)
+	c.GetJSON("/api/work").AssertOK().AssertJSON(payload{"cards": []any{}, "boards": []any{}})
+}

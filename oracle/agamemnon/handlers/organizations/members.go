@@ -14,17 +14,20 @@ import (
 )
 
 type person struct {
-	UserID string               `json:"-"`
-	Can    policies.Permissions `json:"can"`
-	ID     string               `json:"id"`
-	Name   string               `json:"name"`
-	Email  string               `json:"email"`
-	Role   models.Role          `json:"role"`
+	OpenCards int                  `json:"openCards"`
+	UserID    string               `json:"-"`
+	Can       policies.Permissions `json:"can"`
+	ID        string               `json:"id"`
+	Name      string               `json:"name"`
+	Email     string               `json:"email"`
+	Role      models.Role          `json:"role"`
 }
 
 func Members(r *web.Request) *web.Response {
 	org, user := r.PathValue("organization"), models.CurrentUser(r)
-	people, err := db.Select[person](r, `SELECT m.id,m.user_id,u.name,u.email,m.role
+	people, err := db.Select[person](r, `SELECT m.id,m.user_id,u.name,u.email,m.role,
+        (SELECT count(*) FROM cards c JOIN boards b ON b.id=c.board_id
+            WHERE c.assignee_id=m.id AND c.completed=0 AND b.organization_id=m.organization_id) AS open_cards
 		FROM memberships m JOIN users u ON u.id=m.user_id
 		JOIN memberships viewer ON viewer.organization_id=m.organization_id
 		WHERE m.organization_id=? AND viewer.user_id=?

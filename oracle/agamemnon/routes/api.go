@@ -34,6 +34,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Post("/invitations/{invitation}/accept", organizations.Accept).Where("invitation", routing.ULID)
 	signed.Post("/invitations/{invitation}/decline", organizations.Decline).Where("invitation", routing.ULID)
 
+	signed.Get("/work", boards.MyWork)
+	teams.Get("/{organization}/members/{member}/work", boards.OpenAssignments)
 	signed.Get("/boards", boards.Index)
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)
