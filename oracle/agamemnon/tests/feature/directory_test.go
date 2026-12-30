@@ -3,6 +3,7 @@ package feature_test
 import (
 	"app/handlers/boards"
 	"app/tests"
+	"go.laravel.com/str"
 	"testing"
 )
 
@@ -60,4 +61,27 @@ func TestDirectoryAndContactsRespectOrganizationBoundaries(t *testing.T) {
 	signIn(t, outsider, "Paris")
 	outsider.GetJSON(roster).AssertNotFound()
 	outsider.GetJSON(path + "/boards").AssertNotFound()
+}
+
+func TestPickerShowsCoversOnlyToMembersWithoutActivatingTeam(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Atlas")
+	team := createTeam(t, c, "First")
+	view := createBoard(t, c, "blank")
+	path := "/api/boards/" + view.Board.ID
+	c.PostJSON(path, payload{"type": "board.design", "cover": "tide"}).AssertOK()
+	upload(t, c, path, payload{"type": "board.cover"}, attached(str.ULID(), picture(t, 8))).AssertOK()
+	other := createTeam(t, c, "Second")
+	picker := "/api/organizations/" + team.ID + "/boards"
+	cover := picker + "/" + view.Board.ID + "/cover"
+	c.GetJSON(picker).AssertOK().AssertJSON([]payload{{"cover": "tide"}}).AssertDontSee("revision")
+	c.Get(cover).AssertStatus(302)
+	c.Get("/api/organizations/" + other.ID + "/boards/" + view.Board.ID + "/cover").AssertNotFound()
+	c.Get(path + "/cover").AssertNotFound()
+	if activeTeam(t, c).ID != other.ID {
+		t.Fatal("preview activated organization")
+	}
+	outsider := c.NewBrowser()
+	signIn(t, outsider, "Paris")
+	outsider.Get(cover).AssertNotFound()
 }

@@ -86,15 +86,22 @@ func Contacts(r *web.Request) *web.Response {
 	return result(people, err)
 }
 
-// Browsing a different team's board titles never switches the session.
+type pickerBoard struct {
+	ID           string  `json:"id"`
+	Title        string  `json:"title"`
+	Cover        *string `json:"cover"`
+	CoverVersion *int64  `json:"coverVersion"`
+}
+
+// Browsing another team's boards and thumbnails never switches the session.
 func Picker(r *web.Request) *web.Response {
-	var items []BoardSummary
+	var items []pickerBoard
 	err := db.Transaction(r, func(ctx context.Context) error {
 		viewer, err := pickerMembership(ctx, r)
 		if err != nil {
 			return err
 		}
-		items, err = db.Select[BoardSummary](ctx, "SELECT id,title FROM boards WHERE organization_id=? ORDER BY updated_at DESC,id DESC", viewer.OrganizationID)
+		items, err = db.Select[pickerBoard](ctx, "SELECT id,title,cover,cover_version FROM boards WHERE organization_id=? ORDER BY updated_at DESC,id DESC", viewer.OrganizationID)
 		return err
 	})
 	return result(items, err)
@@ -109,4 +116,18 @@ func pickerMembership(ctx context.Context, r *web.Request) (models.Membership, e
 		return models.Membership{}, err
 	}
 	return viewer, nil
+}
+
+func PickerCover(r *web.Request) *web.Response {
+	return imageResponse(r, func(ctx context.Context, r *web.Request) (Board, error) {
+		viewer, err := pickerMembership(ctx, r)
+		if err != nil {
+			return Board{}, err
+		}
+		board, err := db.SelectOne[Board](ctx, "SELECT id,organization_id FROM boards WHERE id=? AND organization_id=?", r.PathValue("board"), viewer.OrganizationID)
+		if err != nil {
+			return Board{}, err
+		}
+		return board, auth.Authorize(ctx, policies.ViewBoard(viewer, board.OrganizationID))
+	}, "cover", "")
 }
