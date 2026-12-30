@@ -20,25 +20,18 @@ func ViewBoard(actor models.Membership, organizationID string) auth.Ability[mode
 	}
 }
 
-// New commands have no grant until explicitly added here. An owner is
-// subject to the same tenant boundary and the same command allowlist.
+// A board write needs the tenant boundary and a grant from the permission
+// table. Commands nobody granted are denied, so adding a command to the parser
+// cannot silently open it to every member.
 func ChangeBoard(actor models.Membership, organizationID, action string) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
 		if err := ViewBoard(actor, organizationID)(ctx, user); err != nil {
 			return err
 		}
-		switch action {
-		case "board.rename", "board.design", "board.assign", "board.cover", "board.cover.remove",
-			"list.create", "list.update", "list.move",
-			"card.create", "card.update", "card.move", "card.delete", "comment.create", "comment.react":
-			return nil
-		case "board.publish":
-			return ManageSharing(actor, organizationID)(ctx, user)
-		case "board.delete", "list.delete":
-			return manager(actor)(ctx, user)
-		default:
+		if !Can(actor.Role, Permission(action)) {
 			return auth.Deny("This board action has no permission grant.")
 		}
+		return nil
 	}
 }
 

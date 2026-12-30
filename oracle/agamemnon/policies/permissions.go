@@ -7,6 +7,83 @@ import (
 	"go.laravel.com/auth"
 )
 
+// A Permission names one board write. Every command the write endpoint accepts
+// has an entry in grant, so an action nobody granted is denied rather than
+// allowed by omission. Comment removal is deliberately absent because it
+// depends on who wrote the comment, not on the caller's role.
+type Permission string
+
+const (
+	BoardRename      Permission = "board.rename"
+	BoardDesign      Permission = "board.design"
+	BoardAssign      Permission = "board.assign"
+	BoardCover       Permission = "board.cover"
+	BoardCoverRemove Permission = "board.cover.remove"
+	BoardPublish     Permission = "board.publish"
+	BoardDelete      Permission = "board.delete"
+	ListCreate       Permission = "list.create"
+	ListUpdate       Permission = "list.update"
+	ListMove         Permission = "list.move"
+	ListDelete       Permission = "list.delete"
+	CardCreate       Permission = "card.create"
+	CardUpdate       Permission = "card.update"
+	CardMove         Permission = "card.move"
+	CardDelete       Permission = "card.delete"
+	CommentCreate    Permission = "comment.create"
+	CommentReact     Permission = "comment.react"
+)
+
+// grant records the least privileged role each permission requires. Membership
+// is ranked, so an owner inherits every admin and member grant.
+var grant = map[Permission]models.Role{
+	BoardRename:      models.Member,
+	BoardDesign:      models.Member,
+	BoardAssign:      models.Member,
+	BoardCover:       models.Member,
+	BoardCoverRemove: models.Member,
+	BoardPublish:     models.Admin,
+	BoardDelete:      models.Admin,
+	ListCreate:       models.Member,
+	ListUpdate:       models.Member,
+	ListMove:         models.Member,
+	ListDelete:       models.Admin,
+	CardCreate:       models.Member,
+	CardUpdate:       models.Member,
+	CardMove:         models.Member,
+	CardDelete:       models.Member,
+	CommentCreate:    models.Member,
+	CommentReact:     models.Member,
+}
+
+func rank(role models.Role) int {
+	switch role {
+	case models.Owner:
+		return 3
+	case models.Admin:
+		return 2
+	case models.Member:
+		return 1
+	}
+	return 0
+}
+
+// Can reports whether a role holds a permission. An unknown role or a
+// permission with no grant is denied.
+func Can(role models.Role, permission Permission) bool {
+	least, ok := grant[permission]
+	return ok && rank(role) >= rank(least)
+}
+
+// Granted lists every permission and the role it requires, so callers and tests
+// can enumerate the vocabulary instead of restating it.
+func Granted() map[Permission]models.Role {
+	all := make(map[Permission]models.Role, len(grant))
+	for permission, least := range grant {
+		all[permission] = least
+	}
+	return all
+}
+
 type Permissions map[string]bool
 
 // Evaluate computes display hints only. A mutation always authorizes
