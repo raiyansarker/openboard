@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { boardCommand } from '../src/domain/commands'
-import { fromPlainText, plainText, type RichDocument, type RichNode } from '../src/domain/rich-text'
+import {
+  fromPlainText,
+  plainText,
+  mentionIds,
+  resolveDocumentMentions,
+  type RichDocument,
+  type RichNode,
+} from '../src/domain/rich-text'
 import { documentInput } from '../src/domain/validate-document'
 
 describe('rich text', () => {
@@ -34,6 +41,41 @@ describe('rich text', () => {
       ],
     }
     expect(plainText(documentInput.parse(doc))).toEqual('First phrase\nSecond\nTask\nAnother task')
+  })
+
+  it('keeps mention text searchable and strips identities from shared or stale documents', () => {
+    const doc = documentInput.parse({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'mention', attrs: { memberId: 'peer', name: 'Maya Chen' } },
+            { type: 'text', text: ' please review' },
+          ],
+        },
+      ],
+    })
+    expect(mentionIds(doc)).toEqual(['peer'])
+    expect(plainText(doc)).toBe('@Maya Chen please review')
+    expect(resolveDocumentMentions(doc, new Map([['peer', 'Maya Chen']]))).toEqual(doc)
+    const visible = resolveDocumentMentions(doc)
+    expect(plainText(visible)).toBe(plainText(doc))
+    expect(JSON.stringify(visible)).not.toContain('memberId')
+    expect(resolveDocumentMentions(doc, new Map([['peer', 'Another person']]))).toEqual(visible)
+    expect(
+      documentInput.safeParse({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'mention', attrs: { memberId: 'peer', name: 'Maya', email: 'extra' } },
+            ],
+          },
+        ],
+      }).success,
+    ).toBe(false)
   })
 
   it('accepts a cleared description and rejects whitespace-only comments', () => {

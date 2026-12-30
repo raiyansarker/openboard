@@ -14,6 +14,7 @@ const board = {
   cover: null,
   coverVersion: null,
   publicId: null,
+  assigneeId: null,
 } as const
 const list = {
   id: crypto.randomUUID(),
