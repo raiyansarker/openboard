@@ -1,11 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
+import { boardInbox } from '../server/invitations'
 import { Users } from './icons'
 import { Button, buttonStyle } from './ui'
 
 export function InvitationInbox() {
   const [pending, setPending] = useState<{ id: string; organizationName: string }[]>([])
+  const [boards, setBoards] = useState<Awaited<ReturnType<typeof boardInbox>>>([])
   const [problem, setProblem] = useState('')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -16,8 +18,12 @@ export function InvitationInbox() {
       if (loading) return
       loading = true
       try {
-        const result = await authClient.organization.listUserInvitations()
+        const [result, shared] = await Promise.all([
+          authClient.organization.listUserInvitations(),
+          boardInbox(),
+        ])
         if (!active) return
+        setBoards(shared)
         if (result.error) {
           if (result.error.status === 403) {
             setPending([])
@@ -43,7 +49,7 @@ export function InvitationInbox() {
       window.removeEventListener('online', refresh)
     }
   }, [attempt])
-  if (!pending.length && !problem) return null
+  if (!pending.length && !problem && !boards.length) return null
   return (
     <section aria-label="Your invitations" className="mb-5 space-y-2">
       {problem && (
@@ -57,6 +63,25 @@ export function InvitationInbox() {
           </Button>
         </p>
       )}
+      {boards.map((board) => (
+        <div
+          key={board.id}
+          className="flex items-center gap-3 rounded-2xl border border-violet-200 bg-violet-50 p-3 text-left"
+        >
+          <Users className="text-accent" size={18} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium text-accent" title={board.organization}>
+              {board.accepted ? 'Shared with you' : 'Board invitation'} · {board.role}
+              {' · '}
+              {board.organization}
+            </p>
+            <p className="truncate font-semibold">{board.title}</p>
+          </div>
+          <Link to="/shared/$key" params={{ key: board.id }} className={buttonStyle('secondary')}>
+            {board.accepted ? 'Open board' : 'Review'}
+          </Link>
+        </div>
+      ))}
       {pending.map((inv) => (
         <div
           key={inv.id}

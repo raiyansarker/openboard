@@ -6,7 +6,18 @@ import { useOperation } from '../components/primitives'
 import { Button } from '../components/ui'
 
 export const Route = createFileRoute('/invitations/$invitationId')({
-  head: () => ({ meta: [{ title: 'Organization invitation · OpenBoard' }] }),
+  headers: () => ({
+    'Cache-Control': 'private, no-store',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+  }),
+  head: () => ({
+    meta: [
+      { title: 'Organization invitation · OpenBoard' },
+      { name: 'robots', content: 'noindex, nofollow' },
+      { name: 'referrer', content: 'no-referrer' },
+    ],
+  }),
   component: InvitationPage,
 })
 
@@ -38,6 +49,8 @@ function Invitation({ id }: { id: string }) {
               ? 'Use the verified email address on the invitation.'
               : 'This invitation has expired or is no longer available.',
           )
+        } else if (result.data.role !== 'member' && result.data.role !== 'admin') {
+          setProblem('Ask an owner or admin for a new member or admin invitation.')
         } else setInvite(result.data)
       })
       .catch(() => {
@@ -68,12 +81,7 @@ function Invitation({ id }: { id: string }) {
           <p className="wrap-anywhere text-center text-base">
             <strong>{invite.inviterEmail}</strong> invited you to join{' '}
             <strong>{invite.organizationName}</strong> as{' '}
-            {invite.role === 'admin'
-              ? 'an admin'
-              : invite.role === 'owner'
-                ? 'an owner'
-                : 'a member'}
-            .
+            {invite.role === 'admin' ? 'an admin' : 'a member'}.
           </p>
           <div className="flex gap-3">
             <Button variant="secondary" disabled={busy} onClick={() => respond(false)}>
