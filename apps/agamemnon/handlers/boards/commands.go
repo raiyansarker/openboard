@@ -85,18 +85,26 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		board.Title = cmd.Title
 		change = map[string]any{"kind": "board.update"}
 	case "list.create":
+		key, err := position(ctx, board.ID, "", "", "")
+		if err != nil {
+			return event{}, err
+		}
 		if cmd.Icon == "" {
 			cmd.Icon = "none"
 		}
 		list, err := db.SelectOne[List](ctx, `INSERT INTO lists(board_id,title,color,icon,position)
- VALUES (?,?,?,?,?) RETURNING *`, board.ID, cmd.Title, cmd.Color, cmd.Icon, position(board.Revision))
+ VALUES (?,?,?,?,?) RETURNING *`, board.ID, cmd.Title, cmd.Color, cmd.Icon, key)
 		if err != nil {
 			return event{}, err
 		}
 		change = map[string]any{"kind": "list.put", "list": list}
 	case "card.create":
+		key, err := position(ctx, board.ID, cmd.ListID, "", "")
+		if err != nil {
+			return event{}, err
+		}
 		card, err := db.SelectOne[Card](ctx, `INSERT INTO cards(board_id,list_id,title,position)
- SELECT board_id,id,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`, cmd.Title, position(board.Revision), board.ID, cmd.ListID)
+ SELECT board_id,id,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`, cmd.Title, key, board.ID, cmd.ListID)
 		if err != nil {
 			return event{}, err
 		}

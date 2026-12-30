@@ -1,7 +1,6 @@
 package boards
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -20,7 +19,3 @@ func (c command) valid() bool {
 	}
 	return false
 }
-
-// Append-only positions sort after the template's a0…a3 keys.
-// The prefix t denotes a 20-digit integer in fractional-indexing.
-func position(revision int64) string { return fmt.Sprintf("t%020d", revision) }

@@ -7,6 +7,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.12.0
 	go.laravel.com v0.7.0
+	roci.dev/fracdex v0.0.0-20241211175510-82d7df79e312
 )
 
 require (

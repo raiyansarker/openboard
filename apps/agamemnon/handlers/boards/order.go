@@ -1,0 +1,42 @@
+package boards
+
+import (
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+	"roci.dev/fracdex"
+)
+
+// All callers hold the board's write lock. A position is relative to the
+// current neighbors, so concurrent insertions never renumber other items.
+func position(ctx context.Context, board, list, moving, before string) (string, error) {
+	from := " FROM lists WHERE board_id=?"
+	args := []any{board}
+	if list != "" {
+		from = " FROM cards WHERE board_id=? AND list_id=?"
+		args = append(args, list)
+	}
+	if moving != "" {
+		from += " AND id<>?"
+		args = append(args, moving)
+	}
+	right := ""
+	if before != "" {
+		var err error
+		right, err = db.SelectOne[string](ctx, "SELECT coalesce((SELECT position"+from+" AND id=?),'')", append(args, before)...)
+		if err != nil {
+			return "", err
+		}
+		if right == "" {
+			return "", web.Errorf(409, "The destination changed. Choose a new position.")
+		}
+		from += " AND position<?"
+		args = append(args, right)
+	}
+	left, err := db.SelectOne[string](ctx, "SELECT coalesce((SELECT position"+from+" ORDER BY position DESC LIMIT 1),'')", args...)
+	if err != nil {
+		return "", err
+	}
+	return fracdex.KeyBetween(left, right)
+}
