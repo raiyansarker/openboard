@@ -1,0 +1,7 @@
+{
+  "name": "agamemnon",
+  "private": true,
+  "scripts": {
+    "dev": "go run . serve"
+  }
+}

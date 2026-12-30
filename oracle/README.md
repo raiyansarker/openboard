@@ -13,19 +13,27 @@ cd oracle/agamemnon
 [ -f .env ] || go run . key:generate
 ```
 
-Set `DATABASE_URL=sqlite:storage/database.sqlite` and configure at least one sign-in provider in `.env`. Use `SESSION_DRIVER=database` and `SESSION_TABLE=sessions` on the same connection as the workspace tables. Register the corresponding callback URL with the provider. Keep secrets out of the frontend.
+Use `DATABASE_URL=sqlite:storage/database.sqlite`, `SESSION_DRIVER=database` and `SESSION_TABLE=sessions` in `.env`. Apply the migrations and start the API on port 8000.
+
+```sh
+go run . migrate
+go run . serve
+```
+
+If you use the [Laravel Go CLI](https://github.com/laravel/cli/blob/main/README.md), `laravel dev` runs the same API server. The CLI calls `npm run dev`. The small `package.json` in `agamemnon` keeps npm from picking up the old Worker’s Vite script in the repository root. No npm install or frontend process is needed. If your shell finds the PHP installer first, use `~/.laravel/bin/laravel dev` or the Go command above.
+
+Check `http://127.0.0.1:8000/api/version` for a JSON response. The API handles board WebSockets on this same port.
+
+## Optional browser sign-in
+
+Configure at least one sign-in provider in `.env` to log in. The example callback URLs use Odysseus’s separate development proxy. Use the origin registered with your provider for `APP_URL` and the corresponding redirect URI. Keep secrets out of the frontend.
 
 | Credentials | Local callback |
 | --- | --- |
 | GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | http://localhost:5173/api/auth/google/callback |
 | GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | http://localhost:5173/api/auth/github/callback |
 
-Use your deployed HTTPS origin for APP_URL, GOOGLE_REDIRECT_URI and GITHUB_REDIRECT_URI outside development. Run migrations against the new database and start the API on port 8000.
-
-```sh
-go run . migrate
-go run . serve
-```
+Use your deployed HTTPS origin for `APP_URL`, `GOOGLE_REDIRECT_URI` and `GITHUB_REDIRECT_URI` outside development.
 
 ## Verify the backend
 
