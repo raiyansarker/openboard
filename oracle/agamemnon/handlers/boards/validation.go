@@ -57,6 +57,12 @@ func (cmd *command) parse(o object) bool {
 		return false
 	}
 	switch cmd.Type {
+	case "board.delete":
+		return len(o) == 0
+	case "list.delete", "card.delete":
+		if !o.id("id", &cmd.ID) {
+			return false
+		}
 	case "board.rename":
 		if !o.title(&cmd.Title, 100) {
 			return false

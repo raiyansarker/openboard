@@ -78,8 +78,27 @@ func Update(r *web.Request) *web.Response {
 }
 
 func apply(ctx context.Context, board Board, cmd command) (event, error) {
+	if (cmd.Type == "board.delete" || cmd.Type == "list.delete") && !board.Role.Manager() {
+		return event{}, web.Errorf(403, "Only owners and admins can delete lists or boards.")
+	}
 	var change map[string]any
 	switch cmd.Type {
+	case "board.delete":
+		// The board owns its history and socket leases. Deleting it removes
+		// those rows too, so this final receipt only goes to the caller.
+		_, err := db.Exec(ctx, "DELETE FROM boards WHERE id=?", board.ID)
+		board.Revision++
+		return event{"change", board, map[string]any{"kind": "board.delete"}}, err
+	case "list.delete", "card.delete":
+		sql := "DELETE FROM cards WHERE board_id=? AND id=? RETURNING id"
+		if cmd.Type == "list.delete" {
+			sql = "DELETE FROM lists WHERE board_id=? AND id=? RETURNING id"
+		}
+		id, err := db.SelectOne[string](ctx, sql, board.ID, cmd.ID)
+		if err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": cmd.Type, "id": id}
 	case "board.rename":
 		board.Title = cmd.Title
 		change = map[string]any{"kind": "board.update"}
