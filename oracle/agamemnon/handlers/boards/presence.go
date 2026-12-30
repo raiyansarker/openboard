@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"app/models"
 	"app/workspace"
 
 	"go.laravel.com/db"
@@ -13,7 +14,7 @@ import (
 type liveSession struct {
 	board      string
 	session    string
-	user       string
+	user       *models.User
 	lifetime   time.Duration
 	connection string
 }
@@ -29,7 +30,7 @@ func (s *liveSession) join(ctx context.Context) error {
 		SELECT ?,b.id,m.id,?,unixepoch()+60 FROM boards b
 		JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id
 		WHERE b.id=? AND m.last_activity>? RETURNING id`,
-		str.ULID(), s.session, s.session, s.user, s.board, time.Now().Add(-s.lifetime))
+		str.ULID(), s.session, s.session, s.user.ID, s.board, time.Now().Add(-s.lifetime))
 	return err
 }
 
@@ -48,17 +49,19 @@ func (s liveSession) leave(ctx context.Context) {
 }
 
 type roomState struct {
-	Revision int64
-	MemberID string
-	Role     string
-	People   string
+	Revision       int64
+	MemberID       string
+	Role           models.Role
+	OrganizationID string
+	ViewerID       string
+	People         string
 }
 
 // Read only names and membership IDs. A user's browser tabs share one person.
 // Both access and attendance are read at the same database snapshot.
 func (s liveSession) room(ctx context.Context) (roomState, error) {
 	cutoff := time.Now().Add(-s.lifetime)
-	return db.SelectOne[roomState](ctx, `SELECT b.revision,viewer.id AS member_id,viewer.role,
+	return db.SelectOne[roomState](ctx, `SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
 		(SELECT json_group_array(json_object('id',p.id,'name',p.name)) FROM (
 			SELECT DISTINCT m.id,u.name
 			FROM board_connections c
@@ -73,5 +76,5 @@ func (s liveSession) room(ctx context.Context) (roomState, error) {
 		FROM boards b JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
 		JOIN board_connections mine ON mine.board_id=b.id AND mine.member_id=viewer.id
 		WHERE mine.id=? AND mine.expires_at>unixepoch() AND viewer.last_activity>?`,
-		cutoff, s.session, s.user, s.connection, cutoff)
+		cutoff, s.session, s.user.ID, s.connection, cutoff)
 }

@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 
+	"app/policies"
 	"app/services"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
@@ -59,8 +61,8 @@ func Update(r *web.Request) *web.Response {
 }
 
 func apply(ctx context.Context, board Board, cmd command) (event, error) {
-	if (cmd.Type == "board.delete" || cmd.Type == "list.delete") && !board.Role.Manager() {
-		return event{}, web.Errorf(403, "Only owners and admins can delete lists or boards.")
+	if err := auth.Authorize(ctx, policies.ChangeBoard(board.actor(), board.OrganizationID, cmd.Type)); err != nil {
+		return event{}, err
 	}
 	var change map[string]any
 	switch cmd.Type {
@@ -142,6 +144,8 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 			return event{}, err
 		}
 		change = map[string]any{"kind": "card.put", "card": card}
+	default:
+		return event{}, web.Errorf(400, "Unsupported board command.")
 	}
 	board.Revision++
 	board.UpdatedAt = date.Now(ctx).UnixMilli()

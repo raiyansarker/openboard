@@ -11,7 +11,9 @@ import (
 	"unicode/utf16"
 
 	"app/models"
+	"app/policies"
 	"app/workspace"
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/str"
@@ -20,6 +22,7 @@ import (
 
 type Board struct {
 	OrganizationID string      `json:"-"`
+	ViewerID       string      `json:"-"`
 	MemberID       string      `json:"-"`
 	Role           models.Role `json:"-"`
 	ID             string      `json:"id"`
@@ -43,11 +46,11 @@ type List struct {
 	Position string `json:"position"`
 }
 type Snapshot struct {
-	OrganizationID string            `json:"organizationId"`
-	Access         models.Membership `json:"access"`
-	Board          Board             `json:"board"`
-	Lists          []List            `json:"lists"`
-	Cards          []Card            `json:"cards"`
+	OrganizationID string `json:"organizationId"`
+	Access         Access `json:"access"`
+	Board          Board  `json:"board"`
+	Lists          []List `json:"lists"`
+	Cards          []Card `json:"cards"`
 }
 
 func problem(status int, message string) *web.Response {
@@ -76,30 +79,24 @@ func validTitle(title string, max int) bool {
 	return title != "" && !strings.ContainsRune(title, 0) && len(utf16.Encode([]rune(title))) <= max
 }
 
-type membership struct {
-	MemberID       string
-	OrganizationID string
-	Role           models.Role
-}
-
 // A browser session can switch organizations in another tab. Guard both
 // directory reads and board creation with the ID the form was rendered for.
-func directory(ctx context.Context, r *web.Request) (membership, error) {
+func directory(ctx context.Context, r *web.Request) (models.Membership, error) {
 	type selection struct {
 		OrganizationID *string `json:"organizationId"`
 	}
 	query, err := r.Query[selection]()
 	if err != nil || query.OrganizationID != nil && !validID(*query.OrganizationID) {
-		return membership{}, web.Errorf(400, "Invalid organization.")
+		return models.Membership{}, web.Errorf(400, "Invalid organization.")
 	}
-	viewer, err := db.SelectOne[membership](ctx, `SELECT id AS member_id,role,organization_id FROM (`+workspace.Current+`) selected`, r.Session().ID(), models.CurrentUser(r).ID)
+	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`, r.Session().ID(), models.CurrentUser(r).ID)
 	if err != nil {
-		return membership{}, err
+		return models.Membership{}, err
 	}
 	if query.OrganizationID != nil && !strings.EqualFold(*query.OrganizationID, viewer.OrganizationID) {
-		return membership{}, web.Errorf(409, "The active organization changed. Review your selection and try again.")
+		return models.Membership{}, web.Errorf(409, "The active organization changed. Review your selection and try again.")
 	}
-	return viewer, nil
+	return viewer, auth.Authorize(ctx, policies.ViewOrganization(viewer))
 }
 
 func Index(r *web.Request) *web.Response {
@@ -122,13 +119,20 @@ func Organization(r *web.Request) *web.Response {
 		return problem(404, "Board not found.")
 	}
 	type team struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
+		MemberID string      `json:"-"`
+		UserID   string      `json:"-"`
+		Role     models.Role `json:"-"`
+		ID       string      `json:"id"`
+		Name     string      `json:"name"`
 	}
-	org, err := db.SelectOne[team](r, `SELECT o.id,o.name FROM boards b
+	org, err := db.SelectOne[team](r, `SELECT o.id,o.name,m.id AS member_id,m.user_id,m.role FROM boards b
         JOIN organizations o ON o.id=b.organization_id
         JOIN memberships m ON m.organization_id=o.id
         WHERE b.id=? AND m.user_id=?`, r.PathValue("board"), models.CurrentUser(r).ID)
+	if err == nil {
+		actor := models.Membership{ID: org.MemberID, UserID: org.UserID, Role: org.Role, OrganizationID: org.ID}
+		err = auth.Authorize(r, policies.ViewBoard(actor, org.ID))
+	}
 	return result(org, err)
 }
 
@@ -148,6 +152,9 @@ func Store(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
+		if err := auth.Authorize(ctx, policies.CreateBoard(viewer)); err != nil {
+			return err
+		}
 		now := time.Now().UnixMilli()
 		board, err := db.SelectOne[Board](ctx, `INSERT INTO boards (id,organization_id,title,created_at,updated_at)
             VALUES (?,?,?,?,?) RETURNING *`, str.ULID(), viewer.OrganizationID, title, now, now)
@@ -156,7 +163,10 @@ func Store(r *web.Request) *web.Response {
 		}
 		snapshot.Board = board
 		snapshot.OrganizationID = viewer.OrganizationID
-		snapshot.Access = models.Membership{ID: viewer.MemberID, Role: viewer.Role}
+		snapshot.Access, err = accessFor(ctx, models.CurrentUser(r), viewer)
+		if err != nil {
+			return err
+		}
 		if template == "blank" {
 			return nil
 		}
@@ -181,9 +191,13 @@ func listsFor(ctx context.Context, boardID string) ([]List, error) {
 }
 
 func scoped(ctx context.Context, r *web.Request) (Board, error) {
-	return db.SelectOne[Board](ctx, `SELECT b.*,viewer.id AS member_id,viewer.role FROM boards b
+	board, err := db.SelectOne[Board](ctx, `SELECT b.*,viewer.id AS member_id,viewer.user_id AS viewer_id,viewer.role FROM boards b
         JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id WHERE b.id=?`,
 		r.Session().ID(), models.CurrentUser(r).ID, r.PathValue("board"))
+	if err != nil {
+		return Board{}, err
+	}
+	return board, auth.Authorize(ctx, policies.ViewBoard(board.actor(), board.OrganizationID))
 }
 
 func Show(r *web.Request) *web.Response {
@@ -198,7 +212,10 @@ func Show(r *web.Request) *web.Response {
 		}
 		snapshot.Board = board
 		snapshot.OrganizationID = board.OrganizationID
-		snapshot.Access = models.Membership{ID: board.MemberID, Role: board.Role}
+		snapshot.Access, err = accessFor(ctx, models.CurrentUser(r), board.actor())
+		if err != nil {
+			return err
+		}
 		snapshot.Lists, err = listsFor(ctx, board.ID)
 		if err != nil {
 			return err

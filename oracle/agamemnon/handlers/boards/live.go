@@ -10,10 +10,12 @@ import (
 
 	"app/live"
 	"app/models"
+	"app/policies"
 	"app/services"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -41,7 +43,7 @@ func Live(r *web.Request) *web.Response {
 		return result(nil, err)
 	}
 
-	actor := liveSession{board: id, user: models.CurrentUser(r).ID, session: r.Session().ID(), lifetime: config.From(r).Session.Lifetime}
+	actor := liveSession{board: id, user: models.CurrentUser(r), session: r.Session().ID(), lifetime: config.From(r).Session.Lifetime}
 	hub := services.From(r).Live
 	return web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		// The default policy accepts only a matching browser origin.
@@ -55,7 +57,8 @@ func Live(r *web.Request) *web.Response {
 		ctx := conn.CloseRead(base)
 		err = actor.stream(ctx, conn, hub, params.Since)
 		var missing *db.NotFoundError
-		if errors.As(err, &missing) {
+		var denial *auth.Denial
+		if errors.As(err, &missing) || errors.As(err, &denial) {
 			conn.Close(websocket.StatusPolicyViolation, "Board access ended")
 		} else if err != nil && ctx.Err() == nil {
 			conn.Close(websocket.StatusInternalError, "Reconnect to the board")
@@ -106,8 +109,16 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 			return err
 		}
 
-		if next.Role != previous.Role {
-			if err := send(ctx, conn, map[string]any{"type": "access", "memberId": next.MemberID, "role": next.Role}); err != nil {
+		viewer := models.Membership{ID: next.MemberID, Role: next.Role, UserID: next.ViewerID, OrganizationID: next.OrganizationID}
+		if err := auth.AuthorizeFor(ctx, s.user, policies.ViewBoard(viewer, next.OrganizationID)); err != nil {
+			return err
+		}
+		if next.Role != previous.Role || next.MemberID != previous.MemberID {
+			access, err := accessFor(ctx, s.user, viewer)
+			if err != nil {
+				return err
+			}
+			if err := send(ctx, conn, map[string]any{"type": "access", "memberId": access.ID, "role": access.Role, "can": access.Can}); err != nil {
 				return err
 			}
 		}

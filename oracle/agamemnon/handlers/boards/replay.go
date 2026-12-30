@@ -44,7 +44,7 @@ func (s liveSession) reconcile(ctx context.Context, conn *websocket.Conn, cursor
 		JOIN board_connections c ON c.member_id=viewer.id AND c.board_id=b.id
 		WHERE c.id=? AND viewer.last_activity>? AND c.expires_at>unixepoch()
 			AND e.revision>? AND e.revision<=? ORDER BY e.revision`,
-		s.session, s.user, s.connection, time.Now().Add(-s.lifetime), *cursor, current)
+		s.session, s.user.ID, s.connection, time.Now().Add(-s.lifetime), *cursor, current)
 	if err != nil {
 		return err
 	}

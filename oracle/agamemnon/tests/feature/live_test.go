@@ -16,6 +16,7 @@ import (
 )
 
 type frame struct {
+	Can      map[string]bool     `json:"can"`
 	Type     string              `json:"type"`
 	MemberID string              `json:"memberId"`
 	Role     string              `json:"role"`

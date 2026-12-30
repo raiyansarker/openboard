@@ -18,5 +18,3 @@ type Membership struct {
 	UserID         string `json:"-"`
 	OrganizationID string `json:"-"`
 }
-
-func (role Role) Manager() bool { return role == Owner || role == Admin }
