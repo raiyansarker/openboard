@@ -36,7 +36,7 @@ func Live(r *web.Request) *web.Response {
 		Since *int64 `json:"since"`
 	}
 	params, err := r.Query[query]()
-	if err != nil || (params.Since != nil && *params.Since < 0) {
+	if err != nil || !optionalQuery(r, "since", params.Since) || (params.Since != nil && *params.Since < 0) {
 		return problem(400, "Invalid board revision.")
 	}
 	if _, err := scoped(r, r); err != nil {

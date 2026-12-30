@@ -86,7 +86,7 @@ func directory(ctx context.Context, r *web.Request) (models.Membership, error) {
 		OrganizationID *string `json:"organizationId"`
 	}
 	query, err := r.Query[selection]()
-	if err != nil || query.OrganizationID != nil && !validID(*query.OrganizationID) {
+	if err != nil || !optionalQuery(r, "organizationId", query.OrganizationID) || query.OrganizationID != nil && !validID(*query.OrganizationID) {
 		return models.Membership{}, web.Errorf(400, "Invalid organization.")
 	}
 	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`, r.Session().ID(), models.CurrentUser(r).ID)

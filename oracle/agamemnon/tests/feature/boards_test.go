@@ -142,3 +142,18 @@ func TestBoardRequestsEnforceTheCommandShape(t *testing.T) {
 	c.PostJSON(path, payload{"type": "board.rename", "title": strings.Repeat("x", 129<<10)}).AssertStatus(413)
 	c.AssertDatabaseCount("boards", 1).AssertDatabaseCount("board_events", 0)
 }
+
+func TestExplicitBoardGuardsNeverFallBackToAnUnguardedRequest(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Hector")
+	team := createTeam(t, c, "Troy")
+	board := createBoard(t, c, "blank").Board
+	for _, query := range []string{"organizationId=", "organizationId=wrong", "organizationId=" + team.ID + "&organizationId=" + team.ID} {
+		c.GetJSON("/api/boards?" + query).AssertStatus(400)
+		c.PostJSON("/api/boards?"+query, payload{"title": "Wrong board"}).AssertStatus(400)
+	}
+	for _, query := range []string{"since=", "since=invalid", "since=0&since=2", "since=-1"} {
+		c.WithHeader("Origin", "http://localhost").GetJSON("/api/boards/" + board.ID + "/live?" + query).AssertStatus(400)
+	}
+	c.AssertDatabaseCount("boards", 1)
+}
