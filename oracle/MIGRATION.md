@@ -69,6 +69,21 @@ Rebuild expectation: `submit` must thread the created card back so
 `submit(open)` collapsed to `submit()`, and `save('open')` was removed with it.
 Restore alongside `new-card.tsx`.
 
+## Progress
+
+Landed so far, each verified by typecheck against the original frontend:
+
+- `client/http.ts` and `client/id.ts` — the transport floor and ULID generator.
+- `server/queries.ts` — all eleven exports call Agamemnon with their original
+  names and shapes, so no component or route changed. Typecheck went from 80 to
+  79 errors with none outside `server/`, `db/`, `server.ts` and `client/api.ts`.
+
+Shape decisions worth keeping: a directory preview carries `publicId: null`
+because the key belongs to the sharing panel, and `boardSnapshot` fetches it from
+`GET /sharing` only when the board is published. Cards orphaned by a departing
+assignee cannot exist — `assignee_id` is `ON DELETE SET NULL` — so there is no
+former-member bucket to serve.
+
 ## Rebuild order
 
 Nothing builds until the Worker entry and Drizzle are gone, so this is the
