@@ -38,11 +38,11 @@ func (s liveSession) reconcile(ctx context.Context, conn *websocket.Conn, cursor
 
 	read, cancel := context.WithTimeout(ctx, liveTimeout)
 	defer cancel()
-	changes, err := db.Select[storedChange](read, `SELECT e.revision,e.payload::text AS payload
+	changes, err := db.Select[storedChange](read, `SELECT e.revision,e.payload
 		FROM board_events e JOIN boards b ON b.id=e.board_id
 		JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
 		JOIN board_connections c ON c.member_id=viewer.id AND c.board_id=b.id
-		WHERE c.id=? AND viewer.last_activity>? AND c.expires_at>now()
+		WHERE c.id=? AND viewer.last_activity>? AND c.expires_at>unixepoch()
 			AND e.revision>? AND e.revision<=? ORDER BY e.revision`,
 		s.session, s.user, s.connection, time.Now().Add(-s.lifetime), *cursor, current)
 	if err != nil {
