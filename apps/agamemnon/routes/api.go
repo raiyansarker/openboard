@@ -7,6 +7,7 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
@@ -35,6 +36,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)
 	signed.Get("/boards/{board}/live", boards.Live)
+	signed.Get("/boards/{board}/organization", boards.Organization)
 	signed.Post("/boards/{board}", boards.Update)
 }
 
@@ -46,5 +48,6 @@ func version(*web.Request) *web.Response {
 type private struct{}
 
 func (private) Handle(r *web.Request, next web.Next) *web.Response {
-	return next(r).WithHeader("Cache-Control", "private, no-store")
+	// Membership and session decisions must see writes from other requests.
+	return next(r.WithContext(db.Writer(r.Context()))).WithHeader("Cache-Control", "private, no-store")
 }
