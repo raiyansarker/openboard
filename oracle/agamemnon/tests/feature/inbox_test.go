@@ -2,12 +2,10 @@ package feature_test
 
 import (
 	"app/tests"
-	"context"
 	"fmt"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"testing"
-	"time"
 )
 
 type inboxResult struct {
@@ -129,34 +127,4 @@ func TestInAppNotificationsUseVerifiedMentionsAndNewAssignments(t *testing.T) {
 	peer.GetJSON(inbox).AssertJSON(payload{"unread": 1})
 	c.PostJSON(path, payload{"type": "board.delete"}).AssertOK()
 	peer.GetJSON(inbox).AssertJSON(payload{"unread": 0})
-}
-
-func TestLiveInboxOnlySendsInvalidationsToTheCurrentMembership(t *testing.T) {
-	owner, base := tests.Server(t)
-	signIn(t, owner, "Athena")
-	team := createTeam(t, owner, "Olympus")
-	peer, member := join(t, owner, team, "Hector", "member")
-	view := createBoard(t, owner, "blank")
-	path := "/api/inbox/live?member=" + member.MemberID
-	owner.GetJSON(path).AssertForbidden()
-	owner.WithHeader("Origin", base).GetJSON(path).AssertStatus(409)
-	socket := connect(t, peer, base, path)
-	changed := func() {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		defer cancel()
-		if _, body, err := socket.Read(ctx); err != nil || string(body) != "changed" {
-			t.Fatalf("inbox signal %q, %v", body, err)
-		}
-	}
-	changed()
-	owner.PostJSON("/api/boards/"+view.Board.ID, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertOK()
-	changed()
-	feed := peer.GetJSON("/api/notifications?member=" + member.MemberID).AssertOK().JSON[inboxResult]()
-	if feed.Unread != 1 {
-		t.Fatal("expected a committed notification")
-	}
-	peer.PostJSON("/api/notifications/read", payload{"member": member.MemberID, "through": feed.Items[0].CreatedAt}).AssertNoContent()
-	changed()
-	createTeam(t, peer, "Troy")
-	closedForPolicy(t, socket)
 }

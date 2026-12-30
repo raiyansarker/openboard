@@ -4,49 +4,15 @@ import (
 	"context"
 	"slices"
 
-	"app/live"
 	"app/models"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 )
 
-// Notification rows share the board transaction. Only wake readers once
-// that transaction has committed, and never send private content over a hub.
-type inboxes map[string]struct{}
-
-func (targets inboxes) notify(hub *live.Hub) {
-	for id := range targets {
-		hub.Notify("inbox:" + id)
-	}
-}
-
-func (targets inboxes) affected(ctx context.Context, boardID string, cmd command) error {
-	query := "SELECT DISTINCT recipient_id FROM notifications WHERE board_id=?"
-	args := []any{boardID}
-	switch cmd.Type {
-	case "board.delete", "board.rename":
-	case "list.delete":
-		query += " AND card_id IN (SELECT id FROM cards WHERE list_id=?)"
-		args = append(args, cmd.ID)
-	case "card.update", "card.delete":
-		if _, changed := cmd.Fields["title"]; cmd.Type == "card.update" && !changed {
-			return nil
-		}
-		query += " AND card_id=?"
-		args = append(args, cmd.ID)
-	case "comment.delete":
-		query += " AND comment_id=?"
-		args = append(args, cmd.ID)
-	default:
-		return nil
-	}
-	ids, err := db.Select[string](ctx, query, args...)
-	for _, id := range ids {
-		targets[id] = struct{}{}
-	}
-	return err
-}
+// Notification rows share the board transaction. The inbox is polled, so a
+// write only has to commit its rows; nothing is pushed to another reader.
+type inboxes struct{}
 
 type activity struct {
 	board, actor, name, kind string
@@ -75,7 +41,6 @@ func (targets inboxes) record(ctx context.Context, a activity) error {
 		if err != nil {
 			return err
 		}
-		targets[id] = struct{}{}
 	}
 	return nil
 }

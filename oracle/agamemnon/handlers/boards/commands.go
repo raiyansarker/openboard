@@ -63,7 +63,6 @@ func Update(r *web.Request) *web.Response {
 	})
 	if err == nil {
 		services.From(r).Live.Notify(updated.Board.ID)
-		cmd.inboxes.notify(services.From(r).Live)
 	}
 	return result(updated, err)
 }
@@ -81,9 +80,6 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 		ability = policies.DeleteComment(board.actor(), board.OrganizationID, author)
 	}
 	if err := auth.Authorize(ctx, ability); err != nil {
-		return event{}, err
-	}
-	if err := cmd.inboxes.affected(ctx, board.ID, cmd); err != nil {
 		return event{}, err
 	}
 	var change map[string]any

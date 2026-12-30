@@ -101,7 +101,6 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 				return err
 			}
 			hub.Notify(s.board)
-			targets.notify(hub)
 			continue
 		case <-wake:
 		case <-tick.C:

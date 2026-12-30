@@ -150,7 +150,6 @@ func Respond(r *web.Request) *web.Response {
 	})
 	if err == nil && edited != "" {
 		services.From(r).Live.Notify(edited)
-		response.command.inboxes.notify(services.From(r).Live)
 	}
 	return result(map[string]bool{"ok": true}, err)
 }
