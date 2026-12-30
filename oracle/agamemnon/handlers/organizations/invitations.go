@@ -9,6 +9,7 @@ import (
 	"app/services"
 	"app/workspace"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"go.laravel.com/validation"
@@ -42,7 +43,7 @@ const offers = `SELECT i.id,i.email,i.role,i.expires_at,o.name AS organization_n
 	JOIN organizations o ON o.id=i.organization_id
 	JOIN memberships issuer ON issuer.id=i.inviter_id AND issuer.role IN ('admin','owner')
 	JOIN users u ON u.id=issuer.user_id
-	WHERE i.expires_at>CURRENT_TIMESTAMP`
+	WHERE i.expires_at>?`
 
 func Invitations(r *web.Request) *web.Response {
 	org := r.PathValue("organization")
@@ -56,7 +57,7 @@ func Invitations(r *web.Request) *web.Response {
 	}
 	rows, err := db.Select[invitation](r, offers+` AND i.organization_id=? AND EXISTS (
 		SELECT 1 FROM memberships WHERE organization_id=i.organization_id AND user_id=?
-		AND role IN ('owner','admin')) ORDER BY i.expires_at,i.id`, org, user)
+		AND role IN ('owner','admin')) ORDER BY i.expires_at,i.id`, date.Now(r), org, user)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -81,11 +82,12 @@ func Invite(r *web.Request) *web.Response {
 		if exists {
 			return &web.Error{Status: 409, Message: "This person is already a member."}
 		}
-		if _, err = db.Exec(ctx, "DELETE FROM invitations WHERE organization_id=? AND expires_at<=CURRENT_TIMESTAMP", org); err != nil {
+		now := date.Now(ctx)
+		if _, err = db.Exec(ctx, "DELETE FROM invitations WHERE organization_id=? AND expires_at<=?", org, now); err != nil {
 			return err
 		}
-		_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role)
-			VALUES (?,?,?,?,?)`, str.ULID(), org, actor.ID, input.Email, input.Role)
+		_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role,expires_at)
+			VALUES (?,?,?,?,?,?)`, str.ULID(), org, actor.ID, input.Email, input.Role, now.Add(48*time.Hour))
 		if db.IsUniqueViolation(err) {
 			return &web.Error{Status: 409, Message: "An invitation is already pending for this email."}
 		}
@@ -106,7 +108,7 @@ func Revoke(r *web.Request) *web.Response {
 func Inbox(r *web.Request) *web.Response {
 	rows, err := db.Select[invitation](r, offers+` AND i.email=(
 		SELECT lower(email) FROM users WHERE id=? AND email_verified_at IS NOT NULL)
-		ORDER BY i.expires_at,i.id`, models.CurrentUser(r).ID)
+		ORDER BY i.expires_at,i.id`, date.Now(r), models.CurrentUser(r).ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -127,13 +129,13 @@ func respond(r *web.Request, accept bool) *web.Response {
 			Role           models.Role
 		}
 		offer, err := db.SelectOne[grant](ctx, `DELETE FROM invitations
-            WHERE id=? AND expires_at>CURRENT_TIMESTAMP
+            WHERE id=? AND expires_at>?
             AND email=(SELECT lower(email) FROM users WHERE id=? AND email_verified_at IS NOT NULL)
             AND EXISTS (
                 SELECT 1 FROM memberships WHERE id=invitations.inviter_id
                 AND organization_id=invitations.organization_id AND role IN ('admin','owner')
             )
-            RETURNING organization_id,role`, id, user)
+            RETURNING organization_id,role`, id, date.Now(ctx), user)
 		if err != nil || !accept {
 			return err
 		}
