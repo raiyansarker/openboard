@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"app/models"
+	"app/services"
 	"app/workspace"
 
 	"go.laravel.com/db"
@@ -147,6 +148,9 @@ func respond(r *web.Request, accept bool) *web.Response {
 	})
 	if err != nil {
 		return web.Fail(err)
+	}
+	if accept {
+		services.From(r).Live.Reauthorize()
 	}
 	return web.NoContent()
 }

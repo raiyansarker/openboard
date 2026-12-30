@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"app/models"
+	"app/services"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -60,6 +61,7 @@ func changeTeam(r *web.Request, change func(context.Context, string, models.Memb
 	if err != nil {
 		return web.Fail(err)
 	}
+	services.From(r).Live.Reauthorize()
 	return web.NoContent()
 }
 

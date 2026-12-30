@@ -12,7 +12,7 @@ import (
 type Services struct{ Live *live.Hub }
 
 func New(env *config.Env, app *laravel.App) Services {
-	return Services{Live: live.New(env.String("LIVE_LISTEN_URL", ""))}
+	return Services{Live: live.New()}
 }
 
 func From(ctx context.Context) *Services {

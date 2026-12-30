@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"app/models"
+	"app/services"
 	"app/workspace"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -78,6 +79,7 @@ func activate(r *web.Request, id, title string) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	services.From(r).Live.Reauthorize()
 	return web.NoContent()
 }
 

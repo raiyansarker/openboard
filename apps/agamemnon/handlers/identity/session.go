@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"app/models"
+	"app/services"
 	"go.laravel.com/auth"
 	"go.laravel.com/auth/social"
 	"go.laravel.com/config"
@@ -124,5 +125,6 @@ func Logout(r *web.Request) *web.Response {
 	if err := auth.LogoutCurrentDevice(r); err != nil {
 		return web.Fail(err)
 	}
+	services.From(r).Live.Reauthorize()
 	return web.NoContent()
 }
