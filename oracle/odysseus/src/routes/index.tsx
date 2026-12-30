@@ -15,7 +15,6 @@ import {
   SettingsIcon,
 } from '../components/icons'
 import { InvitationInbox } from '../components/invitations'
-import { LandingPage } from '../components/landing-page'
 import { Modal } from '../components/primitives'
 import { Input, SearchInput, Button } from '../components/ui'
 import { useNavigationSlots } from '../components/workspace-layout'
@@ -23,27 +22,17 @@ import { listPalette } from '../domain/model'
 import { boardDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/')({
-  head: ({ loaderData }) => ({
-    meta: loaderData
-      ? [{ title: 'Home · OpenBoard' }]
-      : [
-          { title: 'OpenBoard · A shared Kanban board for your team' },
-          {
-            name: 'description',
-            content:
-              'Plan projects on a live Kanban board. Share work with your team, invite guests, and publish a view-only link.',
-          },
-        ],
-  }),
-  loader: ({ context }) => (context.viewer ? boardDirectory() : null),
+  head: () => ({ meta: [{ title: 'Home · OpenBoard' }] }),
+  loader: () => boardDirectory(),
   component: Home,
 })
 
 type GalleryBoard = Awaited<ReturnType<typeof boardDirectory>>[number]
 
 function Home() {
-  const boards = Route.useLoaderData()
-  return boards ? <WorkspaceHome boards={boards} /> : <LandingPage />
+  // The root guard sends anyone who isn't signed in to /login, so this route
+  // only ever renders for a member.
+  return <WorkspaceHome boards={Route.useLoaderData()} />
 }
 
 function WorkspaceHome({ boards }: { boards: GalleryBoard[] }) {

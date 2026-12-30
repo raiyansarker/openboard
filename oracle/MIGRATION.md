@@ -109,6 +109,21 @@ sequence that keeps each step reviewable:
    `panels.tsx` are the original's, and `contracts_test.go` pins the response
    "Add and open" depends on.
 
+## Deliberate changes to the app
+
+These are product decisions, not migration drift. Everything the migration
+touched was kept as the original had it; these are the changes asked for after
+the rewrite.
+
+- **The landing page is gone.** A signed-out visitor now goes straight to sign
+  in. `routes/__root.tsx` already redirected guests to `/login` everywhere else,
+  and one exception kept `/` open so it could show the marketing page. Removing
+  the exception is the whole change: `/` only ever renders the workspace, so
+  `routes/index.tsx` no longer has a signed-out branch or marketing metadata, and
+  `components/landing-page.tsx` is deleted. The prerendered shell is the sign-in
+  screen, so even the first paint without JavaScript lands where a visitor
+  belongs.
+
 ## Origin and transport
 
 The dev server no longer proxies `/api`. Odysseus calls the origin named by
