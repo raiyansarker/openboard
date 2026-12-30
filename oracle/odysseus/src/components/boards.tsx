@@ -5,21 +5,23 @@ import { twMerge } from 'tailwind-merge'
 import { api, errorText } from '../client/api'
 import { authClient } from '../client/auth-client'
 import { navigateResults } from '../client/shortcuts'
+import type { CreateBoardInput } from '../domain/commands'
 import { type Board, listPalette, workflowLists } from '../domain/model'
 import { can } from '../domain/permissions'
 import { pickerBoards } from '../server/queries'
 import { pictureUrl } from './board-design'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Folder, Plus, Users } from './icons'
+import { ArrowLeft, Check, ChevronRight, Folder, Plus, Users } from './icons'
 import { useOperation } from './primitives'
 import { Input, Button, CheckLine, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
-export function NewBoard({ cancel }: { cancel?: () => void }) {
+export function NewBoard({ cancel, destination }: { cancel?: () => void; destination?: string }) {
   const navigate = useNavigate()
   const { organizationId, viewer } = useRouteContext({ from: '__root__' })
-  const canCreate = can(viewer?.role, 'board.create')
+  const target = destination ?? organizationId
   const { data } = authClient.useListOrganizations()
-  const team = data?.find((item) => item.id === organizationId)
+  const team = data?.find((item) => item.id === target)
+  const canCreate = team?.can.createBoard ?? (!destination && can(viewer?.role, 'board.create'))
   const { run, error, busy } = useOperation()
   const [title, setTitle] = useState('')
   const [blank, setBlank] = useState(false)
@@ -28,12 +30,15 @@ export function NewBoard({ cancel }: { cancel?: () => void }) {
       className="gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!canCreate || !title.trim() || !organizationId) return
+        if (!canCreate || !title.trim() || !target) return
         void run(async () => {
-          const { board } = await api.create(
-            { title, template: blank ? 'blank' : 'kanban' },
-            organizationId,
-          )
+          const input: CreateBoardInput = { title, template: blank ? 'blank' : 'kanban' }
+          if (destination) {
+            const { board } = await api.createInOrganization(input, destination)
+            window.location.assign(`/b/${board.id}`)
+            return
+          }
+          const { board } = await api.create(input, target)
           await navigate({ to: '/b/$boardId', params: { boardId: board.id } })
         })
       }}
@@ -81,7 +86,12 @@ export function NewBoard({ cancel }: { cancel?: () => void }) {
       {error}
       <div className="flex items-center justify-end gap-2">
         {cancel && (
-          <Button variant="secondary" onClick={cancel} disabled={busy}>
+          <Button
+            variant="secondary"
+            className="[.switcher-body_&]:bg-none"
+            onClick={cancel}
+            disabled={busy}
+          >
             Cancel
           </Button>
         )}
@@ -124,7 +134,13 @@ export function OrganizationPicker(props: PickerProps) {
   const [selection, setSelection] = useState<string>()
   const selected = selection ?? organizationId
   const [switching, setSwitching] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [browsing, setBrowsing] = useState(false)
+  const form = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (creating && !browsing)
+      form.current?.querySelector<HTMLInputElement>('[data-focus]')?.focus()
+  }, [creating, browsing])
   const back = useRef<HTMLButtonElement>(null)
   const current = useRef<HTMLButtonElement>(null)
   useEffect(() => {
@@ -136,7 +152,7 @@ export function OrganizationPicker(props: PickerProps) {
   return (
     <div
       inert={!present || switching}
-      className="flex min-h-0 flex-col px-2 pt-2 pb-1 sm:flex-row sm:gap-2 sm:px-3 sm:pb-2"
+      className="flex flex-col px-2 pt-2 pb-1 min-h-[min(14rem,45dvh)] sm:flex-row sm:gap-2 sm:px-3 sm:pb-2"
     >
       <div
         className={twMerge(
@@ -158,13 +174,14 @@ export function OrganizationPicker(props: PickerProps) {
                 key={org.id}
                 ref={selected === org.id ? current : undefined}
                 onClick={() => {
+                  if (org.id !== selected) setCreating(false)
                   setSelection(org.id)
                   setBrowsing(false)
                   requestAnimationFrame(() => back.current?.focus({ preventScroll: true }))
                 }}
                 title={org.name}
                 aria-pressed={selected === org.id}
-                className={twMerge(pickerRow, org.id === organizationId && 'bg-white/12')}
+                className={twMerge(pickerRow, org.id === selected && 'bg-white/12')}
               >
                 <Avatar
                   square
@@ -201,11 +218,40 @@ export function OrganizationPicker(props: PickerProps) {
         >
           <ArrowLeft /> Back to organizations
         </button>
-        {active && organizationId ? (
-          <BoardPicker {...props} name={name} organizationId={organizationId} />
+        {creating ? (
+          <div ref={form} className="overflow-y-auto p-3 sm:px-1">
+            <div className="mb-4 flex items-center gap-2">
+              <Button
+                variant="icon"
+                className="-ml-1.5"
+                aria-label="Back to boards"
+                onClick={() => setCreating(false)}
+              >
+                <ArrowLeft size={17} />
+              </Button>
+              <h2 className="font-display text-lg font-bold tracking-tight truncate">
+                New board{name && ` in ${name}`}
+              </h2>
+            </div>
+            <NewBoard
+              destination={active ? undefined : (selected ?? undefined)}
+              cancel={() => setCreating(false)}
+            />
+          </div>
+        ) : active && organizationId ? (
+          <BoardPicker
+            {...props}
+            organizationId={organizationId}
+            create={() => setCreating(true)}
+          />
         ) : (
           selected && (
-            <OtherBoards key={selected} id={selected} name={name} setSwitching={setSwitching} />
+            <OtherBoards
+              key={selected}
+              id={selected}
+              create={() => setCreating(true)}
+              setSwitching={setSwitching}
+            />
           )
         )}
       </div>
@@ -215,11 +261,11 @@ export function OrganizationPicker(props: PickerProps) {
 
 function OtherBoards({
   id,
-  name,
+  create,
   setSwitching,
 }: {
   id: string
-  name?: string
+  create: () => void
   setSwitching: (busy: boolean) => void
 }) {
   const { busy, error, run } = useOperation()
@@ -293,32 +339,31 @@ function OtherBoards({
         </div>
         {items && error && <div className="p-3">{error}</div>}
       </div>
-      {items && (
-        <div className={pickerFooter}>
-          <button
-            type="button"
-            className={twMerge(boardAction, 'justify-between')}
-            onClick={() => activate('/')}
-          >
-            <span className="truncate">Switch to {name}</span>
-            <ArrowRight />
-          </button>
-        </div>
-      )}
+      {items && <CreateBoardAction create={create} />}
     </fieldset>
   )
 }
 
+function CreateBoardAction({ create }: { create: () => void }) {
+  return (
+    <div className={pickerFooter}>
+      <button type="button" className={boardAction} onClick={create}>
+        <Plus size={17} />
+        Create board
+      </button>
+    </div>
+  )
+}
+
 function BoardPicker({
-  name,
+  create,
   organizationId,
   board,
   onClose,
-}: PickerProps & { name?: string; organizationId: string }) {
+}: PickerProps & { create: () => void; organizationId: string }) {
   const present = useIsPresent()
   const [boards, setBoards] = useState<Board[] | undefined>()
   const [error, setError] = useState('')
-  const [creating, setCreating] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const container = useRef<HTMLFieldSetElement>(null)
 
@@ -340,9 +385,9 @@ function BoardPicker({
 
   useEffect(() => {
     if (!present) return
-    const focus = creating ? '[data-focus]' : '[aria-current="page"]'
+    const focus = '[aria-current="page"]'
     container.current?.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true })
-  }, [creating, present])
+  }, [present])
 
   const entries = [board, ...(boards ?? []).filter((item) => item.id !== board.id)]
 
@@ -351,69 +396,43 @@ function BoardPicker({
       ref={container}
       inert={!present}
       aria-hidden={!present}
-      onKeyDown={creating ? undefined : navigateResults}
+      onKeyDown={navigateResults}
       className="flex min-h-0 min-w-0 flex-auto flex-col sm:flex"
     >
-      {creating ? (
-        <div className="overflow-y-auto p-3 sm:px-1">
-          <div className="mb-4 flex items-center gap-2">
-            <Button
-              variant="icon"
-              className="-ml-1.5"
-              aria-label="Back to boards"
-              onClick={() => setCreating(false)}
+      <div className={boardColumn}>
+        <h2 className={twMerge(pickerHeading, 'hidden sm:block')}>Boards</h2>
+        <div className={pickerResults}>
+          {entries.map((entry) => (
+            <Link
+              data-result
+              key={entry.id}
+              title={entry.title}
+              to="/b/$boardId"
+              params={{ boardId: entry.id }}
+              aria-current={entry.id === board.id ? 'page' : undefined}
+              className={pickerRow}
+              onClick={onClose}
             >
-              <ArrowLeft size={17} />
-            </Button>
-            <h2 className="font-display text-lg font-bold tracking-tight truncate">
-              New board{name && ` in ${name}`}
-            </h2>
-          </div>
-          <NewBoard cancel={() => setCreating(false)} />
+              <BoardMark board={entry} className="h-6 w-8 rounded-[7px]" />
+              <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+              {entry.id === board.id && <Check className="text-accent" size={14} />}
+            </Link>
+          ))}
+          {error ? (
+            <p className="px-3 py-2 text-[13px] text-danger" role="alert">
+              {error}{' '}
+              <Button variant="text" onClick={() => setAttempt(attempt + 1)}>
+                Retry
+              </Button>
+            </p>
+          ) : !boards ? (
+            <p className="px-3 py-2 text-[13px] text-muted" role="status">
+              Loading boards…
+            </p>
+          ) : null}
         </div>
-      ) : (
-        <>
-          <div className={boardColumn}>
-            <h2 className={twMerge(pickerHeading, 'hidden sm:block')}>Boards</h2>
-            <div className={pickerResults}>
-              {entries.map((entry) => (
-                <Link
-                  data-result
-                  key={entry.id}
-                  title={entry.title}
-                  to="/b/$boardId"
-                  params={{ boardId: entry.id }}
-                  aria-current={entry.id === board.id ? 'page' : undefined}
-                  className={pickerRow}
-                  onClick={onClose}
-                >
-                  <BoardMark board={entry} className="h-6 w-8 rounded-[7px]" />
-                  <span className="min-w-0 flex-1 truncate">{entry.title}</span>
-                  {entry.id === board.id && <Check className="text-accent" size={14} />}
-                </Link>
-              ))}
-              {error ? (
-                <p className="px-3 py-2 text-[13px] text-danger" role="alert">
-                  {error}{' '}
-                  <Button variant="text" onClick={() => setAttempt(attempt + 1)}>
-                    Retry
-                  </Button>
-                </p>
-              ) : !boards ? (
-                <p className="px-3 py-2 text-[13px] text-muted" role="status">
-                  Loading boards…
-                </p>
-              ) : null}
-            </div>
-          </div>
-          <div className={pickerFooter}>
-            <button type="button" className={boardAction} onClick={() => setCreating(true)}>
-              <Plus size={17} />
-              Create board
-            </button>
-          </div>
-        </>
-      )}
+      </div>
+      <CreateBoardAction create={create} />
     </fieldset>
   )
 }

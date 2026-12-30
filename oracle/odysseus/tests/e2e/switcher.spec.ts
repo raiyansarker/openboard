@@ -1,4 +1,4 @@
-import { expect, required, test } from './fixtures'
+import { apiGet, apiPost, expect, required, state, teamId, test } from './fixtures'
 
 test('the centered pill grows around each picker and returns to its original bounds', async ({
   page,
@@ -100,5 +100,57 @@ test('the account island grows inward and returns focus on Escape', async ({ pag
     await page.keyboard.press('Escape')
     await expect(account).toBeFocused()
     await expect.poll(() => shell.boundingBox()).toEqual(closed)
+  }
+})
+
+test('create a board in another organization directly from the picker', async ({
+  browser,
+  initial,
+}) => {
+  const context = await browser.newContext({ storageState: state('links') })
+  const activate = () => apiPost(context.request, `/api/organizations/${teamId('one')}/activate`)
+  let created: string | undefined
+  try {
+    expect((await activate()).ok()).toBe(true)
+    const page = await context.newPage()
+    await page.goto(`/b/${initial.board.id}`)
+    await page.getByRole('button', { name: /Switch boards/ }).click()
+    const picker = page.getByRole('navigation', { name: 'Boards by organization' })
+    const cedar = picker.getByRole('button', { name: 'Cedar', exact: true })
+    await cedar.click()
+    await expect(cedar).toHaveAttribute('aria-pressed', 'true')
+    await expect(picker.getByText('Switch to Cedar')).toHaveCount(0)
+    const create = picker.getByRole('button', { name: 'Create board', exact: true })
+    await expect(create).toBeVisible()
+    await expect.poll(async () => (await picker.boundingBox())?.height).toBeGreaterThanOrEqual(224)
+    await create.click()
+    await expect(picker.getByLabel('Board name')).toBeFocused()
+    await expect(picker.getByRole('heading', { name: 'New board in Cedar' })).toBeVisible()
+    await picker.getByRole('button', { name: 'Cancel' }).click()
+    expect((await apiGet(context.request, `/api/boards/${initial.board.id}`)).ok()).toBe(true)
+    await create.click()
+    await picker.getByLabel('Board name').fill('Forest plan')
+    const response = page.waitForResponse(
+      (r) =>
+        r.request().method() === 'POST' &&
+        r.url().endsWith(`/organizations/${teamId('four')}/boards`),
+    )
+    await create.click()
+    expect((await response).status()).toBe(201)
+    await page.waitForURL(
+      (url) => url.pathname.startsWith('/b/') && url.pathname !== `/b/${initial.board.id}`,
+    )
+    created = new URL(page.url()).pathname.split('/').pop()
+    const result = await apiGet(context.request, `/api/boards/${created}`)
+    expect(await result.json()).toMatchObject({
+      organizationId: teamId('four'),
+      board: { title: 'Forest plan' },
+    })
+    await expect(page.getByRole('button', { name: /Switch boards/ })).toContainText('Cedar')
+  } finally {
+    if (created)
+      await apiPost(context.request, `/api/boards/${created}`, { data: { type: 'board.delete' } })
+    await activate()
+    await context.close()
   }
 })

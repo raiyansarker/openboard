@@ -14,6 +14,8 @@ export const api = {
     request<Board[]>('/api/boards', undefined, { organizationId }),
   create: (input: CreateBoardInput, organizationId: string) =>
     request<Snapshot>('/api/boards', input, { organizationId }),
+  createInOrganization: (input: CreateBoardInput, organizationId: string) =>
+    request<Snapshot>(`/api/organizations/${organizationId}/boards`, input),
   read: (id: string) => request<Snapshot>(`/api/boards/${id}`),
   change: (id: string, command: Command, files?: PhotoFiles) =>
     request<BoardEvent>(`/api/boards/${id}`, command, { files }),
