@@ -24,7 +24,7 @@ function multipartType(request: Request) {
   )
 }
 
-async function parseJson<T>(
+export async function parseJson<T>(
   request: Request,
   schema: ZodType<T>,
   limit = jsonLimit,

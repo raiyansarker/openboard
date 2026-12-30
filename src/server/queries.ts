@@ -87,6 +87,17 @@ export const boardDirectory = createServerFn({ method: 'GET' }).handler(async ()
 
 // A cross-board list only needs the fields shown in My work. The viewer
 // cannot supply a membership or organization ID to this query.
+export const assignedBoards = createServerFn({ method: 'GET' }).handler(async () => {
+  const access = await requireMembership()
+  return drizzle(env.DB)
+    .select({ id: table.id, title: table.title })
+    .from(table)
+    .where(
+      and(eq(table.assigneeId, access.memberId), eq(table.organizationId, access.organizationId)),
+    )
+    .orderBy(table.title)
+})
+
 export const assignedCards = createServerFn({ method: 'GET' }).handler(async () => {
   const access = await requireMembership()
   return drizzle(env.DB)

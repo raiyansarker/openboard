@@ -1,7 +1,14 @@
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
-import type { BoardEvent, ChatMessage, Participant, RoomMessage, Snapshot } from '../domain/model'
+import type {
+  BoardEvent,
+  ChatMention,
+  ChatMessage,
+  Participant,
+  RoomMessage,
+  Snapshot,
+} from '../domain/model'
 import { can } from '../domain/permissions'
 import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
@@ -221,11 +228,12 @@ export function useBoard(
   )
 
   // Chat rides the same socket: no socket, no message, and the panel says so.
-  const sendChat = useCallback((text: string) => {
+  const sendChat = useCallback((text: string, mentions: ChatMention[]) => {
     const socket = channel.current
-    const trimmed = text.trim()
-    if (!trimmed || socket?.readyState !== WebSocket.OPEN) return false
-    socket.send(JSON.stringify({ type: 'chat', text: trimmed }))
+    if (!text.trim() || socket?.readyState !== WebSocket.OPEN) return false
+    socket.send(
+      JSON.stringify({ type: 'chat', text, mentions: mentions.length ? mentions : undefined }),
+    )
     return true
   }, [])
 
