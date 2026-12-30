@@ -49,25 +49,24 @@ publication key out of every shared payload, so the panel fetches it from
 is one extra round-trip and a new failure mode in exchange for the key never
 being present in a board snapshot.
 
-### `new-card.tsx` — 25 lines — **regression, fix on rebuild**
+### `new-card.tsx` — 25 lines — **resolved by restoring the original**
 
-The original could create a card and open it immediately: an "Add and open"
-button plus `Mod+Enter`. The rewrite deleted the button, the `open` argument and
-the `show({ kind: 'card', id })` call, and dropped the hint from
-`panels.tsx` line 385.
+The rewrite had deleted the "Add and open" button, the `open` argument and the
+`show({ kind: 'card', id })` call, and dropped the hint from `panels.tsx`, because
+the workspace `submit` contract had changed from `(open: boolean) => void` to
+`() => void` and the created card ID stopped being threaded back.
 
-Nothing about Agamemnon prevents it — `api.change` returns a `BoardEvent` whose
-`change.card` carries the new ID. The feature was lost because the workspace
-`submit` contract changed from `(open: boolean) => void` to `() => void` and the
-created card ID stopped being threaded back.
+Nothing about Agamemnon required that. `api.change` returns a `BoardEvent` whose
+`change.card` carries the new ID, and Agamemnon answers `card.create` with
+`{ kind: "card.put", card }`. Restoring the pristine component was therefore the
+whole fix: `new-card.tsx`, `card-composer.tsx` and `panels.tsx` are byte-identical
+to the original again, and `tests/feature/contracts_test.go` now fails if the
+response ever stops carrying the created card.
 
-Rebuild expectation: `submit` must thread the created card back so
-"Add and open" and `Mod+Enter` work as they did originally.
+### `card-composer.tsx` — 14 lines — same resolution
 
-### `card-composer.tsx` — 14 lines — same regression
-
-`submit(open)` collapsed to `submit()`, and `save('open')` was removed with it.
-Restore alongside `new-card.tsx`.
+`submit(open)` and `save('open')` are the original's again, with the same file
+restored.
 
 ## Progress
 
@@ -106,8 +105,9 @@ sequence that keeps each step reviewable:
    `notifications.ts`, `invitations.ts`, `public-board.ts`, `id.ts`, `inbox.ts`.
 5. Point the `../server/*` imports at them — the 25 call-site edits.
 6. Re-apply `domain/permissions.ts` and `client/auth-client.ts`.
-7. Re-apply the three justified components, and rebuild `new-card.tsx` and
-   `card-composer.tsx` with "Add and open" working.
+7. Apply the three justified components. `new-card.tsx`, `card-composer.tsx` and
+   `panels.tsx` are the original's, and `contracts_test.go` pins the response
+   "Add and open" depends on.
 
 ## Email
 
