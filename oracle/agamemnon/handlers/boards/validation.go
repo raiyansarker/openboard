@@ -1,8 +1,8 @@
 package boards
 
 import (
-	"encoding/json"
-	"errors"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 )
@@ -10,42 +10,76 @@ import (
 var colors = strings.Fields("blush peach butter pear mint ice lavender mist pink coral honey lime aqua sky lilac silver rose orange amber grass teal blue violet gray red rust gold green ocean cobalt purple slate berry brick bronze olive pine navy plum charcoal")
 var icons = strings.Fields("none inbox list backlog calendar clock flag play progress empty quarter half threequarter full pause warning lock eye check star heart bookmark tag pin target bolt spark lightbulb bug code rocket chat people edit image globe send home folder box archive coffee trophy")
 
-// Explicit null appends the item. An omitted beforeId is invalid.
-type moveTarget struct {
-	present bool
-	id      string
-}
+// Parsing consumes the keys allowed for each command. Leftover keys,
+// including null or empty fields belonging to another command, are errors.
+type object map[string]jsontext.Value
 
-func (target *moveTarget) UnmarshalJSON(data []byte) error {
-	var id *string
-	if err := json.Unmarshal(data, &id); err != nil {
-		return err
-	}
-	*target = moveTarget{present: true}
-	if id != nil {
-		if !validID(*id) {
-			return errors.New("invalid destination ID")
-		}
-		target.id = strings.ToLower(*id)
-	}
-	return nil
-}
-
-func (c command) valid() bool {
-	if c.Type == "list.move" || c.Type == "card.move" {
-		return validID(c.ID) && c.BeforeID.present && c.Title == "" && c.Color == "" && c.Icon == "" &&
-			((c.Type == "list.move" && c.ListID == "") || (c.Type == "card.move" && validID(c.ListID)))
-	}
-	if c.ID != "" || c.BeforeID.present {
+func (o object) read(key string, dst any) bool {
+	data, ok := o[key]
+	if !ok || data.Kind() == 'n' {
 		return false
 	}
-	switch c.Type {
-	case "board.rename":
-		return validTitle(c.Title, 100) && c.ListID == "" && c.Color == "" && c.Icon == ""
-	case "list.create":
-		return validTitle(c.Title, 100) && c.ListID == "" && slices.Contains(colors, c.Color) && (c.Icon == "" || slices.Contains(icons, c.Icon))
-	case "card.create":
-		return validTitle(c.Title, 240) && validID(c.ListID) && c.Color == "" && c.Icon == ""
+	delete(o, key)
+	return json.Unmarshal(data, dst, json.RejectUnknownMembers(true)) == nil
+}
+
+func (o object) optional(key string, dst any) bool {
+	_, present := o[key]
+	return !present || o.read(key, dst)
+}
+
+func (o object) id(key string, dst *string) bool {
+	if !o.read(key, dst) || !validID(*dst) {
+		return false
 	}
-	return false
+	*dst = strings.ToLower(*dst)
+	return true
+}
+
+func (o object) title(dst *string, max int) bool {
+	if !o.read("title", dst) {
+		return false
+	}
+	*dst = strings.TrimSpace(*dst)
+	return validTitle(*dst, max)
+}
+
+func (o object) before(dst *string) bool {
+	if raw, ok := o["beforeId"]; ok && raw.Kind() == 'n' {
+		delete(o, "beforeId")
+		return true
+	}
+	return o.id("beforeId", dst)
+}
+
+func (cmd *command) parse(o object) bool {
+	if !o.read("type", &cmd.Type) {
+		return false
+	}
+	switch cmd.Type {
+	case "board.rename":
+		if !o.title(&cmd.Title, 100) {
+			return false
+		}
+	case "list.create":
+		cmd.Icon = "none"
+		if !o.title(&cmd.Title, 100) || !o.read("color", &cmd.Color) || !slices.Contains(colors, cmd.Color) ||
+			!o.optional("icon", &cmd.Icon) || !slices.Contains(icons, cmd.Icon) {
+			return false
+		}
+	case "card.create":
+		if !o.id("listId", &cmd.ListID) || !o.title(&cmd.Title, 240) {
+			return false
+		}
+	case "list.move", "card.move":
+		if !o.id("id", &cmd.ID) || !o.before(&cmd.BeforeID) {
+			return false
+		}
+		if cmd.Type == "card.move" && !o.id("listId", &cmd.ListID) {
+			return false
+		}
+	default:
+		return false
+	}
+	return len(o) == 0
 }

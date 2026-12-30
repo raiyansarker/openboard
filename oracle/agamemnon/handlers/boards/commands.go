@@ -1,11 +1,11 @@
 package boards
 
 import (
-	"app/services"
 	"context"
 	"encoding/json"
-	"strings"
-	"time"
+
+	"app/services"
+	"go.laravel.com/date"
 
 	"go.laravel.com/db"
 	"go.laravel.com/str"
@@ -40,15 +40,10 @@ func (c *Card) defaults() {
 }
 
 type command struct {
-	ID       string     `json:"id"`
-	BeforeID moveTarget `json:"beforeId"`
-
-	Type   string `json:"type"`
-	Title  string `json:"title"`
-	ListID string `json:"listId"`
-	Color  string `json:"color"`
-	Icon   string `json:"icon"`
+	Type, ID, ListID, BeforeID string
+	Title, Color, Icon         string
 }
+
 type event struct {
 	Type   string         `json:"type"`
 	Board  Board          `json:"board"`
@@ -59,14 +54,12 @@ func Update(r *web.Request) *web.Response {
 	if !validID(r.PathValue("board")) {
 		return problem(404, "Board not found.")
 	}
-	var cmd command
-	if failure := body(r, &cmd); failure != nil {
+	var input object
+	if failure := body(r, &input); failure != nil {
 		return failure
 	}
-	cmd.ID = strings.ToLower(cmd.ID)
-	cmd.Title = strings.TrimSpace(cmd.Title)
-	cmd.ListID = strings.ToLower(cmd.ListID)
-	if !cmd.valid() {
+	var cmd command
+	if !cmd.parse(input) {
 		return problem(400, "Unsupported or invalid board command.")
 	}
 	var updated event
@@ -91,7 +84,7 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		board.Title = cmd.Title
 		change = map[string]any{"kind": "board.update"}
 	case "list.move", "card.move":
-		key, err := position(ctx, board.ID, cmd.ListID, cmd.ID, cmd.BeforeID.id)
+		key, err := position(ctx, board.ID, cmd.ListID, cmd.ID, cmd.BeforeID)
 		if err != nil {
 			return event{}, err
 		}
@@ -115,9 +108,6 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		if err != nil {
 			return event{}, err
 		}
-		if cmd.Icon == "" {
-			cmd.Icon = "none"
-		}
 		list, err := db.SelectOne[List](ctx, `INSERT INTO lists(id,board_id,title,color,icon,position)
  VALUES (?,?,?,?,?,?) RETURNING *`, str.ULID(), board.ID, cmd.Title, cmd.Color, cmd.Icon, key)
 		if err != nil {
@@ -138,7 +128,7 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		change = map[string]any{"kind": "card.put", "card": card}
 	}
 	board.Revision++
-	board.UpdatedAt = time.Now().UnixMilli()
+	board.UpdatedAt = date.Now(ctx).UnixMilli()
 	updated := event{"change", board, change}
 	data, err := json.Marshal(updated)
 	if err != nil {

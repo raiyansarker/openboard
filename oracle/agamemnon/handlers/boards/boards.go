@@ -2,7 +2,7 @@ package boards
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"mime"
@@ -67,9 +67,7 @@ func body(r *web.Request, input any) *web.Response {
 	if len(data) > limit {
 		return problem(413, "Request too large.")
 	}
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(input) != nil || decoder.Decode(new(any)) != io.EOF {
+	if json.Unmarshal(data, input, json.RejectUnknownMembers(true)) != nil {
 		return problem(400, "Invalid request.")
 	}
 	return nil
@@ -135,15 +133,13 @@ func Organization(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	input := struct {
-		Title    string `json:"title"`
-		Template string `json:"template"`
-	}{Template: "kanban"}
+	var input object
 	if failure := body(r, &input); failure != nil {
 		return failure
 	}
-	input.Title = strings.TrimSpace(input.Title)
-	if !validTitle(input.Title, 100) || (input.Template != "kanban" && input.Template != "blank") {
+	var title string
+	template := "kanban"
+	if !input.title(&title, 100) || !input.optional("template", &template) || len(input) > 0 || (template != "kanban" && template != "blank") {
 		return problem(400, "Invalid board title or template.")
 	}
 	snapshot := Snapshot{Lists: []List{}, Cards: []Card{}}
@@ -154,14 +150,14 @@ func Store(r *web.Request) *web.Response {
 		}
 		now := time.Now().UnixMilli()
 		board, err := db.SelectOne[Board](ctx, `INSERT INTO boards (id,organization_id,title,created_at,updated_at)
-            VALUES (?,?,?,?,?) RETURNING *`, str.ULID(), viewer.OrganizationID, input.Title, now, now)
+            VALUES (?,?,?,?,?) RETURNING *`, str.ULID(), viewer.OrganizationID, title, now, now)
 		if err != nil {
 			return err
 		}
 		snapshot.Board = board
 		snapshot.OrganizationID = viewer.OrganizationID
 		snapshot.Access = models.Membership{ID: viewer.MemberID, Role: viewer.Role}
-		if input.Template == "blank" {
+		if template == "blank" {
 			return nil
 		}
 		_, err = db.Exec(ctx, `INSERT INTO lists(id,board_id,title,color,icon,position) VALUES

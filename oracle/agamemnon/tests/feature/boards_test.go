@@ -115,3 +115,30 @@ func TestInactiveTeamsAndOutsidersCannotReadOrWriteBoards(t *testing.T) {
 	owner.GetJSON(path + "/live").AssertForbidden()
 	owner.WithHeader("Origin", "http://localhost").GetJSON(path + "/live?since=-1").AssertStatus(400)
 }
+
+func TestBoardRequestsEnforceTheCommandShape(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	for _, body := range []payload{
+		{"title": "Launch", "template": nil},
+		{"title": "Launch", "template": "empty"},
+		{"title": "Launch", "organizationId": str.ULID()},
+	} {
+		c.PostJSON("/api/boards", body).AssertStatus(400)
+	}
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	for _, body := range []payload{
+		{"type": "board.rename", "title": "X", "icon": ""},
+		{"type": "board.rename", "Title": "X"},
+		{"type": "list.create", "title": "X", "color": "rose", "icon": nil},
+		{"type": "list.move", "id": view.Lists[0].ID, "beforeId": nil, "listId": nil},
+		{"type": "card.create", "title": "X", "listId": view.Lists[0].ID, "color": ""},
+	} {
+		c.PostJSON(path, body).AssertStatus(400)
+	}
+	c.PostBody(path, "text/plain", []byte("invalid")).AssertStatus(415)
+	c.PostJSON(path, payload{"type": "board.rename", "title": strings.Repeat("x", 129<<10)}).AssertStatus(413)
+	c.AssertDatabaseCount("boards", 1).AssertDatabaseCount("board_events", 0)
+}
