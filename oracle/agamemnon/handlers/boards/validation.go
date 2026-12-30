@@ -90,6 +90,12 @@ func (cmd *command) parse(o object) bool {
 		if !o.id("listId", &cmd.ListID) || !o.title(&cmd.Title, 240) {
 			return false
 		}
+		cmd.Fields = o
+		return true
+	case "card.update":
+		if !o.id("id", &cmd.ID) || !o.read("version", &cmd.Version) || cmd.Version < 1 || !o.read("fields", &cmd.Fields) || len(cmd.Fields) == 0 {
+			return false
+		}
 	case "list.move", "card.move":
 		if !o.id("id", &cmd.ID) || !o.before(&cmd.BeforeID) {
 			return false

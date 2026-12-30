@@ -17,6 +17,8 @@ const historySize = 100
 type command struct {
 	Type, ID, ListID, BeforeID string
 	Title, Color, Icon         string
+	Version                    int64
+	Fields                     object
 }
 
 type event struct {
@@ -117,13 +119,8 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 			return event{}, err
 		}
 		change = map[string]any{"kind": "list.put", "list": list}
-	case "card.create":
-		key, err := position(ctx, board.ID, cmd.ListID, "", "")
-		if err != nil {
-			return event{}, err
-		}
-		card, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,position)
- SELECT ?,board_id,id,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`, str.ULID(), cmd.Title, key, board.ID, cmd.ListID)
+	case "card.create", "card.update":
+		card, err := saveCard(ctx, board, cmd)
 		if err != nil {
 			return event{}, err
 		}
