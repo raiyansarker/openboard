@@ -1,13 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState } from 'react'
 import type { Snapshot } from '../api'
 import type { Submit } from '../board-events'
 import { CardComposer } from './composer'
 import { Edit } from './icons'
 import { AddList } from './list-form'
-import { ListIconGlyph } from './list-icons'
-import { MoveButton, useMovement } from './movement'
-import { listPalette } from './palette'
+import { DragBoard, DraggableCard, DraggableList, ListEnd } from './drag'
+import { useMovement } from './movement'
 import './canvas.css'
 
 export function BoardTitle({ title, submit }: { title: string; submit: Submit }) {
@@ -92,38 +91,22 @@ export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
           </button>
         </div>
       )}
-      <div className="lanes" aria-label="Board lists" role="region">
+      <DragBoard view={view} actions={actions}>
         {view.lists.map((list) => {
           const cards = groups.get(list.id) ?? []
           return (
-            <section
-              key={list.id}
-              className="lane"
-              aria-labelledby={'lane-' + list.id}
-              style={{ '--accent': listPalette[list.color] } as CSSProperties}
-            >
-              <div className="lane-title">
-                <span className="lane-icon">
-                  {list.icon === 'none' ? <span /> : <ListIconGlyph icon={list.icon} size={18} />}
-                </span>
-                <h2 id={'lane-' + list.id}>{list.title}</h2>
-                <span className="lane-count">{cards.length}</span>
-                <MoveButton item={list} actions={actions} />
-              </div>
-              <div className="lane-cards">
-                {cards.map((card) => (
-                  <article key={card.id} className="task">
-                    <span>{card.title}</span>
-                    <MoveButton item={card} actions={actions} />
-                  </article>
-                ))}
-                <CardComposer list={list} submit={submit} />
-              </div>
-            </section>
+            <DraggableList key={list.id} list={list} count={cards.length} actions={actions}>
+              {cards.map((card) => (
+                <DraggableCard key={card.id} card={card} actions={actions} />
+              ))}
+              <CardComposer list={list} submit={submit} />
+            </DraggableList>
           )
         })}
-        <AddList submit={submit} empty={!view.lists.length} />
-      </div>
+        <ListEnd>
+          <AddList submit={submit} empty={!view.lists.length} />
+        </ListEnd>
+      </DragBoard>
     </>
   )
 }

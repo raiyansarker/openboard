@@ -341,3 +341,51 @@
     min-height: 40px;
   }
 }
+.lanes[data-dragging="true"] {
+  scroll-snap-type: none;
+}
+.list-grip {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.list-grip,
+.card-grip {
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.card-grip {
+  flex: 1;
+  align-self: stretch;
+}
+.list-end > * {
+  width: 100%;
+}
+.lanes [data-lifted="true"] {
+  opacity: 0.4;
+}
+.lane[data-append="true"] {
+  box-shadow: 0 0 0 2px #7860bf;
+}
+[data-before-list="true"] {
+  box-shadow: -6px 0 0 -2px #7860bf;
+}
+.lane .task[data-before-card="true"],
+.lane[data-append="true"] .lane-cards > :last-child {
+  box-shadow: 0 -4px 0 -1px #7860bf;
+}
+.drag-copy {
+  background: white;
+  border: 1px solid #b7a9d9;
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 12px 32px #25252327;
+  transform: rotate(-2deg);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  cursor: grabbing;
+}
