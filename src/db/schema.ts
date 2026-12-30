@@ -191,6 +191,7 @@ export const photos = sqliteTable(
 )
 
 export const notificationPreferences = sqliteTable('notification_preferences', {
+  digestZone: text('digest_zone'),
   userId: text('user_id')
     .primaryKey()
     .references(() => user.id, { onDelete: 'cascade' }),
@@ -238,4 +239,40 @@ export const notifications = sqliteTable(
     index('notification_card').on(t.cardId),
     index('notification_comment').on(t.commentId),
   ],
+)
+
+export const boardNotificationSettings = sqliteTable(
+  'board_notification_settings',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    memberId: text('member_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    muteAssignments: integer('mute_assignments', { mode: 'boolean' }).notNull().default(false),
+    muteEmails: integer('mute_emails', { mode: 'boolean' }).notNull().default(false),
+  },
+  (t) => [uniqueIndex('board_preference').on(t.memberId, t.boardId)],
+)
+
+export const activityMail = sqliteTable(
+  'activity_mail',
+  {
+    id: text('id').primaryKey(),
+    recipientId: text('recipient_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    actorName: text('actor_name').notNull(),
+    kind: text('kind', { enum: notificationKinds }).notNull(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    cardId: text('card_id').references(() => cards.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+    digestAt: integer('digest_at').notNull(),
+  },
+  (t) => [index('activity_mail_digest').on(t.digestAt, t.recipientId)],
 )
