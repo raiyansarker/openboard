@@ -1,15 +1,14 @@
 package migrations
 
-import (
-	"context"
-	"go.laravel.com/db"
-)
+import "context"
 
 func createAccounts(ctx context.Context) error {
-	_, err := db.Exec(ctx, `CREATE TABLE accounts (
- provider text NOT NULL CHECK(provider IN ('github','google')),
- subject text NOT NULL,
- user_id bigint NOT NULL REFERENCES users ON DELETE CASCADE,
- PRIMARY KEY(provider,subject), UNIQUE(user_id,provider))`)
-	return err
+	return statements(ctx, `CREATE TABLE accounts (
+        `+primaryID+`,
+        provider TEXT NOT NULL CHECK(provider IN ('github','google')),
+        subject TEXT NOT NULL,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        UNIQUE(provider,subject),
+        UNIQUE(user_id,provider)
+    )`)
 }

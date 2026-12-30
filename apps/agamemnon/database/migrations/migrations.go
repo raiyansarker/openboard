@@ -1,15 +1,36 @@
+// Package migrations builds the SQLite database for Oracle.
 package migrations
 
-import "go.laravel.com/db"
+import (
+	"context"
+
+	"go.laravel.com/db"
+)
+
+// SQLite ignores length limits on varchar. Enforce the lowercase Crockford
+// alphabet used by str.ULID and its 48-bit timestamp at the storage boundary.
+const primaryID = `id TEXT NOT NULL PRIMARY KEY CHECK(
+    length(id)=26 AND substr(id,1,1) GLOB '[0-7]'
+    AND id NOT GLOB '*[^0123456789abcdefghjkmnpqrstvwxyz]*'
+)`
+
+func statements(ctx context.Context, sql ...string) error {
+	for _, statement := range sql {
+		if _, err := db.Exec(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 var All = []db.Migration{
 	{Name: "0001_01_01_000000_create_users_table", Run: createUsersTable},
 	{Name: "0001_01_01_000001_create_sessions_table", Run: createSessionsTable},
 	{Name: "0001_01_01_000002_create_cache_table", Run: createCacheTable},
 	{Name: "0001_01_01_000003_create_jobs_table", Run: createJobsTable},
-	{Name: "2026_12_30_000001_create_workspace", Run: createWorkspace},
-	{Name: "2026_12_30_000002_create_accounts", Run: createAccounts},
-	{Name: "2026_12_30_000003_identify_memberships", Run: identifyMemberships},
-	{Name: "2026_12_30_000004_protect_roster", Run: protectRoster},
+	{Name: "2026_12_30_000001_create_accounts", Run: createAccounts},
+	{Name: "2026_12_30_000002_create_memberships", Run: createMemberships},
+	{Name: "2026_12_30_000003_protect_roster", Run: protectRoster},
+	{Name: "2026_12_30_000004_create_workspace", Run: createWorkspace},
 	{Name: "2026_12_30_000005_live_boards", Run: liveBoards},
 }

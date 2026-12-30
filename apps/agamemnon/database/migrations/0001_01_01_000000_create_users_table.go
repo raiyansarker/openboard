@@ -1,19 +1,16 @@
 package migrations
 
-import (
-	"context"
-
-	"go.laravel.com/schema"
-)
+import "context"
 
 func createUsersTable(ctx context.Context) error {
-	return schema.Create(ctx, "users", func(table *schema.Blueprint) {
-		table.ID()
-		table.String("name")
-		table.String("email").Unique()
-		table.Timestamp("email_verified_at").Nullable()
-		table.String("password")
-		table.RememberToken()
-		table.Timestamps()
-	})
+	return statements(ctx, `CREATE TABLE users (
+        `+primaryID+`,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        email_verified_at DATETIME,
+        password TEXT NOT NULL,
+        remember_token TEXT,
+        created_at DATETIME,
+        updated_at DATETIME
+    )`)
 }
