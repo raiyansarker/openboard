@@ -8,7 +8,7 @@ import (
 	"roci.dev/fracdex"
 )
 
-// All callers hold the board's write lock. A position is relative to the
+// All callers run in an immediate SQLite transaction. A position is relative to the
 // current neighbors, so concurrent insertions never renumber other items.
 func position(ctx context.Context, board, list, moving, before string) (string, error) {
 	from := " FROM lists WHERE board_id=?"

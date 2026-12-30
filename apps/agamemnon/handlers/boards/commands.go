@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
 
@@ -60,12 +61,13 @@ func Update(r *web.Request) *web.Response {
 		return failure
 	}
 	cmd.Title = strings.TrimSpace(cmd.Title)
+	cmd.ListID = strings.ToLower(cmd.ListID)
 	if !cmd.valid() {
 		return problem(400, "Unsupported or invalid board command.")
 	}
 	var updated event
 	err := db.Transaction(r, func(ctx context.Context) error {
-		board, err := scoped(ctx, r, " FOR UPDATE")
+		board, err := scoped(ctx, r)
 		if err != nil {
 			return err
 		}
@@ -92,8 +94,8 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		if cmd.Icon == "" {
 			cmd.Icon = "none"
 		}
-		list, err := db.SelectOne[List](ctx, `INSERT INTO lists(board_id,title,color,icon,position)
- VALUES (?,?,?,?,?) RETURNING *`, board.ID, cmd.Title, cmd.Color, cmd.Icon, key)
+		list, err := db.SelectOne[List](ctx, `INSERT INTO lists(id,board_id,title,color,icon,position)
+ VALUES (?,?,?,?,?,?) RETURNING *`, str.ULID(), board.ID, cmd.Title, cmd.Color, cmd.Icon, key)
 		if err != nil {
 			return event{}, err
 		}
@@ -103,8 +105,8 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		if err != nil {
 			return event{}, err
 		}
-		card, err := db.SelectOne[Card](ctx, `INSERT INTO cards(board_id,list_id,title,position)
- SELECT board_id,id,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`, cmd.Title, key, board.ID, cmd.ListID)
+		card, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,position)
+ SELECT ?,board_id,id,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`, str.ULID(), cmd.Title, key, board.ID, cmd.ListID)
 		if err != nil {
 			return event{}, err
 		}
@@ -121,7 +123,7 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 	if _, err = db.Exec(ctx, "UPDATE boards SET title=?,revision=?,updated_at=? WHERE id=?", board.Title, board.Revision, board.UpdatedAt, board.ID); err != nil {
 		return event{}, err
 	}
-	_, err = db.Exec(ctx, "INSERT INTO board_events(board_id,revision,payload) VALUES (?,?,?::jsonb)", board.ID, board.Revision, string(data))
+	_, err = db.Exec(ctx, "INSERT INTO board_events(id,board_id,revision,payload) VALUES (?,?,?,?)", str.ULID(), board.ID, board.Revision, string(data))
 	if err == nil && board.Revision > historySize {
 		_, err = db.Exec(ctx, "DELETE FROM board_events WHERE board_id=? AND revision<=?", board.ID, board.Revision-historySize)
 	}

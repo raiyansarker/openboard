@@ -37,7 +37,7 @@ func Live(r *web.Request) *web.Response {
 	if err != nil || (params.Since != nil && *params.Since < 0) {
 		return problem(400, "Invalid board revision.")
 	}
-	if _, err := scoped(db.Writer(r), r, ""); err != nil {
+	if _, err := scoped(r, r); err != nil {
 		return result(nil, err)
 	}
 

@@ -14,6 +14,7 @@ import (
 	"app/workspace"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
+	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
 
@@ -77,22 +78,28 @@ func validTitle(title string, max int) bool {
 	return title != "" && !strings.ContainsRune(title, 0) && len(utf16.Encode([]rune(title))) <= max
 }
 
+type membership struct {
+	MemberID       string
+	OrganizationID string
+	Role           models.Role
+}
+
 // A browser session can switch organizations in another tab. Guard both
 // directory reads and board creation with the ID the form was rendered for.
-func directory(ctx context.Context, r *web.Request) (Board, error) {
+func directory(ctx context.Context, r *web.Request) (membership, error) {
 	type selection struct {
 		OrganizationID *string `json:"organizationId"`
 	}
 	query, err := r.Query[selection]()
 	if err != nil || query.OrganizationID != nil && !validID(*query.OrganizationID) {
-		return Board{}, web.Errorf(400, "Invalid organization.")
+		return membership{}, web.Errorf(400, "Invalid organization.")
 	}
-	viewer, err := db.SelectOne[Board](ctx, `SELECT id AS member_id,role,organization_id FROM (`+workspace.Current+` FOR SHARE OF m,s) selected`, r.Session().ID(), models.CurrentUser(r).ID)
+	viewer, err := db.SelectOne[membership](ctx, `SELECT id AS member_id,role,organization_id FROM (`+workspace.Current+`) selected`, r.Session().ID(), models.CurrentUser(r).ID)
 	if err != nil {
-		return Board{}, err
+		return membership{}, err
 	}
 	if query.OrganizationID != nil && !strings.EqualFold(*query.OrganizationID, viewer.OrganizationID) {
-		return Board{}, web.Errorf(409, "The active organization changed. Review your selection and try again.")
+		return membership{}, web.Errorf(409, "The active organization changed. Review your selection and try again.")
 	}
 	return viewer, nil
 }
@@ -146,8 +153,8 @@ func Store(r *web.Request) *web.Response {
 			return err
 		}
 		now := time.Now().UnixMilli()
-		board, err := db.SelectOne[Board](ctx, `INSERT INTO boards (organization_id,title,created_at,updated_at)
-            VALUES (?,?,?,?) RETURNING *`, viewer.OrganizationID, input.Title, now, now)
+		board, err := db.SelectOne[Board](ctx, `INSERT INTO boards (id,organization_id,title,created_at,updated_at)
+            VALUES (?,?,?,?,?) RETURNING *`, str.ULID(), viewer.OrganizationID, input.Title, now, now)
 		if err != nil {
 			return err
 		}
@@ -157,11 +164,14 @@ func Store(r *web.Request) *web.Response {
 		if input.Template == "blank" {
 			return nil
 		}
-		snapshot.Lists, err = db.Select[List](ctx, `WITH initial AS (
- INSERT INTO lists(board_id,title,color,icon,position) VALUES
- (?, 'To do','gray','empty','a0'), (?, 'In progress','orange','half','a1'),
- (?, 'In review','violet','threequarter','a2'), (?, 'Done','green','check','a3')
- RETURNING *) SELECT * FROM initial ORDER BY position`, board.ID, board.ID, board.ID, board.ID)
+		_, err = db.Exec(ctx, `INSERT INTO lists(id,board_id,title,color,icon,position) VALUES
+            (?,?,'To do','gray','empty','a0'), (?,?,'In progress','orange','half','a1'),
+            (?,?,'In review','violet','threequarter','a2'), (?,?,'Done','green','check','a3')`,
+			str.ULID(), board.ID, str.ULID(), board.ID, str.ULID(), board.ID, str.ULID(), board.ID)
+		if err != nil {
+			return err
+		}
+		snapshot.Lists, err = listsFor(ctx, board.ID)
 		return err
 	})
 	if err != nil {
@@ -170,14 +180,14 @@ func Store(r *web.Request) *web.Response {
 	return web.JSON(snapshot).WithStatus(201)
 }
 
-func scoped(ctx context.Context, r *web.Request, lock string) (Board, error) {
-	selection := workspace.Current
-	if lock != "" {
-		selection += " FOR SHARE OF m,s"
-		lock += " OF b"
-	}
+func listsFor(ctx context.Context, boardID string) ([]List, error) {
+	return db.Select[List](ctx, "SELECT * FROM lists WHERE board_id=? ORDER BY position", boardID)
+}
+
+func scoped(ctx context.Context, r *web.Request) (Board, error) {
 	return db.SelectOne[Board](ctx, `SELECT b.*,viewer.id AS member_id,viewer.role FROM boards b
-        JOIN (`+selection+`) viewer ON viewer.organization_id=b.organization_id WHERE b.id=?`+lock, r.Session().ID(), models.CurrentUser(r).ID, r.PathValue("board"))
+        JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id WHERE b.id=?`,
+		r.Session().ID(), models.CurrentUser(r).ID, r.PathValue("board"))
 }
 
 func Show(r *web.Request) *web.Response {
@@ -186,14 +196,14 @@ func Show(r *web.Request) *web.Response {
 	}
 	var snapshot Snapshot
 	err := db.Transaction(r, func(ctx context.Context) error {
-		board, err := scoped(ctx, r, " FOR SHARE")
+		board, err := scoped(ctx, r)
 		if err != nil {
 			return err
 		}
 		snapshot.Board = board
 		snapshot.OrganizationID = board.OrganizationID
 		snapshot.Access = models.Membership{ID: board.MemberID, Role: board.Role}
-		snapshot.Lists, err = db.Select[List](ctx, "SELECT * FROM lists WHERE board_id=? ORDER BY position", board.ID)
+		snapshot.Lists, err = listsFor(ctx, board.ID)
 		if err != nil {
 			return err
 		}
