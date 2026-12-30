@@ -47,7 +47,7 @@ To go straight to a discussion, select the speech bubble on a card. Its count in
 
 Only you can delete your own comments and replies. Deleting a comment keeps its replies as separate comments.
 
-**Chat** opens a full-height sidebar on the right. The background stays in place, and **Share** moves beside chat. Lists and cards keep their width. Scroll horizontally to reach the rest of the board. On narrow screens, chat fills the screen until you close it. Your browser remembers whether you left chat open for each board. Press Enter to send or Shift+Enter for a new line. Closing chat keeps your draft until you leave or reload the board. The button counts incoming messages while chat is closed.
+**Chat** opens a full-height sidebar on the right. The background stays in place, and **Share** moves beside chat. Lists and cards keep their width. Scroll horizontally to reach the rest of the board. On narrow screens, chat fills the screen until you close it. Chat always starts closed, and reloading the board closes it, so only the messages stay. Press Enter to send or Shift+Enter for a new line. Closing chat keeps your draft until you leave or reload the board. The button counts incoming messages while chat is closed.
 
 In chat, card descriptions, comments and replies, type **@** or press the **@** button to mention someone. Search by name or email, then choose a member with a click or the arrow keys and Enter. Escape dismisses suggestions. Only a selected name creates a mention. If someone mentions you while you’re on the board with chat closed, an **@** appears beside the unread count. Your mentions appear in gold and other mentions in violet. Public readers and guests see the names in card content as plain text.
 

@@ -10,32 +10,6 @@ import { Avatar } from './workspace-menus'
 const clock = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' })
 const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
 
-export function useChatPanel(boardId: string, viewerId?: string) {
-  const key = `openboard:chat:${viewerId}:${boardId}`
-  const [open, setOpen] = useState(false)
-  useLayoutEffect(() => {
-    try {
-      setOpen(localStorage.getItem(key) === 'open')
-    } catch {
-      // The panel still works when browser storage is disabled.
-    }
-  }, [key])
-
-  const toggle = useCallback(
-    (next: boolean) => {
-      setOpen(next)
-      try {
-        if (next) localStorage.setItem(key, 'open')
-        else localStorage.removeItem(key)
-      } catch {
-        // Only the open preference is persisted. Drafts stay in memory.
-      }
-    },
-    [key],
-  )
-  return [open, toggle] as const
-}
-
 export function ChatButton({ open, toggle }: { open: boolean; toggle: (open: boolean) => void }) {
   const { chat, viewer } = useWorkspace()
   const [seenAt, setSeenAt] = useState(() => Date.now())

@@ -25,7 +25,7 @@ import {
   type Snapshot,
 } from '../domain/model'
 import { BoardUnavailable } from './board-access'
-import { BoardChat, ChatButton, useChatPanel } from './board-chat'
+import { BoardChat, ChatButton } from './board-chat'
 import { boardSurface, pictureUrl } from './board-design'
 import { ShareContent } from './board-share'
 import { OrganizationPicker } from './boards'
@@ -95,7 +95,8 @@ export function BoardPage({
     return () => cancelAnimationFrame(frame)
   }, [linkedCard, linkedComments])
   const { sidebar } = useNavigationSlots()
-  const [chatOpen, setChatOpen] = useChatPanel(initial.board.id, viewer?.id)
+  // The panel state is memory only: a reload lands with chat closed.
+  const [chatOpen, setChatOpen] = useState(false)
   useEffect(() => {
     if (!linkedChat) return
     setChatOpen(true)

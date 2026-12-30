@@ -64,9 +64,11 @@ test('chat reaches everyone here, takes board width and keeps its history', asyn
   await peerSheet.getByRole('button', { name: 'Send message' }).click()
   await expect(sheet).toContainText('Looking now.')
 
-  // The room keeps a window, so a reload does not lose the thread.
+  // A reload closes the panel, while the room keeps a window of messages.
   await page.reload()
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('complementary', { name: 'Board chat' })).toHaveCount(0)
+  await trigger.click()
   const reloaded = page.getByRole('complementary', { name: 'Board chat' })
   await expect(reloaded.locator('article')).toHaveCount(2)
   await expect(reloaded).toContainText('Looking now.')
@@ -149,6 +151,9 @@ test('chat mentions follow selected members, survive reload and distinguish iden
   await expect(other.getByTitle('Mentioned you')).toHaveText('@Robin')
   await expect(other.getByRole('log')).toContainText('Hey! Hi @Robin and @Maya Chen please review')
   await other.reload()
+  // A reload always lands with chat closed; the mention is still in the thread.
+  await expect(peerTrigger).toHaveAttribute('aria-expanded', 'false')
+  await peerTrigger.click()
   await expect(other.getByTitle('Mentioned you')).toHaveText('@Robin')
   await peerTrigger.click()
   await expect(peerTrigger).not.toContainText('@')
