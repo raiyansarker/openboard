@@ -19,6 +19,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 	public := route.Middleware(private{}).Prefix("/public")
 	public.Get("/{key}", boards.Public)
+	public.Get("/{key}/media/{file}", boards.PublicMedia)
 	public.Get("/{key}/cards/{card}/comments", boards.PublicComments).Where("card", routing.ULID)
 	signed := route.Middleware(private{}, auth.Authenticate{}).Where("board", routing.ULID)
 	signed.Get("/session", identity.Show)
@@ -44,6 +45,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	shared := signed.Prefix("/shared").Where("guest", routing.ULID)
 	signed.Get("/shared", boards.Received)
 	shared.Get("/{guest}", boards.Guest)
+	shared.Get("/{guest}/media/{file}", boards.GuestMedia)
 	shared.Post("/{guest}", boards.Respond)
 	shared.Get("/{guest}/cards/{card}/comments", boards.GuestComments).Where("card", routing.ULID)
 
@@ -60,6 +62,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Get("/boards", boards.Index)
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)
+	signed.Get("/boards/{board}/cover", boards.Cover)
+	signed.Get("/boards/{board}/cards/{card}/photos/{photo}", boards.Photo).Where("card", routing.ULID).Where("photo", routing.ULID)
 	signed.Get("/boards/{board}/sharing", boards.Sharing)
 	signed.Get("/boards/{board}/guests", boards.Guests)
 	signed.Post("/boards/{board}/guests", boards.ManageGuests)
@@ -68,7 +72,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Get("/boards/{board}/live", boards.Live)
 	signed.Get("/boards/{board}/cards/{card}/comments", boards.Comments).Where("card", routing.ULID)
 	signed.Get("/boards/{board}/organization", boards.Organization)
-	signed.Post("/boards/{board}", boards.Update)
+	signed.Post("/boards/{board}", boards.Update).Limits(web.Limits{Uploads: boards.UploadLimit})
 }
 
 func version(*web.Request) *web.Response {

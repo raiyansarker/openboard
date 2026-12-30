@@ -11,7 +11,7 @@ function upload(command: Command, files?: PhotoFiles) {
   if (!files?.length) return command
   const form = new FormData()
   form.set('command', JSON.stringify(command))
-  for (const photo of files) form.set(photo.id, photo.file)
+  for (const photo of files) form.append('photos[]', photo.file, photo.id)
   return form
 }
 

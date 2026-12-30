@@ -95,6 +95,9 @@ func (o object) applyTo(card *Card, creating bool) error {
 	if !o.nullable("cover", &card.Cover, validCover) {
 		return web.Errorf(400, "Choose a valid card cover.")
 	}
+	if !o.nullable("photoCover", &card.PhotoCover, validID) {
+		return web.Errorf(400, "Choose a valid cover photo.")
+	}
 	if !o.nullable("assigneeId", &card.AssigneeID, validID) {
 		return web.Errorf(400, "Choose a valid assignee.")
 	}

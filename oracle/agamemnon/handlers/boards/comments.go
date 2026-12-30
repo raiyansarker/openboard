@@ -153,7 +153,7 @@ func postComment(ctx context.Context, board Board, cmd command) error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(text) == "" {
+	if strings.TrimSpace(text) == "" && len(doc.photoIDs()) == 0 {
 		return web.Errorf(400, "Write a comment first.")
 	}
 	var parent *string
@@ -171,6 +171,11 @@ func postComment(ctx context.Context, board Board, cmd command) error {
         VALUES (?,?,?,?,?,?,?,?)`, id, cmd.CardID, board.MemberID, author, parent,
 		db.JSON[Document]{V: doc}, board.Revision+1, date.Now(ctx).UnixMilli())
 	if err != nil {
+		return err
+	}
+	// A comment owns its photos. They are inserted against this comment so
+	// removing it drops the images with the surrounding discussion.
+	if err := cmd.storePhotos(ctx, cmd.CardID, &id, doc.photoIDs()); err != nil {
 		return err
 	}
 	kind := "comment"

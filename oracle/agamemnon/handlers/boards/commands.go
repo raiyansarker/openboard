@@ -22,6 +22,7 @@ import (
 const historySize = 100
 
 type command struct {
+	photos                     []photo
 	inboxes                    inboxes
 	Enabled                    bool
 	CardID, ParentID, Emoji    string
@@ -46,13 +47,9 @@ func Update(r *web.Request) *web.Response {
 	if !validID(r.PathValue("board")) {
 		return problem(404, "Board not found.")
 	}
-	var input object
-	if failure := body(r, &input); failure != nil {
-		return failure
-	}
 	var cmd command
-	if !cmd.parse(input) {
-		return problem(400, "Unsupported or invalid board command.")
+	if failure := cmd.load(r); failure != nil {
+		return failure
 	}
 	cmd.inboxes = inboxes{}
 	var updated event
@@ -107,6 +104,11 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 			return event{}, err
 		}
 		change = map[string]any{"kind": cmd.Type, "id": id}
+	case "board.cover", "board.cover.remove":
+		if err := cmd.changeCover(ctx, &board); err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "board.update"}
 	case "board.publish":
 		// Preserve the key on retries. Unpublishing invalidates it for
 		// good, and a future publication starts with a fresh random key.
@@ -203,8 +205,8 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 	if err != nil {
 		return event{}, err
 	}
-	if _, err = db.Exec(ctx, `UPDATE boards SET title=?,revision=?,updated_at=?,pattern=?,tone=?,cover=?,assignee_id=? WHERE id=?`,
-		board.Title, board.Revision, board.UpdatedAt, board.Pattern, board.Tone, board.Cover, board.AssigneeID, board.ID); err != nil {
+	if _, err = db.Exec(ctx, `UPDATE boards SET title=?,revision=?,updated_at=?,pattern=?,tone=?,cover=?,cover_version=?,assignee_id=? WHERE id=?`,
+		board.Title, board.Revision, board.UpdatedAt, board.Pattern, board.Tone, board.Cover, board.CoverVersion, board.AssigneeID, board.ID); err != nil {
 		return event{}, err
 	}
 	_, err = db.Exec(ctx, "INSERT INTO board_events(id,board_id,revision,payload) VALUES (?,?,?,?)", str.ULID(), board.ID, board.Revision, string(data))

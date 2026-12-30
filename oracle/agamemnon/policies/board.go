@@ -28,7 +28,7 @@ func ChangeBoard(actor models.Membership, organizationID, action string) auth.Ab
 			return err
 		}
 		switch action {
-		case "board.rename", "board.design", "board.assign",
+		case "board.rename", "board.design", "board.assign", "board.cover", "board.cover.remove",
 			"list.create", "list.update", "list.move",
 			"card.create", "card.update", "card.move", "card.delete", "comment.create", "comment.react":
 			return nil

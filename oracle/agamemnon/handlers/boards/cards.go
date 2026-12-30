@@ -86,13 +86,13 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 		if err != nil {
 			return Card{}, err
 		}
-		saved, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,position,labels,cover,due_date,assignee_id)
-            SELECT ?,board_id,id,?,?,?,?,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`,
-			str.ULID(), card.Title, key, card.Labels, card.Cover, card.DueDate, card.AssigneeID, board.ID, card.ListID)
+		saved, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,position,labels,cover,photo_cover,due_date,assignee_id)
+            SELECT ?,board_id,id,?,?,?,?,?,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`,
+			str.ULID(), card.Title, key, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, board.ID, card.ListID)
 		if err != nil {
 			return Card{}, err
 		}
-		return saved, cmd.inboxes.cardSaved(ctx, board, previous, saved)
+		return cmd.finishCard(ctx, board, previous, saved)
 	}
 	if card.Completed != completed {
 		// Complete at the bottom, reopen at the top. Ordinary edits keep
@@ -111,12 +111,12 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 			return Card{}, err
 		}
 	}
-	saved, err := db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,description_doc=?,labels=?,cover=?,due_date=?,assignee_id=?,
+	saved, err := db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,description_doc=?,labels=?,cover=?,photo_cover=?,due_date=?,assignee_id=?,
         completed=?,checklist=?,position=?,version=version+1 WHERE board_id=? AND id=? AND version=? RETURNING *`,
-		card.Title, card.Description, card.DescriptionDoc, card.Labels, card.Cover, card.DueDate, card.AssigneeID, card.Completed, card.Checklist,
+		card.Title, card.Description, card.DescriptionDoc, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, card.Completed, card.Checklist,
 		card.Position, board.ID, card.ID, cmd.Version)
 	if err != nil {
 		return Card{}, err
 	}
-	return saved, cmd.inboxes.cardSaved(ctx, board, previous, saved)
+	return cmd.finishCard(ctx, board, previous, saved)
 }

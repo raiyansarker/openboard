@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"app/models"
 	"go.laravel.com/db"
@@ -34,6 +35,10 @@ type Attributes struct {
 	Start    int    `json:"start,omitempty"`
 	MemberID string `json:"memberId,omitempty"`
 	Name     string `json:"name,omitempty"`
+	// Photos carry only their stored identifier. The browser builds the
+	// same-origin path, so no client-supplied URL is ever persisted.
+	ID  string `json:"id,omitempty"`
+	Alt string `json:"alt,omitempty"`
 }
 
 func (o object) description(ctx context.Context, org string, card *Card) error {
@@ -68,6 +73,9 @@ func readDocument(ctx context.Context, org string, data object) (Document, strin
 	}
 	if err := doc.resolveMentions(ctx, org); err != nil {
 		return Document{}, "", err
+	}
+	if len(doc.photoIDs()) > documentPhotos {
+		return Document{}, "", web.Errorf(400, "Add up to 6 photos.")
 	}
 	text := nodeText(doc.Content, "\n")
 	if text != "" && !validTitle(text, 8000) {
@@ -133,6 +141,13 @@ func (o object) children(parent string, depth int, dest *[]Node) bool {
 						return false
 					}
 				}
+			case "image":
+				var attrs object
+				n.Attrs = &Attributes{}
+				if !row.read("attrs", &attrs) || !attrs.id("id", &n.Attrs.ID) ||
+					!attrs.read("alt", &n.Attrs.Alt) || !validAlt(n.Attrs.Alt) || len(attrs) != 0 {
+					return false
+				}
 			default:
 				return false
 			}
@@ -145,6 +160,11 @@ func (o object) children(parent string, depth int, dest *[]Node) bool {
 	}
 	*dest = children
 	return true
+}
+
+// Alt text is optional but bounded, and never carries control characters.
+func validAlt(alt string) bool {
+	return !strings.ContainsRune(alt, 0) && len(utf16.Encode([]rune(alt))) <= 160
 }
 
 func (o object) inline(n *Node) bool {
