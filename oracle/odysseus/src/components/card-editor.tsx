@@ -135,10 +135,7 @@ export default function CardEditor({
   )
 
   function withNewItems() {
-    return [
-      ...draft.checklist,
-      ...lines.map((text) => ({ id: newId(), text, done: false })),
-    ]
+    return [...draft.checklist, ...lines.map((text) => ({ id: newId(), text, done: false }))]
   }
 
   function save(move = false) {
