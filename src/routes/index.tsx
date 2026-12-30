@@ -1,32 +1,23 @@
+import { Dropdown } from '../components/dropdown'
 import { createFileRoute, Link, useHydrated } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-  SelectValue,
-} from '@ui-sdk/react/select'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { boardSurface, pictureUrl } from '../components/board-design'
 import { BoardMark, NewBoard } from '../components/boards'
 import {
   Check,
-  ChevronDown,
   Copy,
   HelpIcon,
   ListTodo,
   MoreHorizontal,
   Plus,
   PlusSquare,
-  Search,
   SettingsIcon,
 } from '../components/icons'
 import { InvitationInbox } from '../components/invitations'
 import { LandingPage } from '../components/landing-page'
 import { Modal } from '../components/primitives'
-import { Button } from '../components/ui'
+import { Input, SearchInput, Button } from '../components/ui'
 import { useNavigationSlots } from '../components/workspace-layout'
 import { listPalette } from '../domain/model'
 import { boardDirectory } from '../server/queries'
@@ -106,58 +97,31 @@ function WorkspaceHome({ boards }: { boards: GalleryBoard[] }) {
             </Link>
           </div>
           <div className="flex flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-none">
-            <label className="relative min-w-0 flex-1 sm:flex-none">
-              <Search className="absolute top-1/2 -translate-y-1/2 left-3.5 text-muted" />
-              <input
-                ref={input}
-                disabled={!hydrated}
-                type="search"
-                className="min-h-9 w-full py-1.5 pointer-coarse:min-h-10 rounded-full border-ink/10 pl-10 shadow-card sm:w-48 lg:w-60"
-                aria-label="Search boards"
-                placeholder="Search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </label>
-            <Select value={sort} onValueChange={(value) => value && setSort(value)}>
-              <SelectTrigger
-                aria-label="Sort boards"
-                className="flex min-h-9 items-center gap-1.5 rounded-full border border-ink/10 bg-white py-1.5 pr-3.5 pl-4 text-sm font-medium text-ink shadow-card"
-              >
-                <SelectValue />
-                <ChevronDown size={15} className="text-muted" />
-              </SelectTrigger>
-              <SelectContent
-                align="end"
-                sideOffset={6}
-                collisionPadding={8}
-                className="z-30 max-h-(--available-height) w-40 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 font-account shadow-panel"
-              >
-                <SelectItem
-                  value="recent"
-                  label="Last updated"
-                  className="flex min-h-10 cursor-pointer items-center justify-between rounded-xl px-2.5 text-[13px] font-medium data-highlighted:bg-accent/10 data-highlighted:text-accent"
-                >
-                  Last updated
-                  <SelectItemIndicator className="text-accent">
-                    <Check size={16} />
-                  </SelectItemIndicator>
-                </SelectItem>
-                <SelectItem
-                  value="name"
-                  label="Name (A–Z)"
-                  className="flex min-h-10 cursor-pointer items-center justify-between rounded-xl px-2.5 text-[13px] font-medium data-highlighted:bg-accent/10 data-highlighted:text-accent"
-                >
-                  Name (A–Z)
-                  <SelectItemIndicator className="text-accent">
-                    <Check size={16} />
-                  </SelectItemIndicator>
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <SearchInput
+              className="flex-1 basis-36 sm:w-48 sm:flex-none lg:w-60"
+              controlSize="sm"
+              ref={input}
+              disabled={!hydrated}
+              aria-label="Search boards"
+              placeholder="Search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Dropdown
+              label="Sort boards"
+              value={sort}
+              onChange={setSort}
+              appearance="pill"
+              controlSize="sm"
+              options={[
+                { value: 'recent', label: 'Last updated' },
+                { value: 'name', label: 'Name (A–Z)' },
+              ]}
+            />
             <Button
               disabled={!hydrated}
-              className="h-9 pointer-coarse:h-10 rounded-full px-3.5 shadow-float"
+              controlSize="sm"
+              className="rounded-full px-3.5 shadow-float"
               onClick={() => setPanel('create')}
             >
               <Plus /> Create board
@@ -310,7 +274,7 @@ function BoardActions({ board }: { board: GalleryBoard }) {
           <span aria-live="polite">{state === 'copied' ? 'Link copied' : 'Copy link'}</span>
         </button>
         {state === 'manual' && (
-          <input
+          <Input
             aria-label="Board link"
             readOnly
             value={new URL(path, location.origin).href}

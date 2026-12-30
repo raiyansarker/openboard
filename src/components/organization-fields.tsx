@@ -1,3 +1,4 @@
+import { Input } from './ui'
 import { useId } from 'react'
 
 export const handlePattern = /^[a-z0-9]+(-[a-z0-9]+)*$/
@@ -22,11 +23,10 @@ export function OrganizationFields({
     <>
       <label>
         Organization name
-        <input
+        <Input
           disabled={disabled}
           required
           autoComplete="organization"
-          className="px-3"
           maxLength={80}
           placeholder="Northstar Studio"
           value={name}
@@ -42,7 +42,7 @@ export function OrganizationFields({
           >
             @
           </span>
-          <input
+          <Input
             disabled={disabled}
             required
             aria-label="Organization handle"
@@ -52,7 +52,7 @@ export function OrganizationFields({
             title="Use lowercase letters, numbers and single hyphens between words."
             autoCapitalize="none"
             spellCheck={false}
-            className="pl-9 aria-invalid:border-danger"
+            className="pl-9"
             maxLength={48}
             placeholder="northstar-studio"
             value={slug}

@@ -4,8 +4,7 @@ import { type Ref, useEffect, useRef, useState } from 'react'
 import { focusItem } from '../client/board-navigation'
 import { isSubmitKey } from '../client/shortcuts'
 import { noFilter, useWorkspace } from '../client/workspace'
-import { listPalette } from '../domain/model'
-import { Close, Enter } from './icons'
+import { Enter } from './icons'
 import { useOperation } from './primitives'
 import { Button } from './ui'
 
@@ -29,12 +28,12 @@ export function CardTitleInput({
       ref={ref}
       data-focus
       rows={1}
-      placeholder={cancel ? 'Card title' : 'What needs to be done?'}
+      placeholder="What needs to be done?"
       aria-label="Card title"
       aria-keyshortcuts="Enter Shift+Enter Escape Meta+Enter Control+Enter"
       className={
         cancel
-          ? 'field-sizing-content max-h-36 min-h-8 flex-1 resize-none rounded-md border-0 px-1 py-1.5 leading-5 font-medium shadow-none focus:ring-0'
+          ? 'field-sizing-content max-h-36 min-h-10 flex-1 resize-none rounded-none border-0 bg-transparent p-0 font-account leading-5 font-[590] tracking-[-0.014em] caret-accent placeholder:font-normal placeholder:text-muted focus:ring-0 md:text-[15px]'
           : 'field-sizing-content max-h-36 min-h-16 resize-none rounded-none border-0 px-0 py-1 font-display text-xl/7 font-semibold tracking-tight caret-accent placeholder:text-stone-500 focus:ring-0 sm:text-[23px]/7'
       }
       required
@@ -60,12 +59,12 @@ export function CardTitleInput({
 }
 
 export function CardComposer({ listId, close }: { listId: string; close: () => void }) {
-  const { submit, setFilter, lists, show } = useWorkspace()
+  const { submit, setFilter, show } = useWorkspace()
   const { run, busy, error } = useOperation()
   const input = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
   const opener = useRef<HTMLElement | null>(null)
-  const list = lists.find((entry) => entry.id === listId)
+  const disabled = busy || !title.trim()
 
   useEffect(() => {
     if (!opener.current && document.activeElement instanceof HTMLElement)
@@ -89,7 +88,7 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
   }
 
   function save(action: 'add' | 'again' | 'open') {
-    if (!title.trim() || busy) return
+    if (disabled) return
     void run(async () => {
       const { change } = await submit({ type: 'card.create', listId, title })
       setFilter(noFilter)
@@ -115,8 +114,7 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
 
   return (
     <form
-      className="shrink-0 scroll-mb-3 rounded-xl border border-line border-l-3 bg-white p-2.5 shadow-card focus-within:shadow-float focus-within:ring-2 focus-within:ring-ink/5"
-      style={{ borderLeftColor: list ? listPalette[list.color] : undefined }}
+      className="card-surface shrink-0 scroll-mb-3 transition-shadow focus-within:border-accent/50 focus-within:shadow-float focus-within:ring-2 focus-within:ring-accent/10"
       onSubmit={(event) => {
         event.preventDefault()
         save('add')
@@ -125,7 +123,7 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
         if (!title.trim() && !event.currentTarget.contains(event.relatedTarget)) close()
       }}
     >
-      <div className="flex items-start gap-1">
+      <div className="flex px-3 pt-2 pb-0.5">
         <CardTitleInput
           ref={input}
           value={title}
@@ -134,37 +132,28 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
           submit={(open) => save(open ? 'open' : 'again')}
           cancel={cancel}
         />
-        <Button
-          variant="icon"
-          disabled={busy}
-          onClick={cancel}
-          aria-label="Cancel"
-          title="Cancel (Esc)"
-        >
-          <Close size={16} />
-        </Button>
       </div>
-      <div className="mt-1.5 flex items-center gap-2">
-        <Button
-          type="submit"
-          disabled={busy || !title.trim()}
-          aria-label="Add card"
-          title="Enter adds another card. Shift + Enter starts a new line."
-          className="min-h-8 gap-1 rounded-lg px-3 py-1"
-        >
-          Add <Enter size={14} />
-        </Button>
+      <div className="flex items-center justify-between rounded-b-[14px] border-t border-ink/5 bg-[color-mix(in_srgb,var(--list-color)_15%,white)] p-1.5">
         <Button
           variant="text"
-          className="min-h-8 rounded-lg px-2 text-xs text-muted enabled:hover:bg-soft enabled:hover:text-ink enabled:hover:no-underline"
-          onClick={() => save('open')}
-          disabled={busy || !title.trim()}
-          title="Add and open (⌘ or Ctrl + Enter)"
+          className="min-h-8 rounded-lg px-2 text-muted enabled:hover:bg-ink/5 enabled:hover:text-ink enabled:hover:no-underline pointer-coarse:min-h-10"
+          onClick={cancel}
+          disabled={busy}
+          title="Cancel (Esc)"
         >
-          Add and open
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          disabled={disabled}
+          aria-label="Add card"
+          title="Enter adds another card. Shift + Enter starts a new line."
+          className="min-h-8 rounded-lg px-2.5 py-1"
+        >
+          {busy ? 'Adding…' : 'Add card'} <Enter size={14} />
         </Button>
       </div>
-      {error}
+      {error && <div className="px-3 py-2">{error}</div>}
     </form>
   )
 }

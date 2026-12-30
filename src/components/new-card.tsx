@@ -1,11 +1,5 @@
+import { Dropdown } from './dropdown'
 import { formatForDisplay } from '@tanstack/react-hotkeys'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-} from '@ui-sdk/react/select'
 import { lazy, Suspense, useState } from 'react'
 import { preparePhoto, usePhotoPreview } from '../client/use-photos'
 import { noFilter, useWorkspace } from '../client/workspace'
@@ -13,7 +7,7 @@ import type { BoardList } from '../domain/model'
 import { photoTypes } from '../domain/rich-text'
 import { CardTitleInput } from './card-composer'
 import type { NewCardOptions } from './card-fields'
-import { Check, ChevronDown, Close, Enter, Image as ImageIcon, PlusSquare } from './icons'
+import { Close, Enter, Image as ImageIcon, PlusSquare } from './icons'
 import { ListMark, Modal, useOperation } from './primitives'
 import { Button } from './ui'
 
@@ -31,48 +25,21 @@ function Destination({
   current: BoardList
   change: (id: string) => void
 }) {
-  function name(list: BoardList, index: number) {
-    return (
-      <>
-        <ListMark color={list.color} icon={list.icon} stage={{ index, count: lists.length }} />
-        <span className="truncate">{list.title}</span>
-      </>
-    )
-  }
   return (
-    <Select
+    <Dropdown
+      label="List"
+      appearance="soft"
+      controlSize="sm"
       value={current.id}
-      onValueChange={(value) => {
-        if (value) change(value)
-      }}
-    >
-      <SelectTrigger
-        aria-label="List"
-        className="flex min-w-0 items-center gap-1 rounded-lg bg-soft px-2 py-1.5 text-[13px] font-semibold hover:bg-ink/10 aria-expanded:bg-accent/10"
-      >
-        {name(current, lists.indexOf(current))}
-        <ChevronDown size={14} className="text-muted" />
-      </SelectTrigger>
-      <SelectContent
-        sideOffset={6}
-        collisionPadding={8}
-        className="z-30 max-h-[min(18rem,var(--available-height))] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-1.5 shadow-panel"
-      >
-        {lists.map((list, index) => (
-          <SelectItem
-            key={list.id}
-            value={list.id}
-            label={list.title}
-            className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] font-medium data-highlighted:bg-soft"
-          >
-            {name(list, index)}
-            <SelectItemIndicator className="ml-auto text-accent">
-              <Check size={16} />
-            </SelectItemIndicator>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={change}
+      options={lists.map((list, index) => ({
+        value: list.id,
+        label: list.title,
+        icon: (
+          <ListMark color={list.color} icon={list.icon} stage={{ index, count: lists.length }} />
+        ),
+      }))}
+    />
   )
 }
 

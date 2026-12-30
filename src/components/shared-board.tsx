@@ -1,3 +1,4 @@
+import { Dropdown } from './dropdown'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../client/api'
@@ -10,7 +11,7 @@ import { CardFace } from './card-face'
 import { Check, Edit, Eye, Globe, Lock, Plus, Search, Close } from './icons'
 import { ListMark, Modal, Tag, useOperation } from './primitives'
 import { RichContent } from './rich-editor'
-import { Button, PanelForm } from './ui'
+import { Checkbox, Input, Button, PanelForm } from './ui'
 
 type Snapshot = NonNullable<Awaited<ReturnType<typeof publicBoard>>>
 type PublicCard = Snapshot['items'][number]
@@ -131,7 +132,7 @@ export function SharedBoard({
             <span className="shrink-0 text-xs tabular-nums" role="status">
               {visible.length} of {items.length} cards
             </span>
-            <input
+            <Input
               type="search"
               placeholder="Find a title, description or label"
               aria-label="Find cards"
@@ -459,18 +460,17 @@ function GuestEditor({
         {form.type === 'card.move' ? (
           <label>
             Destination list
-            <select value={destination} onChange={(e) => setDestination(e.target.value)}>
-              {destinations.map((list) => (
-                <option value={list.id} key={list.id}>
-                  {list.title}
-                </option>
-              ))}
-            </select>
+            <Dropdown
+              label="Destination list"
+              value={destination}
+              onChange={setDestination}
+              options={destinations.map((list) => ({ value: list.id, label: list.title }))}
+            />
           </label>
         ) : (
           <label>
             {form.type.startsWith('list') ? 'List name' : 'Card title'}
-            <input
+            <Input
               data-focus
               required
               maxLength={form.type.startsWith('list') ? 100 : 240}
@@ -483,10 +483,10 @@ function GuestEditor({
           <>
             <label>
               Due date
-              <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+              <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
             </label>
             <label className="flex-row items-center gap-2">
-              <input type="checkbox" checked={done} onChange={(e) => setDone(e.target.checked)} />
+              <Checkbox checked={done} onChange={(e) => setDone(e.target.checked)} />
               Completed
             </label>
             {!!checklist.length && (
@@ -494,8 +494,7 @@ function GuestEditor({
                 <legend className="mb-2 font-semibold">Checklist</legend>
                 {checklist.map((item) => (
                   <label className="flex-row items-start gap-2 wrap-anywhere" key={item.id}>
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={item.done}
                       onChange={() =>
                         setChecklist((items) =>

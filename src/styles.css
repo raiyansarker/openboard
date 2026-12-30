@@ -122,7 +122,7 @@
 
   input:not([type="checkbox"]),
   textarea,
-  select {
+  .ui-field {
     @apply min-h-10 w-full min-w-0 rounded-[10px] border border-line bg-white px-3 py-2 text-base font-normal text-ink outline-none transition-shadow placeholder:text-stone-500 focus:border-accent/70 focus:ring-3 focus:ring-accent/10 md:text-sm;
   }
   textarea {

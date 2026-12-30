@@ -1,12 +1,6 @@
+import { Dropdown } from './dropdown'
 import { Link, useRouteContext } from '@tanstack/react-router'
 import { PopoverClose, PopoverContent, PopoverTitle } from '@ui-sdk/react/popover'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-} from '@ui-sdk/react/select'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../client/api'
 import {
@@ -20,9 +14,9 @@ import { authClient } from '../client/auth-client'
 import { useWorkspace } from '../client/workspace'
 import { can } from '../domain/permissions'
 import { BoardMark } from './boards'
-import { Check, ChevronDown, Close, Edit, Eye, Globe, LinkIcon, Plus, UserIcon } from './icons'
+import { Check, Close, Edit, Eye, Globe, LinkIcon, Plus, UserIcon } from './icons'
 import { useOperation } from './primitives'
-import { Button } from './ui'
+import { Input, Button } from './ui'
 import { Avatar } from './workspace-menus'
 
 const roles = [
@@ -43,45 +37,21 @@ function GuestRole({
   disabled: boolean
 }) {
   return (
-    <Select
-      disabled={disabled}
+    <Dropdown
+      label={label}
       value={role}
-      onValueChange={(value) => {
-        if (value === 'Viewer' || value === 'Editor') change(value)
-      }}
-    >
-      <SelectTrigger
-        aria-label={label}
-        className="flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[13px] font-medium text-ink hover:bg-ink/5 aria-expanded:bg-ink/5 pointer-coarse:min-h-9"
-      >
-        {role}
-        <ChevronDown size={13} className="text-muted" />
-      </SelectTrigger>
-      <SelectContent
-        align="end"
-        collisionPadding={10}
-        sideOffset={5}
-        className="z-50 w-56 max-h-(--available-height) overflow-auto rounded-2xl border border-line bg-white p-1.5 font-account shadow-panel"
-      >
-        {roles.map(({ label, description, Icon }) => (
-          <SelectItem
-            key={label}
-            value={label}
-            label={label}
-            className="flex cursor-pointer items-center gap-2.5 rounded-xl p-2.5 data-highlighted:bg-soft"
-          >
-            <Icon className="text-muted" />
-            <span>
-              <span className="block text-[13px] font-semibold">{label}</span>
-              <span className="block text-xs text-muted">{description}</span>
-            </span>
-            <SelectItemIndicator className="ml-auto text-accent">
-              <Check />
-            </SelectItemIndicator>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      onChange={change}
+      disabled={disabled}
+      appearance="inline"
+      controlSize="embedded"
+      className="shrink-0"
+      options={roles.map(({ label, description, Icon }) => ({
+        value: label,
+        label,
+        description,
+        icon: <Icon className="text-muted" />,
+      }))}
+    />
   )
 }
 
@@ -257,7 +227,8 @@ function ShareFooter({
         </p>
       </div>
       <Button
-        className="h-9 min-w-28 rounded-full px-3.5 shadow-card hover:shadow-float"
+        controlSize="sm"
+        className="min-w-28 rounded-full px-3.5 shadow-card hover:shadow-float"
         disabled={busy}
         onClick={copy}
       >
@@ -345,7 +316,7 @@ function GuestManager({ boardId }: { boardId: string }) {
         className="flex h-10 items-center gap-1 rounded-full border border-ink/10 bg-white p-[3px] shadow-card transition-shadow hover:border-ink/25 focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10"
       >
         <UserIcon className="ml-2 hidden text-muted min-[370px]:block" />
-        <input
+        <Input
           ref={field}
           type="email"
           required
@@ -360,7 +331,8 @@ function GuestManager({ boardId }: { boardId: string }) {
           aria-label="Guest email"
           placeholder="Add by email"
           autoComplete="off"
-          className="h-8 min-h-0 flex-1 rounded-full border-0 bg-transparent px-2 py-1 focus:ring-0"
+          controlSize="embedded"
+          className="flex-1 rounded-full border-0 bg-transparent px-2 focus:ring-0"
         />
         <GuestRole role={role} label="New guest role" change={setRole} disabled={busy} />
         <Button
@@ -368,7 +340,8 @@ function GuestManager({ boardId }: { boardId: string }) {
           aria-label="Add guest"
           title="Invite guest"
           disabled={!address || duplicate || busy || !directory}
-          className="size-8 min-h-0 rounded-full p-0 pointer-coarse:min-h-8"
+          controlSize="embedded"
+          className="size-8 shrink-0 rounded-full p-0"
         >
           <Plus size={18} />
         </Button>
@@ -516,7 +489,7 @@ function GuestRow({
         </div>
       )}
       {copied === 'manual' && (
-        <input
+        <Input
           aria-label="Guest invitation link"
           readOnly
           value={url}

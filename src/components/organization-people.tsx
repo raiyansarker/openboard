@@ -1,20 +1,14 @@
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectItemIndicator,
-  SelectTrigger,
-} from '@ui-sdk/react/select'
+import { Dropdown } from './dropdown'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
 import { deliveryLabel, deliveryPollDelays, type Delivery } from '../domain/guests'
 import { organizationMail } from '../server/invitations'
 import { can, canLeave, canManageMember, hasRole, type Role } from '../domain/permissions'
-import { Check, ChevronDown, Copy, HelpIcon, Plus, Search, Trash } from './icons'
+import { Check, Copy, HelpIcon, Plus, Trash } from './icons'
 import { MemberWork, useMemberWork } from './member-work'
 import { Modal, useOperation } from './primitives'
-import { Button, buttonStyle, Hint, PanelForm } from './ui'
+import { Input, SearchInput, Button, buttonStyle, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
 const roleLabels = {
@@ -42,44 +36,20 @@ function RoleSelect<T extends string>({
   compact?: boolean
 }) {
   const keys = Object.keys(options) as T[]
-  const selected = keys.find((key) => key === value)
   return (
-    <Select
+    <Dropdown
+      label={label}
+      appearance="pill"
+      controlSize={compact ? 'sm' : 'md'}
+      className={compact ? 'w-26' : 'min-w-29'}
       value={value}
       disabled={disabled}
-      onValueChange={(next) => {
+      options={keys.map((key) => ({ value: key, label: options[key] ?? key }))}
+      onChange={(next) => {
         const role = keys.find((key) => key === next)
-        if (role && role !== value) onChange(role)
+        if (role) onChange(role)
       }}
-    >
-      <SelectTrigger
-        aria-label={label}
-        className={`flex shrink-0 items-center justify-between gap-2 rounded-full border border-line bg-white px-3 text-[13px] font-medium shadow-card motion-safe:transition enabled:hover:border-ink/25 enabled:hover:shadow-float aria-expanded:border-accent disabled:opacity-50 ${compact ? 'h-8 w-26 pointer-coarse:h-10' : 'h-10 min-w-29'}`}
-      >
-        {selected ? options[selected] : value}
-        <ChevronDown size={15} className="text-muted" />
-      </SelectTrigger>
-      <SelectContent
-        align="end"
-        sideOffset={6}
-        collisionPadding={8}
-        className="z-30 max-h-(--available-height) w-40 overflow-y-auto rounded-2xl border border-line bg-white p-1.5 font-account shadow-panel"
-      >
-        {keys.map((value) => (
-          <SelectItem
-            key={value}
-            value={value}
-            label={options[value]}
-            className="flex min-h-10 cursor-pointer items-center justify-between rounded-xl px-2.5 text-[13px] font-medium data-highlighted:bg-accent/10 data-highlighted:text-accent"
-          >
-            {options[value]}
-            <SelectItemIndicator className="text-accent">
-              <Check size={16} />
-            </SelectItemIndicator>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    />
   )
 }
 
@@ -268,17 +238,13 @@ export function People({ id, role }: { id: string; role: string }) {
         <RoleHelp />
       </div>
       <div className="flex items-center gap-2">
-        <label className="relative min-w-0 flex-1">
-          <Search className="absolute top-3 left-3 text-muted" />
-          <input
-            type="search"
-            aria-label="Find members"
-            placeholder="Search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="rounded-full pl-9"
-          />
-        </label>
+        <SearchInput
+          className="min-w-0 flex-1"
+          aria-label="Find members"
+          placeholder="Search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <RoleSelect<Role | 'all'>
           label="Filter by role"
           value={roleFilter}
@@ -633,7 +599,7 @@ export function Invitations({
         <div className="grid grid-cols-[1fr_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
           <label className="col-span-full sm:col-span-1">
             Email address
-            <input
+            <Input
               type="email"
               required
               placeholder="name@company.com"
@@ -659,7 +625,7 @@ export function Invitations({
               onChange={setRole}
             />
           </div>
-          <Button type="submit" disabled={busy || !email.trim()} className="h-10">
+          <Button type="submit" disabled={busy || !email.trim()}>
             <Plus />
             Invite
           </Button>
@@ -837,7 +803,7 @@ function Pending({
       {manual && (
         <label>
           Copy this invitation link
-          <input
+          <Input
             readOnly
             value={url}
             aria-label="Invitation link"

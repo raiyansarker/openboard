@@ -2,9 +2,9 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '../client/api'
 import { dueLabel, useToday } from '../client/dates'
-import { Calendar, Check, ChevronRight, ListTodo, Search } from '../components/icons'
+import { Calendar, Check, ChevronRight, ListTodo } from '../components/icons'
 import { useOperation } from '../components/primitives'
-import { Button, buttonStyle } from '../components/ui'
+import { SearchInput, Button, buttonStyle } from '../components/ui'
 import { listPalette } from '../domain/model'
 import { can } from '../domain/permissions'
 import { assignedBoards, assignedCards } from '../server/queries'
@@ -125,17 +125,13 @@ function MyWork() {
               </button>
             ))}
           </div>
-          <label className="relative w-full sm:w-64">
-            <Search size={16} className="absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
-            <input
-              aria-label="Search my work"
-              type="search"
-              placeholder="Find a card, board or list"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="min-h-10 rounded-full border-ink/10 pl-10 shadow-card"
-            />
-          </label>
+          <SearchInput
+            className="w-full sm:w-64"
+            aria-label="Search my work"
+            placeholder="Find a card, board or list"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </div>
         <p role="status" className="sr-only">
           {notice}

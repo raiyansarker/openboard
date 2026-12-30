@@ -1,5 +1,48 @@
 import type { ComponentProps } from 'react'
 import { twMerge } from 'tailwind-merge'
+import { Search } from './icons'
+
+export const controlSizes = {
+  // For controls nested inside a larger field, such as the guest invitation row.
+  embedded: 'min-h-8 py-1 leading-5',
+  sm: 'min-h-9 py-1.5 leading-5 pointer-coarse:min-h-10',
+  md: 'min-h-10 py-2 leading-5',
+}
+export type ControlSize = keyof typeof controlSizes
+
+type InputProps = ComponentProps<'input'> & { controlSize?: ControlSize }
+
+export function Input({ controlSize = 'md', className, ...props }: InputProps) {
+  return (
+    <input
+      className={twMerge(
+        controlSizes[controlSize],
+        'max-w-full aria-invalid:border-danger',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+export function SearchInput({ className, ...props }: Omit<InputProps, 'type'>) {
+  return (
+    <label className={twMerge('relative min-w-0', className)}>
+      <Search className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted" />
+      <Input {...props} type="search" className="rounded-full pl-10 shadow-card" />
+    </label>
+  )
+}
+
+export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
+  return (
+    <textarea className={twMerge('max-w-full aria-invalid:border-danger', className)} {...props} />
+  )
+}
+
+export function Checkbox(props: Omit<ComponentProps<'input'>, 'type'>) {
+  return <input {...props} type="checkbox" />
+}
 
 const variants = {
   primary:
@@ -12,26 +55,34 @@ const variants = {
   danger: 'size-8 rounded-lg p-0 text-muted enabled:hover:bg-rose-50 enabled:hover:text-danger',
 }
 
-export function buttonStyle(variant: keyof typeof variants = 'primary', extra?: string) {
+export function buttonStyle(
+  variant: keyof typeof variants = 'primary',
+  extra?: string,
+  controlSize: ControlSize = 'md',
+) {
   return twMerge(
-    'inline-flex min-h-8.5 shrink-0 items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold transition-colors',
+    'inline-flex max-w-full items-center justify-center gap-1.5 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold transition-colors',
     variants[variant],
-    ['primary', 'secondary', 'destructive'].includes(variant) &&
-      'pressable pointer-coarse:min-h-10',
-    (variant === 'icon' || variant === 'danger') && 'min-h-0',
+    ['primary', 'secondary', 'destructive'].includes(variant) && [
+      'pressable',
+      controlSizes[controlSize],
+    ],
+    (variant === 'icon' || variant === 'danger') && 'min-h-0 shrink-0',
     extra,
   )
 }
 
 export function Button({
   variant,
+  controlSize,
   className,
   type = 'button',
   ...rest
 }: ComponentProps<'button'> & {
+  controlSize?: ControlSize
   variant?: keyof typeof variants
 }) {
-  return <button type={type} className={buttonStyle(variant, className)} {...rest} />
+  return <button type={type} className={buttonStyle(variant, className, controlSize)} {...rest} />
 }
 
 export function PanelForm({ className, ...rest }: ComponentProps<'form'>) {
@@ -53,7 +104,7 @@ export function Hint({ children }: ComponentProps<'p'>) {
 export function CheckLine({ children, ...input }: ComponentProps<'input'>) {
   return (
     <label className="flex-row items-center gap-2.5 font-medium">
-      <input type="checkbox" {...input} />
+      <Checkbox {...input} />
       {children}
     </label>
   )

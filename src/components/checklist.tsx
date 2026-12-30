@@ -20,7 +20,7 @@ import { useEffect, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { CheckItem } from '../domain/model'
 import { CheckboxChecked, Close, Grip, Plus } from './icons'
-import { Button } from './ui'
+import { Checkbox, Textarea, Button } from './ui'
 
 export function Checklist({
   items,
@@ -148,12 +148,12 @@ export function Checklist({
       {items.length < 50 &&
         (editing ? (
           <div ref={composer} className="mt-2 scroll-mb-5 space-y-2">
-            <textarea
+            <Textarea
               ref={input}
               rows={1}
               aria-label="New checklist item"
               placeholder="Type an item or paste a list…"
-              className="field-sizing-content max-h-36 min-h-10 resize-none rounded-xl px-3 py-2 text-sm"
+              className="field-sizing-content max-h-36 resize-none"
               value={text}
               aria-invalid={!!error}
               onChange={(e) => setText(e.target.value)}
@@ -252,8 +252,7 @@ function ChecklistRow({
         </Button>
       )}
       <label className="grid size-9 shrink-0 cursor-pointer place-items-center">
-        <input
-          type="checkbox"
+        <Checkbox
           aria-label={item.done ? `Reopen ${item.text}` : `Complete ${item.text}`}
           checked={item.done}
           onChange={() => update({ done: !item.done })}

@@ -4,8 +4,8 @@ import { twMerge } from 'tailwind-merge'
 import { navigateResults } from '../client/shortcuts'
 import { useWorkspace } from '../client/workspace'
 import { MemberMark } from './card-face'
-import { Check, ChevronDown, Search, UserIcon, Users } from './icons'
-import { Button } from './ui'
+import { Check, ChevronDown, UserIcon, Users } from './icons'
+import { SearchInput, Button } from './ui'
 
 type Props =
   | { filter?: false; value: string | null; change: (id: string | null) => void; compact?: boolean }
@@ -70,20 +70,12 @@ export function AssigneePicker(props: Props) {
       >
         <PopoverTitle className="sr-only">Choose assignee</PopoverTitle>
         <fieldset className="min-w-0 space-y-1.5" onKeyDown={navigateResults}>
-          <div className="relative">
-            <Search
-              size={16}
-              className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted"
-            />
-            <input
-              type="search"
-              aria-label="Find a teammate"
-              placeholder="Search name or email"
-              className="min-h-10 pl-9 text-[13px] md:text-[13px]"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </div>
+          <SearchInput
+            aria-label="Find a teammate"
+            placeholder="Search name or email"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           <div className="max-h-64 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {filter && !search && (
               <button

@@ -3,7 +3,7 @@ import { authClient } from '../client/auth-client'
 import { Lock } from '../components/icons'
 import { useSettingsForm } from '../components/settings-form'
 import { PhotoField, SettingsPage } from '../components/settings-page'
-import { PanelForm } from '../components/ui'
+import { Input, PanelForm } from '../components/ui'
 
 export const Route = createFileRoute('/settings/profile')({
   head: () => ({ meta: [{ title: 'My profile · OpenBoard' }] }),
@@ -44,7 +44,7 @@ function ProfileForm({ user }: { user: typeof authClient.$Infer.Session.user }) 
       />
       <label>
         Display name
-        <input
+        <Input
           required
           maxLength={80}
           autoComplete="name"
@@ -61,7 +61,7 @@ function ProfileForm({ user }: { user: typeof authClient.$Infer.Session.user }) 
             Read only
           </span>
         </span>
-        <input type="email" readOnly value={user.email} className="bg-soft text-muted" />
+        <Input type="email" readOnly value={user.email} className="bg-soft text-muted" />
       </label>
       {actions('Profile saved')}
     </PanelForm>

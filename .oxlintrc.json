@@ -13,6 +13,10 @@
     "es2024": true
   },
   "rules": {
+    "jsx-a11y/label-has-associated-control": [
+      "error",
+      { "controlComponents": ["Input", "Textarea", "Checkbox", "Dropdown"] }
+    ],
     "react/react-in-jsx-scope": "off",
     "react/set-state-in-effect": "off",
     "react/immutability": "off",

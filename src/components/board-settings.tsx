@@ -1,3 +1,4 @@
+import { Dropdown } from './dropdown'
 import { Link, useHydrated, useRouteContext, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { useBoard } from '../client/use-board'
@@ -25,7 +26,7 @@ import {
 import { CardFace } from './card-face'
 import { ArrowLeft, Check, Image as ImageIcon, Sliders } from './icons'
 import { ListMark, useOperation } from './primitives'
-import { Button, Hint } from './ui'
+import { Input, Button, Hint } from './ui'
 
 function sampleCard(
   title: string,
@@ -322,7 +323,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                   })
                 }}
               >
-                <input
+                <Input
                   aria-label="Board name"
                   value={title}
                   required
@@ -340,27 +341,26 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
               </form>
               <label className="flex flex-col gap-1.5 text-sm font-medium">
                 Board assignee
-                <select
-                  className="min-w-0"
+                <Dropdown
+                  label="Board assignee"
                   value={board.assigneeId ?? ''}
                   disabled={!hydrated || busy || !roster.members}
-                  onChange={(event) => {
-                    const assigneeId = event.target.value || null
+                  onChange={(value) => {
                     void run(async () => {
-                      await submit({ type: 'board.assign', assigneeId })
+                      await submit({ type: 'board.assign', assigneeId: value || null })
                     })
                   }}
-                >
-                  <option value="">Unassigned</option>
-                  {board.assigneeId && !roster.members?.has(board.assigneeId) && (
-                    <option value={board.assigneeId}>{roster.name(board.assigneeId)}</option>
-                  )}
-                  {Array.from(roster.members?.values() ?? []).map((person) => (
-                    <option key={person.id} value={person.id}>
-                      {person.name} ({person.email})
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: '', label: 'Unassigned' },
+                    ...(board.assigneeId && !roster.members?.has(board.assigneeId)
+                      ? [{ value: board.assigneeId, label: roster.name(board.assigneeId) }]
+                      : []),
+                    ...Array.from(roster.members?.values() ?? [], (person) => ({
+                      value: person.id,
+                      label: `${person.name} (${person.email})`,
+                    })),
+                  ]}
+                />
               </label>
               {roster.failed && (
                 <Button variant="text" onClick={() => void roster.refresh()}>

@@ -1,7 +1,8 @@
+import { Dropdown } from '../components/dropdown'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { SettingsPage } from '../components/settings-page'
-import { Button } from '../components/ui'
+import { Checkbox, Button } from '../components/ui'
 import { Modal, useOperation } from '../components/primitives'
 import { consentVersion, type EmailCategory, type Preferences } from '../domain/notifications'
 import {
@@ -176,20 +177,17 @@ function NotificationSettings() {
           <p className="text-[13px] leading-5 text-muted">
             Mute updates for a board in this organization. Mentions always appear in your inbox.
           </p>
-          <select
-            aria-label="Board for notifications"
+          <Dropdown
+            label="Board for notifications"
             value={selected.id}
             disabled={busy}
-            onChange={(event) => setBoardId(event.target.value)}
-            className="w-full min-w-0 truncate rounded-xl border border-line bg-white px-3 py-2.5 text-sm"
-          >
-            {boards.map((board) => (
-              <option key={board.id} value={board.id}>
-                {board.title}
-                {board.muteEmails || board.muteAssignments ? ' · Customized' : ''}
-              </option>
-            ))}
-          </select>
+            onChange={setBoardId}
+            options={boards.map((board) => ({
+              value: board.id,
+              label:
+                board.title + (board.muteEmails || board.muteAssignments ? ' · Customized' : ''),
+            }))}
+          />
           <div className="divide-y divide-line rounded-2xl border border-line bg-white px-4 shadow-card">
             <label className="flex cursor-pointer flex-row items-center justify-between gap-4 py-3 text-sm">
               <span>
@@ -202,8 +200,7 @@ function NotificationSettings() {
                       : 'On for this board'}
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Checkbox
                 disabled={busy}
                 checked={!!selected.muteAssignments}
                 onChange={(e) => changeBoard(e.target.checked, !!selected.muteEmails)}
@@ -224,8 +221,7 @@ function NotificationSettings() {
                           : 'Off for your account'}
                 </span>
               </span>
-              <input
-                type="checkbox"
+              <Checkbox
                 disabled={busy}
                 checked={!!selected.muteEmails}
                 onChange={(e) => changeBoard(!!selected.muteAssignments, e.target.checked)}

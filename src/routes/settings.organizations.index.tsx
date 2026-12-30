@@ -1,9 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Plus, Search } from '../components/icons'
+import { Plus } from '../components/icons'
 import { OrganizationEntry } from '../components/organization-entry'
 import { SettingsPage } from '../components/settings-page'
-import { Button, buttonStyle } from '../components/ui'
+import { SearchInput, Button, buttonStyle } from '../components/ui'
 import { can } from '../domain/permissions'
 import { organizationDirectory } from '../server/queries'
 
@@ -47,17 +47,13 @@ function Organizations() {
         )}
       </p>
       {organizations.length > 1 && (
-        <label className="relative mb-3">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            className="rounded-full pl-10"
-            placeholder="Find by name or handle"
-            aria-label="Find an organization"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          className="mb-3"
+          placeholder="Find by name or handle"
+          aria-label="Find an organization"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
       )}
       <ul className="divide-y divide-line">
         {matches.map((org) => (

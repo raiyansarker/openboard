@@ -1,5 +1,5 @@
+import { Dropdown } from './dropdown'
 import { formatForDisplay } from '@tanstack/react-hotkeys'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select'
 import { lazy, Suspense, useState } from 'react'
 import { navigateResults } from '../client/shortcuts'
 import { noFilter, type Panel, useWorkspace } from '../client/workspace'
@@ -10,15 +10,9 @@ import { Filter, HelpIcon, ListPlus, ListTodo, MoveHorizontal, Search, Trash } f
 import { ListAppearance } from './list-menu'
 import NewCard from './new-card'
 import { ListMark, Modal, OperationButtons, useOperation } from './primitives'
-import { Button, CheckLine, Hint, PanelForm } from './ui'
+import { SearchInput, Input, Button, CheckLine, Hint, PanelForm } from './ui'
 
 const CardEditor = lazy(() => import('./card-editor'))
-
-// Shared styling for the SDK selects so they match the app's form inputs.
-const selectTriggerClass =
-  'flex min-h-10 w-full min-w-0 items-center justify-between gap-2 rounded-[10px] border border-line bg-white px-3 py-2 text-base font-normal text-ink outline-none transition-shadow focus:border-accent/70 focus:ring-3 focus:ring-accent/10'
-const selectContentClass =
-  'z-30 max-h-(--available-height) overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white p-1.5 shadow-panel'
 
 export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' | 'share' }> }) {
   const { board, cards, lists, show } = useWorkspace()
@@ -103,7 +97,7 @@ function EditList({ list }: { list?: BoardList }) {
       >
         <label>
           List name
-          <input
+          <Input
             data-focus
             required
             maxLength={100}
@@ -151,41 +145,30 @@ function MoveCard({ card }: { card: Card }) {
         <Hint>{card.title}</Hint>
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Destination list</span>
-          <Select
+          <Dropdown
+            label="Destination list"
             value={listId}
-            onValueChange={(value) => {
-              if (!value) return
+            onChange={(value) => {
               setListId(value)
               setBeforeId('')
             }}
-          >
-            <SelectTrigger aria-label="Destination list" className={selectTriggerClass}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className={selectContentClass}>
-              {lists.map((item) => (
-                <SelectItem key={item.id} value={item.id} label={item.title}>
-                  {item.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={lists.map((item) => ({ value: item.id, label: item.title }))}
+          />
         </div>
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Position</span>
-          <Select value={beforeId} onValueChange={(value) => setBeforeId(value ?? '')}>
-            <SelectTrigger aria-label="Position" className={selectTriggerClass}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className={selectContentClass}>
-              {siblings.map((item, i) => (
-                <SelectItem key={item.id} value={item.id} label={`${i + 1} · Before ${item.title}`}>
-                  {i + 1} · Before {item.title}
-                </SelectItem>
-              ))}
-              <SelectItem value="">{siblings.length + 1} · End of list</SelectItem>
-            </SelectContent>
-          </Select>
+          <Dropdown
+            label="Position"
+            value={beforeId}
+            onChange={setBeforeId}
+            options={[
+              ...siblings.map((item, i) => ({
+                value: item.id,
+                label: `${i + 1} · Before ${item.title}`,
+              })),
+              { value: '', label: `${siblings.length + 1} · End of list` },
+            ]}
+          />
         </div>
         {error}
         <OperationButtons busy={busy} onCancel={close}>
@@ -268,17 +251,13 @@ function FindCard() {
   return (
     <Modal icon={Search} title="Search cards" onDismiss={() => show(null)}>
       <fieldset className="flex min-w-0 flex-col gap-5" onKeyDown={navigateResults}>
-        <label className="relative [&>svg]:absolute [&>svg]:top-3 [&>svg]:left-3 [&>svg]:text-muted [&>input]:pl-10">
-          <Search size={17} />
-          <input
-            data-focus
-            type="search"
-            placeholder="Search this board"
-            aria-label="Search this board"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
+        <SearchInput
+          data-focus
+          placeholder="Search this board"
+          aria-label="Search this board"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
         <div className="flex max-h-[50dvh] flex-col gap-1 overflow-y-auto overscroll-contain">
           {!results.length && <p>No matching cards.</p>}
           {results.map((card) => (
@@ -323,22 +302,18 @@ function Filters() {
       >
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Completion</span>
-          <Select
+          <Dropdown
+            label="Completion"
             value={options.done}
-            onValueChange={(value) => {
-              if (!value) return
-              setOptions({ ...options, done: value as typeof options.done })
-            }}
-          >
-            <SelectTrigger aria-label="Completion" className={selectTriggerClass}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className={selectContentClass}>
-              <SelectItem value="all">All cards</SelectItem>
-              <SelectItem value="open">Incomplete</SelectItem>
-              <SelectItem value="done">Complete</SelectItem>
-            </SelectContent>
-          </Select>
+            onChange={(done) => setOptions({ ...options, done })}
+            options={
+              [
+                { value: 'all', label: 'All cards' },
+                { value: 'open', label: 'Incomplete' },
+                { value: 'done', label: 'Complete' },
+              ] as const
+            }
+          />
         </div>
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Assignee</span>
@@ -350,22 +325,15 @@ function Filters() {
         </div>
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Label</span>
-          <Select
+          <Dropdown
+            label="Label"
             value={options.label}
-            onValueChange={(value) => setOptions({ ...options, label: value ?? '' })}
-          >
-            <SelectTrigger aria-label="Label" className={selectTriggerClass}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className={selectContentClass}>
-              <SelectItem value="">All labels</SelectItem>
-              {labels.map((label) => (
-                <SelectItem key={label} value={label}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onChange={(label) => setOptions({ ...options, label })}
+            options={[
+              { value: '', label: 'All labels' },
+              ...labels.map((label) => ({ value: label, label })),
+            ]}
+          />
         </div>
         <CheckLine
           checked={options.dated}

@@ -11,7 +11,7 @@ import { pickerBoards } from '../server/queries'
 import { pictureUrl } from './board-design'
 import { ArrowLeft, ArrowRight, Check, Folder, Plus, Search, Users } from './icons'
 import { useOperation } from './primitives'
-import { Button, CheckLine, Hint, PanelForm } from './ui'
+import { Input, Button, CheckLine, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
 export function NewBoard({
@@ -46,7 +46,7 @@ export function NewBoard({
     >
       <label>
         Board name
-        <input
+        <Input
           data-focus
           required
           maxLength={100}
