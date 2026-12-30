@@ -17,6 +17,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Get("/boards", boards.Index)
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)
+	signed.Get("/boards/{board}/live", boards.Live)
 	signed.Post("/boards/{board}", boards.Update)
 }
 

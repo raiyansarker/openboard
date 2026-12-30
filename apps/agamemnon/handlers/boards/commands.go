@@ -69,6 +69,9 @@ func Update(r *web.Request) *web.Response {
 		updated, err = apply(ctx, board, cmd)
 		return err
 	})
+	if err == nil {
+		notify(updated.Board.ID)
+	}
 	return result(updated, err)
 }
 
