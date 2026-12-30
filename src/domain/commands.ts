@@ -52,6 +52,7 @@ const cardFields = z.strictObject({
 
 export const boardCommand = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.rename'), title }),
+  z.strictObject({ type: z.literal('board.assign'), assigneeId: cardFields.shape.assigneeId }),
   z
     .strictObject({
       type: z.literal('board.design'),

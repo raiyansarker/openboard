@@ -9,6 +9,14 @@ const inline = z.discriminatedUnion('type', [
     marks: z.array(mark).max(3).optional(),
   }),
   z.strictObject({ type: z.literal('hardBreak') }),
+  z.strictObject({
+    type: z.literal('mention'),
+    attrs: z.strictObject({
+      memberId: z.string().min(1).max(128),
+      name: z.string().min(1).max(80),
+    }),
+    marks: z.array(mark).max(3).optional(),
+  }),
 ])
 const paragraph = z.strictObject({
   type: z.literal('paragraph'),

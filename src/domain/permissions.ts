@@ -16,17 +16,19 @@ export function hasRole(value: string, role: Role) {
 
 // These grants apply only inside the verified organization. The server must
 // still scope resource queries to it and recheck membership on live writes.
-type BoardAction = 'board.read' | 'board.create' | Command['type']
+type BoardAction = 'board.read' | 'board.create' | 'board.guests' | Command['type']
 const members: readonly Role[] = ['owner', 'admin', 'member']
 const managers: readonly Role[] = ['owner', 'admin']
 const boardGrants: Record<BoardAction, readonly Role[]> = {
   'board.read': members,
   'board.create': members,
   'board.rename': members,
+  'board.assign': members,
   'board.design': members,
   'board.cover': members,
   'board.cover.remove': members,
   'board.publish': managers,
+  'board.guests': managers,
   'board.delete': managers,
   'list.create': members,
   'list.update': members,

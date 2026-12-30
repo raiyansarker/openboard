@@ -1,6 +1,13 @@
 // The subset of ProseMirror JSON that OpenBoard accepts and renders.
 export type Photo = { type: 'image'; attrs: { id: string; alt: string }; content?: never }
+export type Mention = {
+  type: 'mention'
+  attrs: { memberId: string; name: string }
+  marks?: { type: 'bold' | 'italic' | 'strike' }[]
+  content?: never
+}
 export type RichNode =
+  | Mention
   | Photo
   | {
       type: 'paragraph' | 'text' | 'hardBreak' | 'orderedList' | 'bulletList' | 'listItem'
@@ -46,6 +53,7 @@ export function fromPlainText(text: string): RichDocument {
 
 function nodeText(node: RichNode): string {
   if (node.type === 'image') return ''
+  if (node.type === 'mention') return '@' + node.attrs.name
   if (node.type === 'text') return node.text ?? ''
   if (node.type === 'hardBreak') return '\n'
   return node.content?.map(nodeText).join(node.type === 'paragraph' ? '' : '\n') ?? ''
@@ -53,4 +61,30 @@ function nodeText(node: RichNode): string {
 
 export function plainText(document: RichDocument) {
   return document.content.map(nodeText).join('\n')
+}
+
+export function mentionIds(doc: RichDocument) {
+  const ids = new Set<string>()
+  function visit(node: RichNode) {
+    if (node.type === 'mention') ids.add(node.attrs.memberId)
+    else node.content?.forEach(visit)
+  }
+  doc.content.forEach(visit)
+  return [...ids]
+}
+
+// Public projections and stale selections keep the visible name, without
+// exposing a membership ID or attributing a mention to the wrong person.
+export function resolveDocumentMentions(
+  doc: RichDocument,
+  names?: Map<string, string>,
+): RichDocument {
+  function resolve(node: RichNode): RichNode {
+    if (node.type === 'mention') {
+      if (names?.get(node.attrs.memberId) === node.attrs.name) return node
+      return { type: 'text', text: '@' + node.attrs.name, ...(node.marks && { marks: node.marks }) }
+    }
+    return node.content ? { ...node, content: node.content.map(resolve) } : node
+  }
+  return { type: 'doc', content: doc.content.map(resolve) }
 }

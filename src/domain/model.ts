@@ -169,6 +169,7 @@ export type BoardPattern = (typeof boardPatterns)[number]
 export type BoardTone = (typeof boardTones)[number]
 
 export type Board = {
+  assigneeId: string | null
   publicId: string | null
   id: string
   title: string
@@ -231,9 +232,12 @@ export type BoardEvent = { type: 'change'; board: Board; change: Change }
 // Presence identifies a person, not a socket: tabs are merged by id.
 export type Participant = { id: string; name: string; color: ListColor }
 
+export type ChatMention = { memberId: string; start: number; end: number }
+
 // A board-scoped message from someone who is here now. The room stamps the
 // author from the authenticated membership, never from the frame.
 export type ChatMessage = {
+  mentions?: ChatMention[]
   id: string
   memberId: string
   name: string
