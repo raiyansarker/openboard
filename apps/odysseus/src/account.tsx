@@ -67,7 +67,10 @@ function Workspace({ user }: { user: Session }) {
   const [cache] = useState(client)
   const logout = useMutation({
     mutationFn: () => api('logout', {}),
-    onSuccess: () => window.location.replace('/'),
+    onSuccess: () =>
+      window.location.replace(
+        location.pathname.startsWith('/invitations/') ? location.pathname : '/',
+      ),
   })
   return (
     <Account.Provider value={user}>

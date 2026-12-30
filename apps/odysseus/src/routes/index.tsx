@@ -2,6 +2,8 @@ import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, directoryQuery, organizationsQuery, type Snapshot } from '../api'
 
+import { InvitationInbox } from '../invitations'
+
 export const Route = createFileRoute('/')({ component: Directory })
 
 function Directory() {
@@ -30,6 +32,7 @@ function Directory() {
   const busy = organization.isPending || board.isPending
   return (
     <main className="directory">
+      <InvitationInbox />
       {teams.isPending && <p role="status">Fetching organizations…</p>}
       {teams.error && (
         <p role="alert">

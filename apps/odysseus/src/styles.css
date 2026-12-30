@@ -203,3 +203,36 @@ summary:focus-visible {
     flex-wrap: wrap;
   }
 }
+.primary {
+  background: #343432;
+  color: white;
+}
+.subtle {
+  color: #676862;
+  font-size: 14px;
+}
+.inbox {
+  margin: 12px 0 24px;
+  border-radius: 16px;
+  padding: 18px 22px;
+  background: #f0ebfc;
+  border: 1px solid #6850ba24;
+}
+.inbox h2 {
+  margin: 0 0 6px;
+}
+.invitation {
+  display: flex;
+  gap: 6px 20px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+}
+.invitation a {
+  font-weight: 650;
+}
+.invite-review {
+  max-width: 540px;
+  margin-top: 8vh;
+}
