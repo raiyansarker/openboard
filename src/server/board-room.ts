@@ -1,7 +1,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { and, eq, gt, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
+import { z } from 'zod'
+import { trimChat, verifiedMentions } from '../domain/chat-mentions'
+import { mentionNames } from '../db/mentions'
 import { findBoard } from '../db/boards'
+import { type Notice, prepareNotices } from '../db/notifications'
+import { deliverNotifications } from './notification-mail'
 import { BoardError, mutate } from '../db/mutate'
 import { boards, member, session, user } from '../db/schema'
 import type { Command } from '../domain/commands'
@@ -10,12 +15,15 @@ import {
   type BoardEvent,
   boardName,
   type ChatMessage,
+  type ChatMention,
   type Participant,
   type RoomMessage,
 } from '../domain/model'
 import { can } from '../domain/permissions'
 import type { PhotoUpload } from '../domain/rich-text'
 import { canReplay } from '../domain/sync'
+import { canEditAsGuest } from '../domain/guests'
+import { guestActor } from './guest-scope'
 import { activeMembershipId } from './membership'
 
 const historySize = 100
@@ -24,7 +32,16 @@ const historySize = 100
 const chatSize = 60
 const chatInterval = 500
 
-// `{ "type": "chat", "text": "…" }`. Anything else is a protocol error.
+const mentionRanges = z
+  .array(
+    z.object({
+      memberId: z.string().min(1).max(128),
+      start: z.int().nonnegative(),
+      end: z.int().positive(),
+    }),
+  )
+  .max(250)
+
 function readChat(data: string) {
   if (!data.includes('chat')) return
   let parsed: unknown
@@ -34,10 +51,11 @@ function readChat(data: string) {
     return
   }
   if (typeof parsed !== 'object' || parsed === null) return
-  const { type, text } = parsed as { type?: unknown; text?: unknown }
+  const { type, text, mentions } = parsed as { type?: unknown; text?: unknown; mentions?: unknown }
   if (type !== 'chat' || typeof text !== 'string') return
-  const trimmed = text.trim().slice(0, 500)
-  return trimmed || undefined
+  const ranges = mentionRanges.safeParse(mentions ?? [])
+  const chat = trimChat(text, ranges.success ? ranges.data : [])
+  return chat.text ? chat : undefined
 }
 type Result = { event: BoardEvent } | { error: string; status: number }
 
@@ -53,6 +71,15 @@ export class BoardRoom extends DurableObject<Env> {
     ctx.storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS chat (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, name TEXT NOT NULL, color TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)',
     )
+    // Upgrade existing rooms in place, keeping all pre-mention messages.
+    if (
+      !ctx.storage.sql
+        .exec('PRAGMA table_info(chat)')
+        .toArray()
+        .some((column) => column.name === 'mentions')
+    ) {
+      ctx.storage.sql.exec('ALTER TABLE chat ADD COLUMN mentions TEXT')
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
@@ -62,16 +89,29 @@ export class BoardRoom extends DurableObject<Env> {
     sessionId: string,
     command: Command,
     files: PhotoUpload[] = [],
+    guestKey?: string,
   ): Promise<Result> {
     if (!this.ctx.id.equals(this.env.BOARD_ROOMS.idFromName(boardId))) {
       throw new Error('Board room mismatch')
     }
     return this.ctx.blockConcurrencyWhile(async (): Promise<Result> => {
       try {
-        const { sockets, viewer, role } = await this.roomMembers(boardId, sessionId)
+        const db = drizzle(this.env.DB)
+        const {
+          sockets,
+          viewer: member,
+          role,
+        } = await this.roomMembers(boardId, guestKey ? undefined : sessionId)
+        const guest = guestKey ? await guestActor(db, boardId, guestKey, sessionId) : undefined
+        const viewer = guestKey ? guest?.person : member
         if (!viewer) return { error: 'Board not found.', status: 404 }
-        if (!can(role, command.type)) return { error: 'Action not permitted.', status: 403 }
-        const event = await mutate(drizzle(this.env.DB), boardId, command, viewer, files)
+        const allowed = guest
+          ? !files.length && canEditAsGuest(guest.role, command)
+          : can(role, command.type)
+        if (!allowed) return { error: 'Action not permitted.', status: 403 }
+        const mail: Notice[] = []
+        const event = await mutate(db, boardId, command, viewer, files, mail)
+        if (mail.length) this.ctx.waitUntil(deliverNotifications(this.env, mail))
         const message = JSON.stringify(event)
         const { revision } = event.board
         const deleted = event.change.kind === 'board.delete'
@@ -230,21 +270,36 @@ export class BoardRoom extends DurableObject<Env> {
 
   private chatHistory() {
     return this.ctx.storage.sql
-      .exec<ChatMessage>(
-        'SELECT id, member_id AS memberId, name, color, text, at FROM chat ORDER BY at DESC, rowid DESC LIMIT ?',
+      .exec<Omit<ChatMessage, 'mentions'> & { mentions: string | null }>(
+        'SELECT id, member_id AS memberId, name, color, text, at, mentions FROM chat ORDER BY at DESC, rowid DESC LIMIT ?',
         chatSize,
       )
       .toArray()
       .toReversed()
+      .map(({ mentions, ...message }) =>
+        mentions
+          ? Object.assign(message, { mentions: JSON.parse(mentions) as ChatMention[] })
+          : message,
+      )
+  }
+
+  private async resolveMentions(boardId: string, text: string, ranges: ChatMention[]) {
+    if (!ranges.length) return []
+    const names = await mentionNames(
+      drizzle(this.env.DB),
+      boardId,
+      ranges.map((hit) => hit.memberId),
+    )
+    return verifiedMentions(text, ranges, names)
   }
 
   // Ping/pong is handled by the hibernation API and board writes use the HTTP
   // API, so a chat frame is the only other thing the room accepts.
   async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
-    const text = typeof data === 'string' ? readChat(data) : undefined
+    const chat = typeof data === 'string' ? readChat(data) : undefined
     const attachment = ws.deserializeAttachment()
     if (
-      !text ||
+      !chat ||
       typeof attachment?.sessionId !== 'string' ||
       typeof attachment.boardId !== 'string'
     ) {
@@ -255,6 +310,7 @@ export class BoardRoom extends DurableObject<Env> {
     const last = this.chatAt.get(ws) ?? 0
     if (now - last < chatInterval) return
     this.chatAt.set(ws, now)
+    const mentions = await this.resolveMentions(attachment.boardId, chat.text, chat.mentions)
     // Recheck membership on every message rather than trusting a cached socket.
     const { sockets } = await this.roomMembers(attachment.boardId, attachment.sessionId)
     const person = sockets.get(ws)
@@ -264,25 +320,44 @@ export class BoardRoom extends DurableObject<Env> {
       memberId: person.id,
       name: person.name,
       color: person.color,
-      text,
+      text: chat.text,
+      ...(mentions.length ? { mentions } : {}),
       at: now,
     }
     const { sql } = this.ctx.storage
     sql.exec(
-      'INSERT INTO chat (id, member_id, name, color, text, at) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO chat (id, member_id, name, color, text, at, mentions) VALUES (?, ?, ?, ?, ?, ?, ?)',
       message.id,
       message.memberId,
       message.name,
       message.color,
       message.text,
       message.at,
+      mentions.length ? JSON.stringify(mentions) : null,
     )
     sql.exec(
       'DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY at DESC, rowid DESC LIMIT ?)',
       chatSize,
     )
+    if (mentions.length) {
+      this.ctx.waitUntil(
+        this.notifyChat(attachment.boardId, person, mentions).catch(() =>
+          console.error('Could not record chat mentions'),
+        ),
+      )
+    }
     const frame: RoomMessage = { type: 'chat', message }
     for (const open of sockets.keys()) this.send(open, frame)
+  }
+
+  private async notifyChat(boardId: string, actor: Participant, mentions: ChatMention[]) {
+    const db = drizzle(this.env.DB)
+    const { writes, mail } = await prepareNotices(db, boardId, actor, [
+      { kind: 'chat', recipients: mentions.map((hit) => hit.memberId) },
+    ])
+    const [first, ...rest] = writes
+    if (first) await db.batch([first, ...rest])
+    if (mail.length) await deliverNotifications(this.env, mail)
   }
 
   async webSocketClose(ws: WebSocket) {
