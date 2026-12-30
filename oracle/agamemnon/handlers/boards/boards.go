@@ -204,9 +204,6 @@ func Show(r *web.Request) *web.Response {
 			return err
 		}
 		snapshot.Cards, err = db.Select[Card](ctx, "SELECT * FROM cards WHERE board_id=? ORDER BY list_id,position", board.ID)
-		for i := range snapshot.Cards {
-			snapshot.Cards[i].defaults()
-		}
 		return err
 	})
 	return result(snapshot, err)

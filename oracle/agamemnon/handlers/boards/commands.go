@@ -14,31 +14,6 @@ import (
 
 const historySize = 100
 
-type Card struct {
-	ID               string            `json:"id"`
-	BoardID          string            `json:"boardId"`
-	ListID           string            `json:"listId"`
-	Position         string            `json:"position"`
-	Version          int64             `json:"version"`
-	Title            string            `json:"title"`
-	Description      string            `json:"description"`
-	DescriptionDoc   *json.RawMessage  `json:"descriptionDoc"`
-	CommentCount     int               `json:"commentCount"`
-	CommentsRevision int64             `json:"commentsRevision"`
-	Labels           []json.RawMessage `json:"labels" db:"-"`
-	Cover            *string           `json:"cover"`
-	PhotoCover       *string           `json:"photoCover"`
-	DueDate          *string           `json:"dueDate"`
-	AssigneeID       *string           `json:"assigneeId"`
-	Completed        bool              `json:"completed"`
-	Checklist        []json.RawMessage `json:"checklist" db:"-"`
-}
-
-func (c *Card) defaults() {
-	c.Labels = []json.RawMessage{}
-	c.Checklist = []json.RawMessage{}
-}
-
 type command struct {
 	Type, ID, ListID, BeforeID string
 	Title, Color, Icon         string
@@ -129,7 +104,6 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 			if err != nil {
 				return event{}, err
 			}
-			card.defaults()
 			change = map[string]any{"kind": "card.put", "card": card}
 		}
 	case "list.create":
@@ -153,7 +127,6 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		if err != nil {
 			return event{}, err
 		}
-		card.defaults()
 		change = map[string]any{"kind": "card.put", "card": card}
 	}
 	board.Revision++

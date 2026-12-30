@@ -58,7 +58,7 @@ func TestBoardSnapshotsMatchCommittedEvents(t *testing.T) {
 		t.Fatal("card order changed")
 	}
 	for _, card := range current.Cards {
-		if !routing.ULID(card.ID) || card.Version != 1 || card.ListID != first.Lists[0].ID || card.BoardID != view.Board.ID || card.Checklist == nil || card.Labels == nil {
+		if !routing.ULID(card.ID) || card.Version != 1 || card.ListID != first.Lists[0].ID || card.BoardID != view.Board.ID || card.Checklist.V == nil || card.Labels.V == nil {
 			t.Fatalf("incorrect new card %+v", card)
 		}
 	}
