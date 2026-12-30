@@ -1,3 +1,4 @@
+import { useBoardLive } from '../use-board-live'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, type Board, type Snapshot, Unauthorized } from '../api'
@@ -11,6 +12,8 @@ function Workspace() {
   const [view, setView] = useState<Snapshot>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useBoardLive(view?.board.id, setView)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -161,7 +164,13 @@ function Workspace() {
                       listId: list.id,
                       title: data.get('title'),
                     })
-                    setView(await api<Snapshot>(path))
+                    const next = await api<Snapshot>(path)
+                    setView((current) =>
+                      current?.board.id === next.board.id &&
+                      current.board.revision < next.board.revision
+                        ? next
+                        : current,
+                    )
                   })}
                 >
                   <input
