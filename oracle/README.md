@@ -113,6 +113,42 @@ Without a cursor the server sends revision numbers in place of changes. Odysseus
 
 For a small deployment, run one Agamemnon process next to its SQLite file. Local sockets wake after a commit. Another process on the same machine can pick up changes on the next heartbeat. Forward upgrades with the original Host and Origin. You can serve the static frontend separately. Independent API hosts would need a shared database and a cross-host notification mechanism for immediate updates. Keep the live WAL database off network filesystems.
 
+## Running it
+
+Agamemnon is one process plus its SQLite file, but two background processes do
+work that a request cannot:
+
+```shell
+go run . queue:work     # sends email, retrying a provider that was unreachable
+go run . schedule:run   # every minute, from cron, sends the digests that are due
+```
+
+Without the worker, an invitation is created and its email stays at `queued`
+until `invites.Window` (35 seconds) passes, after which the guest list reports
+`unknown` rather than claiming progress. Without the scheduler, nobody receives a
+daily digest.
+
+The cron entry for a deployed binary:
+
+```cron
+* * * * * cd /srv/openboard && ./agamemnon schedule:run >> /dev/null 2>&1
+```
+
+`npm run dev` starts the API, the worker, the scheduler and Vite together, so local
+development needs neither.
+
+## Email
+
+Email goes through Loops, which renders the designs in `../emails`. Set
+`LOOPS_API_KEY` and the transactional ID of each design you published; see
+`.env.example`. A design is available only when its key and ID are both set, so a
+deployment without email is not a broken one: invitation links and the inbox
+still work, the settings screen reports email as unavailable, and creating an
+invitation reports `disabled` instead of failing.
+
+Sending names the `loops` mailer explicitly, so `MAIL_MAILER` decides only how
+any other mail leaves the application.
+
 ## Migration scope
 
 This rewrite starts with a fresh database. Importing existing D1 data, accounts or sessions requires a separate migration. See [the original board commands](../src/domain/commands.ts) and [write path](../docs/architecture.md) for the source application.
