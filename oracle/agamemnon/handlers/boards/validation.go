@@ -67,6 +67,19 @@ func (cmd *command) parse(o object) bool {
 			!o.optional("icon", &cmd.Icon) || !slices.Contains(icons, cmd.Icon) {
 			return false
 		}
+	case "list.update":
+		if !o.id("id", &cmd.ID) || len(o) == 0 {
+			return false
+		}
+		if _, ok := o["title"]; ok && !o.title(&cmd.Title, 100) {
+			return false
+		}
+		if _, ok := o["color"]; ok && (!o.read("color", &cmd.Color) || !slices.Contains(colors, cmd.Color)) {
+			return false
+		}
+		if _, ok := o["icon"]; ok && (!o.read("icon", &cmd.Icon) || !slices.Contains(icons, cmd.Icon)) {
+			return false
+		}
 	case "card.create":
 		if !o.id("listId", &cmd.ListID) || !o.title(&cmd.Title, 240) {
 			return false

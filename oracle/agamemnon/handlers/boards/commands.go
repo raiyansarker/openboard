@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 
 	"app/services"
-	"go.laravel.com/date"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
@@ -83,6 +83,16 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 	case "board.rename":
 		board.Title = cmd.Title
 		change = map[string]any{"kind": "board.update"}
+	case "list.update":
+		list, err := db.SelectOne[List](ctx, `UPDATE lists SET
+            title=coalesce(nullif(?,''),title),
+            color=coalesce(nullif(?,''),color),
+            icon=coalesce(nullif(?,''),icon)
+            WHERE board_id=? AND id=? RETURNING *`, cmd.Title, cmd.Color, cmd.Icon, board.ID, cmd.ID)
+		if err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "list.put", "list": list}
 	case "list.move", "card.move":
 		key, err := position(ctx, board.ID, cmd.ListID, cmd.ID, cmd.BeforeID)
 		if err != nil {
