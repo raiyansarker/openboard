@@ -26,14 +26,14 @@ Check `http://127.0.0.1:8000/api/version` for a JSON response. The API handles b
 
 ## Optional browser sign-in
 
-Configure at least one sign-in provider in `.env` to log in. The example callback URLs use Odysseus’s separate development proxy. Use the origin registered with your provider for `APP_URL` and the corresponding redirect URI. Keep secrets out of the frontend.
+Configure at least one sign-in provider in `.env` to log in. The provider calls the API, so the registered redirect URI is on the API's own origin, not the dev server's. Keep secrets out of the frontend.
 
 When reusing an existing OpenBoard checkout, transfer only the two provider ID and secret pairs from its ignored `.dev.vars` to Agamemnon’s ignored `.env`. Keep Agamemnon’s own `APP_KEY`. Restart the API after changing the environment. `GET /api/auth/providers` lists the configured providers by name.
 
 | Credentials | Local callback |
 | --- | --- |
-| GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | http://localhost:5173/api/auth/callback/google |
-| GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | http://localhost:5173/api/auth/callback/github |
+| GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | http://localhost:8000/api/auth/callback/google |
+| GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | http://localhost:8000/api/auth/callback/github |
 
 Use your deployed HTTPS origin for `APP_URL`, `GOOGLE_REDIRECT_URI` and `GITHUB_REDIRECT_URI` outside development.
 
@@ -56,7 +56,14 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Open http://localhost:5173, sign in with a verified provider account, then create an organization. Odysseus proxies /api to Agamemnon on 127.0.0.1:8000. A static deployment should serve dist/client with _shell.html as the SPA fallback and forward /api to Agamemnon on the same origin, including WebSocket upgrades.
+Open http://localhost:5173, sign in with a verified provider account, then create an organization.
+
+The dev server does not proxy `/api`. Odysseus calls the API origin named by
+`VITE_API_URL` (see `odysseus/.env.example`), and Agamemnon allows that origin
+when `FRONTEND_URL` names it, which is what lets the session cookie travel. The
+two origins are only separate in development: a deployment serves `dist/client`
+from `_shell.html` as the SPA fallback on the API's own origin, so every request
+is same-origin through the same code path.
 
 ## Current contract
 

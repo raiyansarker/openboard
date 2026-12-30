@@ -77,9 +77,10 @@ func localPath(path string) string {
 	return "/"
 }
 
-func failedLogin(path, reason string) *web.Response {
+func failedLogin(r *web.Request, path, reason string) *web.Response {
+	app := services.From(r)
 	if path == "/" {
-		return web.Redirect("/?login=" + reason)
+		return web.Redirect(app.Page("/?login=" + reason))
 	}
 	query := url.Values{"error": {reason}}
 	if invite, ok := strings.CutPrefix(path, "/invitations/"); ok {
@@ -87,7 +88,7 @@ func failedLogin(path, reason string) *web.Response {
 	} else {
 		query.Set("next", path)
 	}
-	return web.Redirect("/login?" + query.Encode())
+	return web.Redirect(app.Page("/login?" + query.Encode()))
 }
 
 func Callback(r *web.Request) *web.Response {
@@ -99,11 +100,11 @@ func Callback(r *web.Request) *web.Response {
 	path := localPath(target)
 	profile, err := social.User(r, provider)
 	if err != nil || profile.ID == "" {
-		return failedLogin(path, "failed")
+		return failedLogin(r, path, "failed")
 	}
 	email := strings.ToLower(strings.TrimSpace(profile.VerifiedEmail()))
 	if email == "" {
-		return failedLogin(path, "unverified")
+		return failedLogin(r, path, "unverified")
 	}
 	var user models.User
 	err = db.Transaction(r, func(ctx context.Context) error {
@@ -139,7 +140,7 @@ func Callback(r *web.Request) *web.Response {
 	})
 	var missing *db.NotFoundError
 	if errors.As(err, &missing) || db.IsUniqueViolation(err) {
-		return failedLogin(path, "existing")
+		return failedLogin(r, path, "existing")
 	}
 	if err != nil {
 		return web.Fail(err)
@@ -147,7 +148,9 @@ func Callback(r *web.Request) *web.Response {
 	if err := auth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect(path)
+	// The browser lands here from the provider, so this last hop sends it to
+	// the app when the app lives on its own origin.
+	return web.Redirect(services.From(r).Page(path))
 }
 
 func Show(r *web.Request) *web.Response {

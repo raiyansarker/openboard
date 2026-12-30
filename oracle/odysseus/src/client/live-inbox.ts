@@ -1,6 +1,16 @@
-import { workspaceSocket, type LiveSocket } from './workspace-socket'
-// One visible tab owns the membership's inbox socket. Other tabs only
-// exchange invalidations, never notification content or credentials.
+import { request } from './http'
+
+// How often the leading tab asks whether the inbox changed. The board socket
+// already carries board edits, so this only has to notice notifications, and a
+// notification a few seconds late is not worth a permanent connection per tab.
+const interval = 20_000
+
+// One visible tab owns the membership's inbox check. Other tabs only exchange
+// invalidations, never notification content or credentials.
+//
+// The check is the unread count: it moves when a notice arrives, is read in
+// another tab, or disappears with its card, so one small request covers every
+// way the inbox changes.
 export function liveInbox(member: string, refresh: () => void) {
   const name = 'openboard:inbox:' + member
   const channel =
@@ -32,70 +42,47 @@ export function liveInbox(member: string, refresh: () => void) {
   function connect(signal: AbortSignal) {
     if (signal.aborted) return Promise.resolve()
     return new Promise<void>((resolve) => {
-      let socket: LiveSocket | undefined
-      let retry: number | undefined
-      let interval: number | undefined
-      let delay = 1000
-      function clear() {
-        clearTimeout(retry)
-        clearInterval(interval)
-        const previous = socket
-        socket = undefined
-        previous?.close()
-      }
-      function reconnect() {
-        clear()
+      // The count this tab last acted on. Until a first read lands there is
+      // nothing to compare against, so the opening read only sets the
+      // baseline: the screen that mounted this already has fresh data.
+      let seen: number | undefined
+      let timer: number | undefined
+      function schedule() {
+        clearTimeout(timer)
         if (signal.aborted) return
-        retry = window.setTimeout(start, delay + Math.random() * 500)
-        delay = Math.min(delay * 2, 30000)
+        timer = window.setTimeout(poll, interval)
       }
-      function start() {
+      function poll() {
         if (signal.aborted) return
-        const url = new URL('/api/inbox/live', location.href)
-        url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
-        url.searchParams.set('member', member)
-        let ws: LiveSocket
-        try {
-          ws = workspaceSocket(url, member)
-        } catch {
-          reconnect()
+        if (document.hidden) {
+          // A hidden tab stops asking; resuming polls once immediately.
+          schedule()
           return
         }
-        socket = ws
-        retry = window.setTimeout(reconnect, 12000)
-        let last = Date.now()
-        ws.addEventListener('open', () => {
-          if (socket !== ws) return
-          clearTimeout(retry)
-          delay = 1000
-          last = Date.now()
-          heartbeat()
-          changed()
-          interval = window.setInterval(() => {
-            if (Date.now() - last > 40000 || ws.readyState !== WebSocket.OPEN) reconnect()
-            else ws.send('ping')
-          }, 18000)
-        })
-        ws.addEventListener('message', ({ data }) => {
-          if (socket !== ws) return
-          last = Date.now()
-          heartbeat()
-          if (data === 'changed') changed()
-          else if (data === 'pong') announce('alive')
-        })
-        ws.addEventListener('close', () => {
-          if (socket === ws) reconnect()
-        })
+        void request<number>('/api/notifications/unread?member=' + encodeURIComponent(member))
+          .then((count) => {
+            if (signal.aborted) return
+            heartbeat()
+            if (seen === undefined) seen = count
+            else if (seen !== count) {
+              seen = count
+              changed()
+            }
+          })
+          // A failed check is not worth reporting: the next one retries, and
+          // an offline browser says so in the screen it already shows.
+          .catch(() => {})
+          .finally(schedule)
       }
       signal.addEventListener(
         'abort',
         () => {
-          clear()
+          clearTimeout(timer)
           resolve()
         },
         { once: true },
       )
-      start()
+      poll()
     })
   }
   function pause() {
@@ -127,6 +114,7 @@ export function liveInbox(member: string, refresh: () => void) {
   window.addEventListener('pageshow', resume)
   window.addEventListener('online', resume)
   window.addEventListener('offline', pause)
+
   return () => {
     pause()
     channel?.close()

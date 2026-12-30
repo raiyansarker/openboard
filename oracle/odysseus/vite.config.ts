@@ -23,9 +23,8 @@ export default defineConfig({
     ],
   },
   plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true } }), react()],
-  server: {
-    port: 5173,
-    strictPort: true,
-    proxy: { '/api': { target: 'http://127.0.0.1:8000', ws: true } },
-  },
+  // No /api proxy: the browser calls the API origin named by VITE_API_URL, so
+  // development exercises the same CORS, cookie and redirect behaviour as a
+  // deployment, where Agamemnon serves the built SPA from one origin.
+  server: { port: 5173, strictPort: true },
 })

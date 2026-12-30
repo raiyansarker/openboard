@@ -20,7 +20,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 
 // Server gives independent requests real commits and a shared temporary file.
 // A transaction-scoped client alone cannot exercise WebSocket upgrades or WAL.
-func Server(t testing.TB) (*laraveltest.Client, string) {
+func Server(t testing.TB, with ...laraveltest.Option) (*laraveltest.Client, string) {
 	t.Helper()
 	options := bootstrap.Options()
 	build := options.Services
@@ -29,7 +29,8 @@ func Server(t testing.TB) (*laraveltest.Client, string) {
 		app = instance
 		return build(env, instance)
 	}
-	client := laraveltest.New(t, options, environment("sqlite:"+filepath.Join(t.TempDir(), "oracle.sqlite")))
+	with = append([]laraveltest.Option{environment("sqlite:" + filepath.Join(t.TempDir(), "oracle.sqlite"))}, with...)
+	client := laraveltest.New(t, options, with...)
 	client.Command("migrate").AssertSuccessful()
 	server := httptest.NewServer(app)
 	t.Cleanup(server.Close)

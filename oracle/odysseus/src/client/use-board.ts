@@ -1,3 +1,4 @@
+import { socketUrl } from './http'
 import { workspaceSocket, type LiveSocket } from './workspace-socket'
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -109,10 +110,10 @@ export function useBoard(
         setStatus('offline')
         return
       }
-      const url = new URL(`/api/boards/${boardId}/live`, window.location.href)
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-      url.searchParams.set('since', String(latest.current.board.revision))
-      const client = workspaceSocket(url, memberId, boardId)
+      const url = socketUrl(`/api/boards/${boardId}/live`, {
+        since: String(latest.current.board.revision),
+      })
+      const client = workspaceSocket(url)
       socket = client
       channel.current = client
       // A stalled upgrade can sit in CONNECTING without ever firing open or

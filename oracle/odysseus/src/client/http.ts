@@ -1,3 +1,25 @@
+// The API origin. Empty in a deployment, where Agamemnon serves the built SPA
+// and every request is same-origin. VITE_API_URL names another origin in
+// development, so the dev server answers the page and never proxies /api: what
+// the browser does in development is what it does in production, and CORS,
+// cookies and redirects are exercised the whole time.
+const configured = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
+export const apiOrigin = configured
+
+// apiUrl places a path on the API origin.
+export function apiUrl(path: string) {
+  return apiOrigin + path
+}
+
+// socketUrl builds a WebSocket URL for path on the API origin, keeping any
+// query the caller set.
+export function socketUrl(path: string, query: Record<string, string> = {}) {
+  const url = new URL(apiUrl(path), window.location.href)
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value)
+  return url
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -35,11 +57,13 @@ export async function request<T = void>(
   if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
   let response: Response
   try {
-    response = await fetch(path, {
+    response = await fetch(apiUrl(path), {
       method,
       headers,
       cache: 'no-store',
-      credentials: 'same-origin',
+      // Cookies travel to another origin too, which is how a dev server on
+      // its own port keeps the session it was given.
+      credentials: 'include',
       body: body instanceof FormData ? body : JSON.stringify(body),
     })
   } catch {

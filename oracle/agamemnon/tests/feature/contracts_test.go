@@ -1,9 +1,15 @@
 package feature_test
 
 import (
+	"context"
+	"net/http"
+	"strings"
 	"testing"
 
+	"github.com/coder/websocket"
+
 	"app/tests"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
 )
 
@@ -45,5 +51,54 @@ func TestCardCreationReturnsTheCardItCreated(t *testing.T) {
 	}
 	if stored, ok := cards[0].(map[string]any); !ok || stored["id"] != card.ID {
 		t.Fatalf("the change named %s but the board holds %v", card.ID, cards[0])
+	}
+}
+
+// TestASeparateFrontendOriginIsAllowedWhenConfigured covers running the app
+// without a development proxy: the browser is on one origin and the API on
+// another, so the session cookie needs credentialed CORS and the board socket
+// needs its origin allowed. Both are refused when nothing is configured.
+func TestASeparateFrontendOriginIsAllowedWhenConfigured(t *testing.T) {
+	const app = "https://app.example.test"
+	c, base := tests.Server(t, laraveltest.Env(map[string]string{"FRONTEND_URL": app}))
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	view := createBoard(t, c, "kanban")
+
+	// A normal call carries the response headers that let the browser keep
+	// the session cookie.
+	response, err := http.NewRequest(http.MethodGet, base+"/api/session", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Header.Set("Origin", app)
+	got, err := http.DefaultClient.Do(response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer got.Body.Close()
+	if allow := got.Header.Get("Access-Control-Allow-Origin"); allow != app {
+		t.Fatalf("want %s allowed, got %q", app, allow)
+	}
+	if credentials := got.Header.Get("Access-Control-Allow-Credentials"); credentials != "true" {
+		t.Fatalf("the session cookie needs credentials, got %q", credentials)
+	}
+
+	// The socket answers the page's own origin, and still refuses another.
+	conn, _, err := websocket.Dial(context.Background(),
+		"ws"+strings.TrimPrefix(base, "http")+"/api/boards/"+view.Board.ID+"/live",
+		&websocket.DialOptions{HTTPHeader: socketHeaders(t, c, app)})
+	if err != nil {
+		t.Fatalf("the configured origin must reach the board socket: %v", err)
+	}
+	conn.CloseNow()
+	refused, res, err := websocket.Dial(context.Background(),
+		"ws"+strings.TrimPrefix(base, "http")+"/api/boards/"+view.Board.ID+"/live",
+		&websocket.DialOptions{HTTPHeader: socketHeaders(t, c, "https://unrelated.example")})
+	if refused != nil {
+		refused.CloseNow()
+	}
+	if err == nil || res == nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("an unconfigured origin must be refused, got %v", err)
 	}
 }

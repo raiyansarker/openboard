@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Role } from '../domain/permissions'
-import { ApiError, request, singleFlight } from './http'
+import { ApiError, apiUrl, request, singleFlight } from './http'
 
 export type User = { id: string; name: string; email: string; image: string | null }
 export type Organization = {
@@ -117,7 +117,7 @@ export const authClient = {
       }) =>
       result(async () => {
         window.location.assign(
-          '/api/auth/' + provider + '/redirect?next=' + encodeURIComponent(callbackURL),
+          apiUrl('/api/auth/' + provider + '/redirect?next=' + encodeURIComponent(callbackURL)),
         )
       }),
   },

@@ -45,11 +45,18 @@ func Live(r *web.Request) *web.Response {
 
 	actor := liveSession{board: id, user: models.CurrentUser(r), session: r.Session().ID(), lifetime: config.From(r).Session.Lifetime}
 	hub := services.From(r).Live
+	// The socket library accepts only the origin that served the page. When
+	// the app is served from its own origin, as a dev server is, that origin
+	// is this one, and it has to be allowed explicitly.
+	options := &websocket.AcceptOptions{}
+	if frontend := services.From(r).Frontend; frontend != "" {
+		options.OriginPatterns = []string{frontend}
+	}
 	return web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		// The default policy accepts only a matching browser origin.
 		// Keep Laravel's database scope, but use the socket's own lifetime after hijacking.
 		base := db.Writer(context.WithoutCancel(req.Context()))
-		conn, err := websocket.Accept(w, req, nil)
+		conn, err := websocket.Accept(w, req, options)
 		if err != nil {
 			return
 		}

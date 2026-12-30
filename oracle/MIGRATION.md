@@ -109,6 +109,25 @@ sequence that keeps each step reviewable:
    `panels.tsx` are the original's, and `contracts_test.go` pins the response
    "Add and open" depends on.
 
+## Origin and transport
+
+The dev server no longer proxies `/api`. Odysseus calls the origin named by
+`VITE_API_URL` and Agamemnon agrees to it through `FRONTEND_URL`, so development
+exercises the same CORS, cookie and redirect path a deployment uses. A
+deployment sets neither and serves the SPA from the API's own origin.
+
+Opening that path exposed two live endpoints the Worker left behind. Neither
+existed in Agamemnon, and both had been dead since the runtime was removed:
+
+- `client/live-inbox.ts` opened `/api/inbox/live` and reconnected forever. It
+  now polls the unread count every 20 seconds from one elected tab, so any
+  number of tabs still costs one request per interval.
+- `client/workspace-worker.ts` opened `/api/workspace/live` and multiplexed
+  board subscriptions over it. When the Worker went away the SharedWorker could
+  not connect, and every board waited 8.5 seconds for its watchdog before
+  falling back to the board's own socket. The multiplexer is gone: one board,
+  one socket, authorized against that board.
+
 ## Email
 
 All four flows now send, and the notification settings screen reports real state
