@@ -55,6 +55,7 @@ export async function api<T = void>(
 ): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (method !== 'GET') {
+    if (!navigator.onLine) throw new Error('You’re offline. Reconnect and try again.')
     if (!csrfToken()) await api('csrf-cookie')
     headers.set('X-XSRF-TOKEN', csrfToken())
   }

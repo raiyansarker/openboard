@@ -23,8 +23,7 @@ function BoardRoute() {
 }
 
 function Board({ id }: { id: string }) {
-  const { board, submit, people, status, access } = useBoardLive(id)
-  const view = board.error ? undefined : board.data
+  const { board, view, submit, people, status, access } = useBoardLive(id)
   return (
     <main className="board-screen">
       <Link className="board-back" to="/">
@@ -35,7 +34,8 @@ function Board({ id }: { id: string }) {
       ) : (
         board.error && (
           <p role="alert">
-            {board.error.message} <button onClick={() => board.refetch()}>Retry</button>
+            {view ? 'Couldn’t refresh. Showing the last saved board.' : board.error.message}{' '}
+            <button onClick={() => board.refetch()}>Retry</button>
           </p>
         )
       )}

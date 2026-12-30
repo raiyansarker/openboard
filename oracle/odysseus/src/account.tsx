@@ -24,7 +24,12 @@ function client() {
   return new QueryClient({
     queryCache: new QueryCache({ onError: handle }),
     mutationCache: new MutationCache({ onError: handle }),
-    defaultOptions: { queries: { retry: false, staleTime: 10000 } },
+    // Keep unsent input in the form instead of queuing writes across a
+    // session or organization switch while the browser is offline.
+    defaultOptions: {
+      queries: { retry: false, staleTime: 10000 },
+      mutations: { networkMode: 'always' },
+    },
   })
 }
 

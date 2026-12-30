@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
-import { api, type Role, type Snapshot } from './api'
+import { api, ApiError, type Role, type Snapshot } from './api'
 import {
   applyEvent,
   type BoardCommand,
@@ -11,6 +11,10 @@ import {
 
 export type Connection = 'connecting' | 'live' | 'reconnecting' | 'offline'
 
+function denied(error: unknown) {
+  return error instanceof ApiError && [401, 403, 404].includes(error.status)
+}
+
 export function useBoardLive(id: string) {
   const cache = useQueryClient()
   const path = 'boards/' + encodeURIComponent(id)
@@ -19,12 +23,18 @@ export function useBoardLive(id: string) {
   const [status, setStatus] = useState<Connection>('connecting')
   const board = useQuery({
     queryKey: ['board', id],
-    queryFn: () => api<Snapshot>(path),
+    queryFn: async () => {
+      const next = await api<Snapshot>(path)
+      // A newer acknowledgment may already have landed while this snapshot was in flight.
+      const current = cache.getQueryData<Snapshot>(['board', id])
+      return current && current.board.revision > next.board.revision ? current : next
+    },
     staleTime: Infinity,
     gcTime: 0,
     refetchOnReconnect: false,
   })
-  const loaded = board.error ? undefined : board.data?.board.id
+  const view = denied(board.error) ? undefined : board.data
+  const loaded = view?.board.id
   const merge = useCallback(
     (event: BoardEvent) => {
       const key = ['board', id]
@@ -69,15 +79,19 @@ export function useBoardLive(id: string) {
         return
       }
       setStatus('reconnecting')
-      if (refresh || ++failures % 3 === 0) {
+      failures++
+      if (refresh || failures % 3 === 0) {
         await cache.refetchQueries({ queryKey: key, exact: true })
         if (disposed || socket) return
         const error = cache.getQueryState(key)?.error
-        if (error) return
+        if (denied(error)) return
+        if (error) refresh = false
       }
       retry = window.setTimeout(
         connect,
-        refresh ? 0 : Math.min(15000, 400 * 2 ** Math.min(failures, 6)) + Math.random() * 200,
+        refresh && failures === 1
+          ? 0
+          : Math.min(15000, 400 * 2 ** Math.min(failures, 6)) + Math.random() * 200,
       )
     }
 
@@ -158,9 +172,15 @@ export function useBoardLive(id: string) {
   }, [cache, id, loaded, merge, path])
 
   async function submit(command: BoardCommand) {
-    const change = await api<BoardEvent>(path, command)
-    if (!merge(change)) await cache.refetchQueries({ queryKey: ['board', id], exact: true })
-    return change
+    const refresh = () => cache.refetchQueries({ queryKey: ['board', id], exact: true })
+    try {
+      const change = await api<BoardEvent>(path, command)
+      if (!merge(change)) await refresh()
+      return change
+    } catch (error) {
+      if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await refresh()
+      throw error
+    }
   }
-  return { board, submit, people, status, access }
+  return { board, view, submit, people, status, access }
 }
