@@ -5,6 +5,7 @@ import (
 
 	"app/handlers/boards"
 	"app/handlers/identity"
+	"app/handlers/notifications"
 	"app/handlers/organizations"
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -46,6 +47,13 @@ func API(route *routing.Router, cfg *config.Config) {
 	shared.Post("/{guest}", boards.Respond)
 	shared.Get("/{guest}/cards/{card}/comments", boards.GuestComments).Where("card", routing.ULID)
 
+	signed.Get("/notifications/preferences", notifications.Settings)
+	signed.Patch("/notifications/preferences", notifications.Preference)
+	signed.Patch("/notifications/preferences/digest", notifications.Digest)
+	signed.Patch("/notifications/preferences/board", notifications.Board)
+	signed.Get("/notifications", notifications.Index)
+	signed.Get("/notifications/unread", notifications.Unread)
+	signed.Post("/notifications/read", notifications.Mark)
 	signed.Get("/work", boards.MyWork)
 	teams.Get("/{organization}/members/{member}/work", boards.OpenAssignments)
 	signed.Get("/boards", boards.Index)
