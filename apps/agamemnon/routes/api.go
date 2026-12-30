@@ -24,6 +24,13 @@ func API(route *routing.Router, cfg *config.Config) {
 	teams.Patch("/{organization}/members/{member}", organizations.SetRole)
 	teams.Delete("/{organization}/members/{member}", organizations.Remove)
 	teams.Post("/{organization}/leave", organizations.Leave)
+	teams.Get("/{organization}/invitations", organizations.Invitations)
+	teams.Post("/{organization}/invitations", organizations.Invite)
+	teams.Delete("/{organization}/invitations/{invitation}", organizations.Revoke).Where("invitation", routing.UUID)
+	signed.Get("/invitations", organizations.Inbox)
+	signed.Post("/invitations/{invitation}/accept", organizations.Accept).Where("invitation", routing.UUID)
+	signed.Post("/invitations/{invitation}/decline", organizations.Decline).Where("invitation", routing.UUID)
+
 	signed.Get("/boards", boards.Index)
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)

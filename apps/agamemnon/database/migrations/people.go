@@ -39,7 +39,7 @@ func protectRoster(ctx context.Context) error {
 				DELETE FROM invitations WHERE organization_id=OLD.organization_id AND inviter_id=OLD.id;
 			END IF;
 			RETURN NEW;
-		END
+		END;
 		$$`,
 		`CREATE TRIGGER protect_membership BEFORE UPDATE OF role OR DELETE ON memberships
 			FOR EACH ROW EXECUTE FUNCTION protect_membership()`,
