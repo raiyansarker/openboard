@@ -340,3 +340,20 @@ button.danger {
   background: #b73444;
   color: white;
 }
+.invite-form {
+  max-width: 640px;
+  flex-wrap: wrap;
+}
+.invite-form input {
+  flex: 1 1 220px;
+}
+.row-actions {
+  max-width: 100%;
+}
+.row-actions input {
+  width: 200px;
+  max-width: 100%;
+}
+section + section {
+  margin-top: 2rem;
+}

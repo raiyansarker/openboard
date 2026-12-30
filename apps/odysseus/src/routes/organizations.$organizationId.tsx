@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { api, organizationsQuery, type Organization, type Role } from '../api'
 import { Avatar } from '../avatar'
 import { Confirm } from '../confirm'
+import { ManageInvitations } from '../manage-invitations'
 
 export const Route = createFileRoute('/organizations/$organizationId')({
   component: OrganizationPage,
@@ -86,6 +87,7 @@ function People({ team }: { team: Organization }) {
   return (
     <>
       <h1>{team.name}</h1>
+      {team.role !== 'member' && <ManageInvitations team={team} />}
       <section aria-labelledby="members">
         <div className="toolbar">
           <h2 id="members">
