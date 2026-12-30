@@ -12,6 +12,7 @@ import { useResolveMembers } from '../client/use-board-roster'
 import { BoardContext, noFilter, type Panel, useWorkspace } from '../client/workspace'
 import type { Command } from '../domain/commands'
 import {
+  avatarColor,
   avatarColors,
   type ListColor,
   listPalette,
@@ -24,7 +25,7 @@ import { boardSurface, pictureUrl } from './board-design'
 import { ShareContent } from './board-share'
 import { BoardMark, OrganizationPicker } from './boards'
 import { Columns } from './columns'
-import { Close, Filter } from './icons'
+import { Close, Filter, Sparkles } from './icons'
 import { ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
 import { PersonTips, PersonTipTrigger } from './person-tips'
@@ -383,6 +384,7 @@ function Toolbar({
           </ShareBoard>
         </>,
       )}
+      {status === 'live' && <AgentPresence />}
       {filtering && (
         <div className="mx-auto mb-4 flex max-w-[90vw] items-center rounded-full bg-violet-100 p-1 text-[13px] font-semibold text-accent [&_button]:flex [&_button]:items-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:px-2 [&_button]:py-1 hover:[&_button]:bg-violet-200">
           <button type="button" className="min-w-0" onClick={() => show({ kind: 'filter' })}>
@@ -408,6 +410,42 @@ function Toolbar({
         </div>
       )}
     </>
+  )
+}
+
+function AgentPresence() {
+  const { agents, cards, viewer } = useWorkspace()
+  return (
+    <div
+      role="status"
+      aria-label="AI activity"
+      className="mx-auto max-h-[20dvh] max-w-[90%] space-y-1 overflow-auto empty:hidden [&:not(:empty)]:mb-3"
+    >
+      {agents.map((agent) => {
+        const card = agent.cardId && cards.find((item) => item.id === agent.cardId)
+        const target = card
+          ? `“${card.title}”`
+          : agent.action === 'coordinating'
+            ? 'work'
+            : 'this board'
+        return (
+          <div
+            key={agent.id}
+            className="mx-auto flex w-fit items-center gap-2 rounded-2xl bg-violet-50 px-3 py-1.5 text-xs text-violet-950"
+          >
+            <span className="flex shrink-0 items-center gap-1 font-semibold text-accent">
+              <Sparkles size={15} /> AI
+            </span>
+            <span className="wrap-anywhere">
+              <bdi className="font-semibold">{agent.client}</bdi> is {agent.action} {target} for{' '}
+              <bdi className="font-semibold">
+                {agent.memberId === viewer.id ? 'you' : agent.name}
+              </bdi>
+            </span>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 
@@ -439,7 +477,7 @@ function Reconnecting({ connecting }: { connecting: boolean }) {
 const presenceLimit = 3
 
 function People({ people }: { people: Participant[] }) {
-  const { viewer, roster } = useWorkspace()
+  const { viewer, roster, agents } = useWorkspace()
   // Presence carries names only, so the scoped roster supplies the photos and
   // the presence list drives its fetch. Hooks stay above the early return.
   useResolveMembers(
@@ -461,7 +499,7 @@ function People({ people }: { people: Participant[] }) {
   // a clash moves to the next free entry in the palette.
   const taken = new Set<ListColor>()
   const chips = shown.map((person) => {
-    const stored = person.color
+    const stored = person.color ?? avatarColor(person.id)
     const color = taken.has(stored)
       ? (avatarColors.find((candidate) => !taken.has(candidate)) ?? stored)
       : stored
@@ -473,20 +511,30 @@ function People({ people }: { people: Participant[] }) {
       <span className="sr-only">{names.length ? `${count}: ${names.join(', ')}` : count}</span>
       <span className="flex items-center -space-x-2 sm:-space-x-1.5">
         {chips.map(({ person, color }) => (
-          <PersonTipTrigger
-            key={person.id}
-            tip={{ memberId: person.id, name: person.name, color }}
-            render={
-              <Avatar
-                name={person.name}
-                image={roster.members?.get(person.id)?.image}
-                title={person.id === self ? `${person.name} (you)` : person.name}
-                className="size-5 tracking-tight ring-2 ring-white sm:size-6"
-                style={{ backgroundColor: listPalette[color] }}
-                data-avatar={color}
-              />
-            }
-          />
+          <span className="relative" key={person.id}>
+            <PersonTipTrigger
+              tip={{ memberId: person.id, name: person.name, color }}
+              render={
+                <Avatar
+                  name={person.name}
+                  image={roster.members?.get(person.id)?.image}
+                  title={person.id === self ? `${person.name} (you)` : person.name}
+                  className="size-5 tracking-tight ring-2 ring-white sm:size-6"
+                  style={{ backgroundColor: listPalette[color] }}
+                  data-avatar={color}
+                />
+              }
+            />
+            {agents.some((agent) => agent.memberId === person.id) && (
+              <span
+                aria-hidden="true"
+                data-agent-badge
+                className="pointer-events-none absolute -bottom-1 -left-1 z-10 grid size-3.5 place-items-center rounded-full bg-accent text-white ring-1 ring-white"
+              >
+                <Sparkles size={11} />
+              </span>
+            )}
+          </span>
         ))}
         {people.length > shown.length && (
           <span className="grid size-5 place-items-center rounded-full bg-soft text-[10px] font-semibold text-muted ring-2 ring-white sm:size-6">

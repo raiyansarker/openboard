@@ -94,6 +94,7 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 	tick := time.NewTicker(heartbeat)
 	defer tick.Stop()
 	previous := roomState{Revision: -1}
+	var expiry <-chan time.Time
 	for {
 		checkIn := false
 		select {
@@ -109,6 +110,9 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 			}
 			hub.Notify(s.board)
 			continue
+		case <-expiry:
+			// A short agent visit can end well before the next heartbeat.
+			expiry = nil
 		case <-wake:
 		case <-tick.C:
 			checkIn = true
@@ -142,8 +146,18 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 				return err
 			}
 		}
-		if next.People != previous.People {
-			if err := send(ctx, conn, map[string]any{"type": "presence", "people": json.RawMessage(next.People)}); err != nil {
+		if next.AgentExpiry != previous.AgentExpiry || expiry == nil {
+			expiry = nil
+			if next.AgentExpiry > 0 {
+				expiry = time.After(time.Until(time.Unix(next.AgentExpiry, 0)))
+			}
+		}
+		if next.People != previous.People || next.Agents != previous.Agents {
+			if err := send(ctx, conn, map[string]any{
+				"type":   "presence",
+				"people": json.RawMessage(next.People),
+				"agents": json.RawMessage(next.Agents),
+			}); err != nil {
 				return err
 			}
 		}

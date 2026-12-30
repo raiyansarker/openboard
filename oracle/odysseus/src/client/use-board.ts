@@ -4,6 +4,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
 import type {
+  AgentActivity,
   BoardEvent,
   ChatMention,
   ChatMessage,
@@ -29,6 +30,7 @@ export function useBoard(
   const latest = useRef(initial)
   const ended = useRef(false)
   const [people, setPeople] = useState<Participant[]>([])
+  const [agents, setAgents] = useState<AgentActivity[]>([])
   const [chat, setChat] = useState<ChatMessage[]>([])
   // The effect owns the socket, so sending goes through the ref it keeps current.
   const channel = useRef<LiveSocket>(undefined)
@@ -66,6 +68,7 @@ export function useBoard(
       socket = undefined
       channel.current = undefined
       previous?.close()
+      if (previous && !stopped) setAgents([])
     }
 
     function retryLater() {
@@ -146,6 +149,7 @@ export function useBoard(
             break
           case 'presence':
             setPeople(message.people)
+            setAgents(message.agents ?? [])
             break
           case 'chat':
             if ('messages' in message) setChat(message.messages)
@@ -241,5 +245,5 @@ export function useBoard(
 
   const end =
     status === 'deleted' || status === 'signed-out' || status === 'unavailable' ? status : undefined
-  return { ...state, submit, status, people, chat, sendChat, end, roster }
+  return { ...state, submit, status, people, agents, chat, sendChat, end, roster }
 }

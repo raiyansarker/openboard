@@ -56,14 +56,29 @@ type roomState struct {
 	OrganizationID string
 	ViewerID       string
 	People         string
+	Agents         string
+	AgentExpiry    int64
 }
 
-// Read only names and membership IDs. A user's browser tabs share one person.
+// Tabs merge by member. Agent activity is independent of browser attendance.
 // Both access and attendance are read at the same database snapshot.
 // A lease is the only proof of attendance: the session that opened it is not
 // in the database any more, and a closed tab stops renewing within a minute.
 func (s liveSession) room(ctx context.Context) (roomState, error) {
-	return db.SelectOne[roomState](ctx, `SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
+	return db.SelectOne[roomState](ctx, `WITH agents AS (
+        SELECT g.id, g.client, m.id AS member_id, a.action, a.card_id,
+            CASE WHEN trim(u.name)='' OR lower(trim(u.name))=lower(u.email)
+                THEN 'Member' ELSE substr(trim(u.name),1,80) END AS name,
+            min(a.expires_at, g.expires_at) AS expiry
+        FROM mcp_grants g
+        JOIN mcp_activity a ON a.grant_id=g.id
+        JOIN boards target ON target.id=g.board_id
+        JOIN memberships m ON m.id=g.member_id AND m.organization_id=target.organization_id
+        JOIN users u ON u.id=m.user_id AND u.email=g.email
+        WHERE g.board_id=? AND a.expires_at>unixepoch() AND g.expires_at>unixepoch()
+        ORDER BY g.id
+    )
+    SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
  (SELECT coalesce(max(sequence),0) FROM board_chat WHERE board_id=b.id) AS chat_sequence,
 		(SELECT json_group_array(json_object('id',p.id,'name',p.name)) FROM (
 			SELECT DISTINCT m.id,CASE WHEN trim(u.name)='' OR lower(trim(u.name))=lower(u.email)
@@ -74,9 +89,12 @@ func (s liveSession) room(ctx context.Context) (roomState, error) {
 			WHERE c.board_id=b.id AND m.organization_id=b.organization_id
 				AND c.expires_at>unixepoch()
             ORDER BY m.id
-		) p) AS people
+		) p) AS people,
+        (SELECT json_group_array(json_object('id',id,'memberId',member_id,'name',name,
+            'client',client,'action',action,'cardId',card_id)) FROM agents) AS agents,
+        (SELECT coalesce(min(expiry),0) FROM agents) AS agent_expiry
 		FROM boards b JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
 		JOIN board_connections mine ON mine.board_id=b.id AND mine.member_id=viewer.id
 		WHERE mine.id=? AND mine.expires_at>unixepoch()`,
-		s.user.ID, s.member, s.connection)
+		s.board, s.user.ID, s.member, s.connection)
 }

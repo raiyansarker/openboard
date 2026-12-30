@@ -8,11 +8,14 @@ import (
 	"time"
 
 	"app/handlers/boards"
+	"app/services"
 	"app/tests"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/str"
 )
 
 type frame struct {
@@ -21,6 +24,7 @@ type frame struct {
 	MemberID string              `json:"memberId"`
 	Role     string              `json:"role"`
 	People   []map[string]string `json:"people"`
+	Agents   []map[string]string `json:"agents"`
 	Board    boards.Board        `json:"board"`
 	Revision int64               `json:"revision"`
 	Change   struct {
@@ -203,4 +207,59 @@ func TestReplayWindowDetectsMissingOrFutureRevisions(t *testing.T) {
 	if readFrame(t, socket, "ready").Revision != 101 {
 		t.Fatal("incorrect replay boundary")
 	}
+}
+
+func TestAgentPresenceFollowsTheGrantWithoutCountingItsOwnerAsOnline(t *testing.T) {
+	c, base := tests.Server(t)
+	signIn(t, c, "Athena")
+	team := createTeam(t, c, "Olympus")
+	_, peer := join(t, c, team, "Hector", "member")
+	view := createBoard(t, c, "blank")
+	other := createBoard(t, c, "blank")
+	ctx := c.Context()
+	visit := func(board string, expiry int) string {
+		t.Helper()
+		id := str.ULID()
+		if _, err := db.Exec(ctx, `INSERT INTO mcp_grants
+            (id,member_id,client,board_id,expires_at,scope,client_id,email)
+            SELECT ?,m.id,'Codex',?,unixepoch()+60,'board:read','codex',u.email
+            FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.id=?`, id, board, peer.MemberID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO mcp_activity(grant_id,action,expires_at)
+            VALUES (?,'viewing',unixepoch()+?)`, id, expiry); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	visit(other.Board.ID, 60)
+	visit(view.Board.ID, -1)
+	first := visit(view.Board.ID, 60)
+	socket := connect(t, c, base, "/api/boards/"+view.Board.ID+"/live?since=0")
+	readFrame(t, socket, "access")
+	snapshot := readFrame(t, socket, "presence")
+	if len(snapshot.People) != 1 || snapshot.People[0]["id"] != team.MemberID || len(snapshot.Agents) != 1 {
+		t.Fatalf("wrong attendance or board scope %+v", snapshot)
+	}
+	agent := snapshot.Agents[0]
+	if len(agent) != 6 || agent["id"] != first || agent["name"] != "Hector" || agent["memberId"] != peer.MemberID || agent["client"] != "Codex" || agent["action"] != "viewing" {
+		t.Fatalf("unexpected agent details %+v", agent)
+	}
+	readFrame(t, socket, "ready")
+	visit(view.Board.ID, 2)
+	services.From(ctx).Live.Notify(view.Board.ID)
+	if len(readFrame(t, socket, "presence").Agents) != 2 {
+		t.Fatal("simultaneous grants merged")
+	}
+	if remaining := readFrame(t, socket, "presence").Agents; len(remaining) != 1 || remaining[0]["id"] != first {
+		t.Fatal("short visit did not expire independently")
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM mcp_grants WHERE id=?", first); err != nil {
+		t.Fatal(err)
+	}
+	services.From(ctx).Live.Notify(view.Board.ID)
+	if len(readFrame(t, socket, "presence").Agents) != 0 {
+		t.Fatal("revoked agent still visible")
+	}
+	c.AssertDatabaseCount("board_events", 0)
 }

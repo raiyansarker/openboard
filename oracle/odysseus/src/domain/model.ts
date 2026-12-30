@@ -230,7 +230,17 @@ export type Change =
 export type BoardEvent = { type: 'change'; board: Board; change: Change }
 
 // Presence identifies a person, not a socket: tabs are merged by id.
-export type Participant = { id: string; name: string; color: ListColor }
+export type Participant = { id: string; name: string; color?: ListColor }
+
+// Separate from attendance: the approving member may have no open tabs.
+export type AgentActivity = {
+  id: string
+  memberId: string
+  name: string
+  client: string
+  action: 'viewing' | 'editing' | 'coordinating'
+  cardId: string | null
+}
 
 export type ChatMention = { memberId: string; start: number; end: number }
 
@@ -251,7 +261,7 @@ export type RoomMessage =
   | { type: 'access'; memberId: string; role: string }
   | { type: 'ready'; revision: number }
   | { type: 'refresh' }
-  | { type: 'presence'; people: Participant[] }
+  | { type: 'presence'; people: Participant[]; agents?: AgentActivity[] }
   | { type: 'chat'; messages: ChatMessage[] }
   | { type: 'chat'; message: ChatMessage }
 
