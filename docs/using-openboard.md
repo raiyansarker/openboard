@@ -51,9 +51,15 @@ Only you can delete your own comments and replies. Deleting a comment keeps its 
 
 In chat, card descriptions, comments and replies, type **@** or press the **@** button to mention someone. Search by name or email, then choose a member with a click or the arrow keys and Enter. Escape dismisses suggestions. Only a selected name creates a mention. If someone mentions you while you’re on the board with chat closed, an **@** appears beside the unread count. Your mentions appear in gold and other mentions in violet. Public readers and guests see the names in card content as plain text.
 
-Open the bell to see the latest 50 notifications for your current organization. Select one to open the board, card, discussion or chat and mark it as read. **Mark all as read** includes older notifications. Your own actions don’t notify you.
+Open **Notifications** below **My work** in the sidebar. On a phone, open the tools menu first. The bell counts unread activity in your current organization. Your own actions don’t notify you.
+
+Choose **All** or **Unread** and use **Older** and **Newer** to browse. Opening a notification marks it as read and takes you to the board, card, discussion or chat. Use the dot beside an item to mark it read or unread without opening it. **Mark all as read** on the newest page includes older pages.
+
+Repeated updates of the same kind on the same card or board within 30 minutes are grouped on each page. Expand a group to open individual updates or mark the group as read.
 
 In **Settings → Notifications**, choose whether to see board and card assignments in the app. Mentions always appear in the app. Email starts off for both categories. Select an email switch and confirm **Turn on emails** for that category. **Keep off** cancels. Turn the switch off to withdraw consent immediately. Delivery requires a verified address and a configured email service. Changes apply across all your organizations and affect future activity.
+
+Choose **Immediate** or **Daily digest** for enabled emails. Daily summaries arrive around 9 AM in the time zone saved when you select the digest. Days without activity are skipped. Under **Board preferences**, select a board to mute its in-app assignments or activity emails. **Reset to account settings** removes both overrides.
 
 Board members can read the latest 60 messages, including messages sent before they joined. There’s no time limit. Each new message beyond 60 removes the oldest from the board’s chat history. Guests and public viewers can’t access chat.
 

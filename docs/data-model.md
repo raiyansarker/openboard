@@ -27,9 +27,11 @@ The directory uses `board_organization` on `(organization_id, updated_at)`. Migr
 Migration 0019 adds a nullable board assignee and two tables.
 
 - `notification_preferences` stores one row per user across organizations. With no row, assignments appear in the app and both email categories are off. In-app mentions are always enabled.
-- `notifications` stores an event ID, recipient membership, actor display name, kind, board and optional card and comment references, creation time and optional read time in Unix milliseconds. The feed shows the latest 50 events for the current membership. There is no automatic expiry. Removing a membership or deleting referenced content cascades to its notifications. Chat notifications point to the board and retain no message body.
+- `notifications` stores an event ID, recipient membership, actor display name, kind, board and optional card and comment references, creation time and optional read time in Unix milliseconds. The feed pages through 25 events at a time for the current membership, newest first. A cursor uses both creation time and event ID so events from the same write stay distinct. There is no automatic expiry. Removing a membership or deleting referenced content cascades to its notifications. Chat notifications point to the board and retain no message body.
 
 Migration 0020 adds `email_consents`. Each confirmed opt-in or withdrawal records the account ID, category, enabled state, consent text version and server time in Unix milliseconds in the same transaction as the preference. Deleting the account removes its history.
+
+Migration 0021 adds `board_notification_settings` for each membership’s board overrides and `digest_zone` for the account’s daily schedule. A null zone selects immediate delivery. Only daily digest entries are stored in `activity_mail`. References cascade on deletion. Withdrawing consent removes pending entries for that category, and muting board emails removes pending entries for that board.
 
 ### Sharing and invitations
 

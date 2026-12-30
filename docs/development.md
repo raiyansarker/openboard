@@ -40,9 +40,11 @@ When upgrading, run `bun run db:migrate` to apply pending local migrations. Migr
 
 ## Activity notifications
 
-Apply migrations `0019_notifications.sql` and `0020_email_consents.sql` for board assignments, personal preferences and the in-app inbox. For optional email, publish [the activity template](../emails/activity.lmx) as a Loops transactional email and set `LOOPS_ACTIVITY_ID` to its published ID. It uses the same `LOOPS_API_KEY`, `BETTER_AUTH_URL` and `LOOPS_DISABLED` controls as invitations. The variables are `actorName`, `action`, `title`, `boardName`, `activityUrl` and `appUrl`.
+Apply migrations `0019_notifications.sql`, `0020_email_consents.sql` and `0021_notification_delivery.sql` for board assignments, personal preferences and the in-app inbox. For optional email, publish [the activity template](../emails/activity.lmx) as a Loops transactional email and set `LOOPS_ACTIVITY_ID` to its published ID. It uses the same `LOOPS_API_KEY`, `BETTER_AUTH_URL` and `LOOPS_DISABLED` controls as invitations. The variables are `actorName`, `action`, `title`, `boardName`, `activityUrl` and `appUrl`.
 
-Delivery is best effort after a write. The server checks verified email, current board access and the recipient’s opt-in again before sending. Both email preferences default to off.
+Publish [the daily digest](../emails/activity-digest.lmx) separately and set `LOOPS_ACTIVITY_DIGEST_ID`. Deploy the InboxRoom binding and the five-minute cron trigger from `wrangler.jsonc`. Restart the development Worker after changing local bindings.
+
+Immediate notifications use `waitUntil` after the write. Delivery is best effort with one attempt and no retries. The scheduled handler consumes due digest entries before it contacts Loops. A failed send is logged and skipped. The server checks verified email, current board access and the recipient’s opt-in again before sending. Both email preferences default to off.
 
 ## Invitation email
 

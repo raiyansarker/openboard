@@ -9,6 +9,12 @@ browser ──► Worker (TanStack Start) ──► Durable Object "BoardRoom" �
                                           + event log
 ```
 
+## Live workspace subscriptions
+
+On supported browsers a SharedWorker opens one browser WebSocket per active membership at `/api/workspace/live`. Each tab gets a private port. The Worker forwards each board subscription to its own BoardRoom socket so revision replay, chat, presence and access checks stay independent. Five board tabs share the browser transport but retain five upstream board subscriptions. Unsupported browsers and failed handshakes fall back to direct room connections.
+
+Visible tabs use Web Locks to elect an inbox subscriber and BroadcastChannel to forward change signals. InboxRoom checks active sessions and sends only an invalidation after a write. The badge fetches a count and the open inbox fetches its current page. Focus, reconnection and a missing heartbeat trigger reconciliation. The direct inbox endpoint is `/api/inbox/live`.
+
 ## Authorization
 
 See the [authorization inventory and agent handoff](authorization.md) for role limits, command coverage and pending decisions.
