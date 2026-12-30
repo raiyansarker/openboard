@@ -21,16 +21,19 @@ func ViewOrganization(actor models.Membership) auth.Ability[models.User] {
 	}
 }
 
-func manager(actor models.Membership) auth.Ability[models.User] {
+// holds verifies the tenant boundary and then the role's permission, so a
+// caller never reads one without the other.
+func holds(actor models.Membership, permission Permission) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
 		if err := ViewOrganization(actor)(ctx, user); err != nil {
 			return err
 		}
-		if actor.Role != models.Owner && actor.Role != models.Admin {
-			return auth.Deny("Only owners and admins can perform this action.")
-		}
-		return nil
+		return authorize(actor.Role, permission)
 	}
+}
+
+func manager(actor models.Membership) auth.Ability[models.User] {
+	return holds(actor, OrganizationUpdate)
 }
 
 func UpdateOrganization(actor models.Membership) auth.Ability[models.User] {

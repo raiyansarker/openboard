@@ -8,12 +8,12 @@ import (
 )
 
 func ViewInvitations(actor models.Membership) auth.Ability[models.User] {
-	return manager(actor)
+	return holds(actor, InvitationView)
 }
 
 func InviteMember(actor models.Membership, role models.Role) auth.Ability[models.User] {
 	return func(ctx context.Context, user *models.User) error {
-		if err := manager(actor)(ctx, user); err != nil {
+		if err := holds(actor, InvitationCreate)(ctx, user); err != nil {
 			return err
 		}
 		if user.EmailVerifiedAt == nil {
@@ -24,5 +24,5 @@ func InviteMember(actor models.Membership, role models.Role) auth.Ability[models
 }
 
 func RevokeInvitation(actor models.Membership) auth.Ability[models.User] {
-	return manager(actor)
+	return holds(actor, InvitationCancel)
 }

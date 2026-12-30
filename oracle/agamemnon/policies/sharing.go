@@ -12,7 +12,7 @@ func ManageSharing(actor models.Membership, organizationID string) auth.Ability[
 		if err := ViewBoard(actor, organizationID)(ctx, user); err != nil {
 			return err
 		}
-		return manager(actor)(ctx, user)
+		return authorize(actor.Role, BoardPublish)
 	}
 }
 

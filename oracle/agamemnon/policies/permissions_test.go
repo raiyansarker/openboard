@@ -29,12 +29,42 @@ var boardCommands = map[policies.Permission]models.Role{
 	policies.CommentReact:     models.Member,
 }
 
-func TestEveryBoardCommandHasTheGrantItAdvertises(t *testing.T) {
-	granted := policies.Granted()
-	if len(granted) != len(boardCommands) {
-		t.Fatalf("table holds %d permissions, the endpoint accepts %d", len(granted), len(boardCommands))
+// Organization actions keep the names the client already uses.
+var organizationActions = map[policies.Permission]models.Role{
+	policies.OrganizationUpdate:   models.Admin,
+	policies.MemberUpdate:         models.Admin,
+	policies.MemberDelete:         models.Admin,
+	policies.MemberGrantOwnership: models.Owner,
+	policies.InvitationView:       models.Admin,
+	policies.InvitationCreate:     models.Admin,
+	policies.InvitationCancel:     models.Admin,
+}
+
+func TestEveryActionHasTheGrantItAdvertises(t *testing.T) {
+	want := make(map[policies.Permission]models.Role, len(boardCommands)+len(organizationActions))
+	for permission, least := range organizationActions {
+		want := map[models.Role]bool{
+			models.Member: least == models.Member,
+			models.Admin:  least == models.Member || least == models.Admin,
+			models.Owner:  true,
+		}
+		for role, allowed := range want {
+			if got := policies.Can(role, permission); got != allowed {
+				t.Errorf("%s for %s: wanted %v, got %v", permission, role, allowed, got)
+			}
+		}
 	}
 	for permission, least := range boardCommands {
+		want[permission] = least
+	}
+	for permission, least := range organizationActions {
+		want[permission] = least
+	}
+	granted := policies.Granted()
+	if len(granted) != len(want) {
+		t.Fatalf("table holds %d permissions, %d are declared", len(granted), len(want))
+	}
+	for permission, least := range want {
 		if got, ok := granted[permission]; !ok || got != least {
 			t.Errorf("%s wants %q, the table says %q (present %v)", permission, least, got, ok)
 		}
@@ -42,6 +72,18 @@ func TestEveryBoardCommandHasTheGrantItAdvertises(t *testing.T) {
 }
 
 func TestGrantsRankRolesConsistently(t *testing.T) {
+	for permission, least := range organizationActions {
+		want := map[models.Role]bool{
+			models.Member: least == models.Member,
+			models.Admin:  least == models.Member || least == models.Admin,
+			models.Owner:  true,
+		}
+		for role, allowed := range want {
+			if got := policies.Can(role, permission); got != allowed {
+				t.Errorf("%s for %s: wanted %v, got %v", permission, role, allowed, got)
+			}
+		}
+	}
 	for permission, least := range boardCommands {
 		want := map[models.Role]bool{
 			models.Member: least == models.Member,

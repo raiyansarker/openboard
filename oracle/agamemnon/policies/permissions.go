@@ -31,6 +31,16 @@ const (
 	CardDelete       Permission = "card.delete"
 	CommentCreate    Permission = "comment.create"
 	CommentReact     Permission = "comment.react"
+
+	// Organization vocabulary. These names match the ones the client already
+	// uses, so a role and a permission mean the same thing on both sides.
+	OrganizationUpdate   Permission = "organization.update"
+	MemberUpdate         Permission = "member.update"
+	MemberDelete         Permission = "member.delete"
+	MemberGrantOwnership Permission = "member.grantOwnership"
+	InvitationView       Permission = "invitation.view"
+	InvitationCreate     Permission = "invitation.create"
+	InvitationCancel     Permission = "invitation.cancel"
 )
 
 // grant records the least privileged role each permission requires. Membership
@@ -53,6 +63,14 @@ var grant = map[Permission]models.Role{
 	CardDelete:       models.Member,
 	CommentCreate:    models.Member,
 	CommentReact:     models.Member,
+
+	OrganizationUpdate:   models.Admin,
+	MemberUpdate:         models.Admin,
+	MemberDelete:         models.Admin,
+	MemberGrantOwnership: models.Owner,
+	InvitationView:       models.Admin,
+	InvitationCreate:     models.Admin,
+	InvitationCancel:     models.Admin,
 }
 
 func rank(role models.Role) int {
@@ -72,6 +90,18 @@ func rank(role models.Role) int {
 func Can(role models.Role, permission Permission) bool {
 	least, ok := grant[permission]
 	return ok && rank(role) >= rank(least)
+}
+
+// authorize turns a refused permission into the message that names the role it
+// needed. Callers must still verify the tenant boundary first.
+func authorize(role models.Role, permission Permission) error {
+	if Can(role, permission) {
+		return nil
+	}
+	if least, ok := grant[permission]; ok && least == models.Owner {
+		return auth.Deny("Only owners can perform this action.")
+	}
+	return auth.Deny("Only owners and admins can perform this action.")
 }
 
 // Granted lists every permission and the role it requires, so callers and tests
