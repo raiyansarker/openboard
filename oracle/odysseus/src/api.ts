@@ -1,3 +1,4 @@
+import type { Document } from './board/document'
 import type { ListColor, ListIcon } from './board/palette'
 import { queryOptions } from '@tanstack/react-query'
 
@@ -68,7 +69,18 @@ export type CardFields = CardDetails & {
   description: string
   checklist: CheckItem[]
 }
-export type Card = CardFields & { id: string; listId: string; position: string; version: number }
+export type CardPatch = Partial<Omit<CardFields, 'description'>> & {
+  description?: string | Document
+}
+export type Card = CardFields & {
+  id: string
+  listId: string
+  position: string
+  version: number
+  descriptionDoc: Document | null
+  commentCount: number
+  commentsRevision: number
+}
 export type Person = {
   id: string
   name: string

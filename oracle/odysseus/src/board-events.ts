@@ -1,4 +1,4 @@
-import type { Board, BoardAccess, BoardList, Card, CardDetails, CardFields, Snapshot } from './api'
+import type { Board, BoardAccess, BoardList, Card, CardDetails, CardPatch, Snapshot } from './api'
 
 export type BoardCommand =
   | { type: 'board.rename'; title: string }
@@ -9,7 +9,7 @@ export type BoardCommand =
   | { type: 'board.assign'; assigneeId: string | null }
   | ({ type: 'board.design' } & Partial<Pick<Board, 'cover' | 'tone' | 'pattern'>>)
   | ({ type: 'card.create'; title: string; listId: string } & Partial<CardDetails>)
-  | { type: 'card.update'; id: string; version: number; fields: Partial<CardFields> }
+  | { type: 'card.update'; id: string; version: number; fields: CardPatch }
   | { type: 'list.move'; id: string; beforeId: string | null }
   | { type: 'card.move'; id: string; listId: string; beforeId: string | null }
 
