@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { api, organizationsQuery, type Organization, type Role } from '../api'
+import {
+  api,
+  membersQuery,
+  organizationsQuery,
+  type Organization,
+  type Person,
+  type Role,
+} from '../api'
 import { Avatar } from '../avatar'
 import { Confirm } from '../confirm'
 import { ManageInvitations } from '../manage-invitations'
@@ -32,7 +39,6 @@ function OrganizationPage() {
   )
 }
 
-type Person = { id: string; name: string; email: string; role: Role }
 type Action = { person: Person; next: Role | 'remove' | 'leave' }
 const roles = { member: 'Member', admin: 'Admin', owner: 'Owner' }
 const roleHelp = {
@@ -47,12 +53,9 @@ function People({ team }: { team: Organization }) {
   const [search, setSearch] = useState('')
   const [action, setAction] = useState<Action>()
   const path = 'organizations/' + team.id
-  const queryKey = ['members', team.id]
-  const roster = useQuery({
-    queryKey,
-    queryFn: () => api<Person[]>(path + '/members'),
-    staleTime: 0,
-  })
+  const options = membersQuery(team.id)
+  const queryKey = options.queryKey
+  const roster = useQuery(options)
   const owners = roster.data?.filter((person) => person.role === 'owner').length
   const filtered = roster.data?.filter((person) =>
     (person.name + ' ' + person.email).toLowerCase().includes(search.trim().toLowerCase()),

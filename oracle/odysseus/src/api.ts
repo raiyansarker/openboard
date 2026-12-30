@@ -10,7 +10,20 @@ export type Organization = {
   active: boolean
   role: Role
 }
-export type Board = { id: string; title: string; revision: number }
+export const covers = ['fold', 'bloom', 'orbit', 'tide', 'summit', 'weave'] as const
+export type Cover = (typeof covers)[number]
+export const boardPatterns = ['dots', 'grid', 'rules', 'cross', 'none'] as const
+export const boardTones = ['paper', 'sand', 'blush', 'mist', 'sky', 'lilac'] as const
+export type Board = {
+  id: string
+  title: string
+  revision: number
+  pattern: (typeof boardPatterns)[number]
+  tone: (typeof boardTones)[number]
+  cover: Cover | null
+  assigneeId: string | null
+  updatedAt: number
+}
 export type BoardList = {
   id: string
   title: string
@@ -18,7 +31,36 @@ export type BoardList = {
   icon: ListIcon
   position: string
 }
-export type Card = { id: string; listId: string; title: string; position: string; version: number }
+export const labelColors = [
+  'gray',
+  'blue',
+  'sky',
+  'teal',
+  'green',
+  'lime',
+  'amber',
+  'orange',
+  'red',
+  'rose',
+  'pink',
+  'violet',
+] as const
+export type Label = { name: string; color: (typeof labelColors)[number] }
+export type CheckItem = { id: string; text: string; done: boolean }
+export type CardDetails = {
+  labels: Label[]
+  assigneeId: string | null
+  dueDate: string | null
+  cover: Cover | null
+}
+export type CardFields = CardDetails & {
+  title: string
+  completed: boolean
+  description: string
+  checklist: CheckItem[]
+}
+export type Card = CardFields & { id: string; listId: string; position: string; version: number }
+export type Person = { id: string; name: string; email: string; role: Role }
 export type Snapshot = {
   organizationId: string
   access: { id: string; role: Role }
@@ -88,3 +130,13 @@ export const directoryQuery = (id: string) =>
     queryFn: () => api<Board[]>(directoryPath(id)),
     enabled: !!id,
   })
+
+export function membersQuery(organizationId: string) {
+  return queryOptions({
+    queryKey: ['members', organizationId],
+    queryFn: () =>
+      api<Person[]>('organizations/' + encodeURIComponent(organizationId) + '/members'),
+    staleTime: 0,
+    enabled: !!organizationId,
+  })
+}

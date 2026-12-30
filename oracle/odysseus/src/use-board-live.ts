@@ -175,7 +175,9 @@ export function useBoardLive(id: string) {
     const refresh = () => cache.refetchQueries({ queryKey: ['board', id], exact: true })
     try {
       const change = await api<BoardEvent>(path, command)
-      if (!merge(change)) await refresh()
+      if (change.change.kind === 'board.delete') {
+        void cache.invalidateQueries({ queryKey: ['boards'] })
+      } else if (!merge(change)) await refresh()
       return change
     } catch (error) {
       if (error instanceof ApiError && [403, 404, 409].includes(error.status)) await refresh()

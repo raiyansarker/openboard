@@ -1,9 +1,15 @@
-import type { Board, BoardList, Card, Role, Snapshot } from './api'
+import type { Board, BoardList, Card, CardDetails, CardFields, Role, Snapshot } from './api'
 
 export type BoardCommand =
   | { type: 'board.rename'; title: string }
   | { type: 'list.create'; title: string; color: BoardList['color']; icon?: BoardList['icon'] }
-  | { type: 'card.create'; title: string; listId: string }
+  | ({ type: 'list.update'; id: string } & Partial<Pick<BoardList, 'title' | 'color' | 'icon'>>)
+  | { type: 'list.delete' | 'card.delete'; id: string }
+  | { type: 'board.delete' }
+  | { type: 'board.assign'; assigneeId: string | null }
+  | ({ type: 'board.design' } & Partial<Pick<Board, 'cover' | 'tone' | 'pattern'>>)
+  | ({ type: 'card.create'; title: string; listId: string } & Partial<CardDetails>)
+  | { type: 'card.update'; id: string; version: number; fields: Partial<CardFields> }
   | { type: 'list.move'; id: string; beforeId: string | null }
   | { type: 'card.move'; id: string; listId: string; beforeId: string | null }
 
@@ -16,6 +22,7 @@ export type BoardEvent = {
   board: Board
   change:
     | { kind: 'board.update' }
+    | { kind: 'board.delete' }
     | { kind: 'list.put'; list: BoardList }
     | { kind: 'list.delete'; id: string }
     | { kind: 'card.put'; card: Card }
