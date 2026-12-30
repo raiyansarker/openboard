@@ -635,10 +635,10 @@ test('a comment takes a reaction and toggles it off again', async ({
     listId: required(initial.lists[0]).id,
   })
   const cardId = card.change.kind === 'card.put' ? card.change.card.id : ''
+  // The author is the person signed in; the command carries only the body.
   await change({
     type: 'comment.create',
     cardId,
-    author: 'Ada',
     body: {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nice work' }] }],
@@ -672,10 +672,10 @@ test('a reply survives deletion of its parent comment', async ({
     listId: required(initial.lists[0]).id,
   })
   const cardId = card.change.kind === 'card.put' ? card.change.card.id : ''
+  // The author is the person signed in; the command carries only the body.
   await change({
     type: 'comment.create',
     cardId,
-    author: 'Ada',
     body: {
       type: 'doc',
       content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nice work' }] }],
@@ -684,7 +684,7 @@ test('a reply survives deletion of its parent comment', async ({
   await page.goto(`/b/${initial.board.id}`)
   await button(page, 'Thread here').click()
   const sheet = page.getByRole('dialog')
-  await sheet.getByRole('button', { name: 'Reply to Ada' }).click()
+  await sheet.getByRole('button', { name: /^Reply to Robin/ }).click()
   await sheet.getByRole('textbox', { name: 'Reply' }).click()
   await page.keyboard.type('On it')
   await sheet.getByRole('button', { name: 'Reply', exact: true }).click()
