@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { id } from './ids'
 import { maxPhotos, photosIn, plainText, type RichDocument, type RichNode } from './rich-text'
 
 const mark = z.strictObject({ type: z.enum(['bold', 'italic', 'strike']) })
@@ -26,7 +27,7 @@ const paragraph = z.strictObject({
 // Only identifiers are accepted. The server checks ownership against the card.
 const photo = z.strictObject({
   type: z.literal('image'),
-  attrs: z.strictObject({ id: z.uuid(), alt: z.string().max(160) }),
+  attrs: z.strictObject({ id, alt: z.string().max(160) }),
 })
 
 // Bound the depth before parsing. No arbitrary HTML, CSS or URLs.

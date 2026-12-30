@@ -9,9 +9,10 @@ import {
   reactions,
 } from './model'
 import { hasContent } from './rich-text'
+import { id } from './ids'
 import { documentInput } from './validate-document'
 
-export const id = z.uuid()
+export { id } from './ids'
 const title = z.string().trim().min(1, 'Enter a title.').max(100)
 const color = z.enum(colors)
 const listColor = z.enum(listColors)

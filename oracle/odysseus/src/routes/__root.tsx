@@ -1,21 +1,37 @@
-import { createRootRoute, HeadContent, Link, redirect, Scripts } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import {
+  createRootRoute,
+  HeadContent,
+  Link,
+  redirect,
+  Scripts,
+  useRouter,
+} from '@tanstack/react-router'
+import { useEffect, type ReactNode } from 'react'
 import { Button, buttonStyle, CenterPage } from '../components/ui'
 import { WorkspaceLayout } from '../components/workspace-layout'
 import { boardPath } from '../domain/board-path'
 import { accessState } from '../server/queries'
 import styles from '../styles.css?url'
 
+// Nothing is known about the visitor until the browser asks the API, so a route
+// resolved anywhere else resolves as a guest. That is the shape every route
+// tolerates for a signed-out visitor.
+const unknown = { organizationId: null, navigation: null, viewer: null }
+
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     const path = location.pathname.replace(/\/+$/, '') || '/'
-    if (/^\/public\/[^/]+$/.test(path))
-      return { organizationId: null, navigation: null, viewer: null }
+    if (/^\/public\/[^/]+$/.test(path)) return unknown
+    // The shell is rendered before any of the browser's cookies exist: the API
+    // is a different origin, so a server render has no session to read and used
+    // to guess "guest" for a signed-in visitor. Answer nothing here and let the
+    // browser, which does carry the session, resolve the route after hydration.
+    if (typeof window === 'undefined') return unknown
     const { state: access, ...context } = await accessState()
     if (path.startsWith('/shared/') && boardPath(path)) {
       if (access === 'guest')
         throw redirect({ to: '/login', search: { next: path }, replace: true })
-      return { organizationId: null, navigation: null, viewer: null }
+      return unknown
     }
     const invite = path.match(/^\/invitations\/([a-zA-Z0-9_-]{1,128})$/)?.[1]
     if (invite) {
@@ -45,7 +61,7 @@ export const Route = createRootRoute({
       { rel: 'stylesheet', href: styles },
     ],
   }),
-  component: WorkspaceLayout,
+  component: Root,
   shellComponent: Document,
   notFoundComponent: () => (
     <CenterPage>
@@ -64,6 +80,17 @@ export const Route = createRootRoute({
     </CenterPage>
   ),
 })
+
+function Root() {
+  const router = useRouter()
+  // The markup arrived from a shell rendered without the browser's cookies, so
+  // the route was resolved without a session. Resolve it again now that the
+  // cookie can travel, and let the guards decide who this visitor is.
+  useEffect(() => {
+    void router.invalidate()
+  }, [router])
+  return <WorkspaceLayout />
+}
 
 function Document({ children }: { children: ReactNode }) {
   return (

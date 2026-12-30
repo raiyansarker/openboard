@@ -44,8 +44,12 @@ async function workspace() {
   // Prerendering runs the root loader without a browser or a session, so it must
   // not reach the API. Treat it as signed out and let the shell render.
   if (typeof window === 'undefined') return { me: null, active: undefined }
-  const [me, list] = await Promise.all([account(), teams()])
-  return { me, active: me ? list.find((team) => team.active) : undefined }
+  // A guest has no organizations to ask for, and the API answers 401 rather than
+  // an empty list, so the session decides before anything else is read.
+  const me = await account()
+  if (!me) return { me: null, active: undefined }
+  const list = await teams()
+  return { me, active: list.find((team) => team.active) }
 }
 
 async function requireMembership() {
