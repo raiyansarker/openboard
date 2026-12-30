@@ -52,7 +52,7 @@ export function WorkspaceLayout() {
   const path = useMatches({
     select: (matches) => matches.at(-1)?.pathname.replace(/\/$/, '') || '/',
   })
-  if (!viewer || path.startsWith('/invitations/')) return <Outlet />
+  if (!viewer || path.startsWith('/invitations/') || path === '/agents/authorize') return <Outlet />
   return (
     <SettingsGuard>
       <NavigationFrame path={path} />

@@ -33,6 +33,11 @@ export const Route = createRootRoute({
         throw redirect({ to: '/login', search: { next: path }, replace: true })
       return unknown
     }
+    if (path === '/agents/authorize' && access === 'guest') {
+      // Keep the OAuth request in this tab. Only a fixed local path travels through social login.
+      if (location.searchStr) sessionStorage.setItem('openboard.agent.request', location.searchStr)
+      throw redirect({ to: '/login', search: { next: path }, replace: true })
+    }
     const invite = path.match(/^\/invitations\/([a-zA-Z0-9_-]{1,128})$/)?.[1]
     if (invite) {
       if (access === 'guest') throw redirect({ to: '/login', search: { invite }, replace: true })

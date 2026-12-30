@@ -14,12 +14,14 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as WorkRouteImport } from './routes/work'
+import { Route as AgentsAuthorizeRouteImport } from './routes/agents.authorize'
 import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as InvitationsInvitationIdRouteImport } from './routes/invitations.$invitationId'
 import { Route as OrganizationsIndexRouteImport } from './routes/organizations.index'
 import { Route as OrganizationsNewRouteImport } from './routes/organizations.new'
 import { Route as PublicKeyRouteImport } from './routes/public.$key'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsAgentsRouteImport } from './routes/settings.agents'
 import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
 import { Route as SettingsOrganizationRouteImport } from './routes/settings.organization'
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
@@ -54,6 +56,11 @@ const WorkRoute = WorkRouteImport.update({
   path: '/work',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentsAuthorizeRoute = AgentsAuthorizeRouteImport.update({
+  id: '/agents/authorize',
+  path: '/agents/authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BBoardIdRoute = BBoardIdRouteImport.update({
   id: '/b/$boardId',
   path: '/b/$boardId',
@@ -82,6 +89,11 @@ const PublicKeyRoute = PublicKeyRouteImport.update({
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/settings/',
   path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsAgentsRoute = SettingsAgentsRouteImport.update({
+  id: '/settings/agents',
+  path: '/settings/agents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
@@ -134,10 +146,12 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/work': typeof WorkRoute
+  '/agents/authorize': typeof AgentsAuthorizeRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
   '/public/$key': typeof PublicKeyRoute
+  '/settings/agents': typeof SettingsAgentsRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/profile': typeof SettingsProfileRoute
@@ -155,10 +169,12 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/work': typeof WorkRoute
+  '/agents/authorize': typeof AgentsAuthorizeRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
   '/public/$key': typeof PublicKeyRoute
+  '/settings/agents': typeof SettingsAgentsRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/profile': typeof SettingsProfileRoute
@@ -177,10 +193,12 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/work': typeof WorkRoute
+  '/agents/authorize': typeof AgentsAuthorizeRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
   '/public/$key': typeof PublicKeyRoute
+  '/settings/agents': typeof SettingsAgentsRoute
   '/settings/notifications': typeof SettingsNotificationsRoute
   '/settings/organization': typeof SettingsOrganizationRoute
   '/settings/profile': typeof SettingsProfileRoute
@@ -200,10 +218,12 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/work'
+    | '/agents/authorize'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
     | '/public/$key'
+    | '/settings/agents'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/profile'
@@ -221,10 +241,12 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/work'
+    | '/agents/authorize'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
     | '/public/$key'
+    | '/settings/agents'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/profile'
@@ -242,10 +264,12 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/work'
+    | '/agents/authorize'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
     | '/public/$key'
+    | '/settings/agents'
     | '/settings/notifications'
     | '/settings/organization'
     | '/settings/profile'
@@ -264,10 +288,12 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRoute
   ProfileRoute: typeof ProfileRoute
   WorkRoute: typeof WorkRoute
+  AgentsAuthorizeRoute: typeof AgentsAuthorizeRoute
   BBoardIdRoute: typeof BBoardIdRoute
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute
   OrganizationsNewRoute: typeof OrganizationsNewRoute
   PublicKeyRoute: typeof PublicKeyRoute
+  SettingsAgentsRoute: typeof SettingsAgentsRoute
   SettingsNotificationsRoute: typeof SettingsNotificationsRoute
   SettingsOrganizationRoute: typeof SettingsOrganizationRoute
   SettingsProfileRoute: typeof SettingsProfileRoute
@@ -317,6 +343,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agents/authorize': {
+      id: '/agents/authorize'
+      path: '/agents/authorize'
+      fullPath: '/agents/authorize'
+      preLoaderRoute: typeof AgentsAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/b/$boardId': {
       id: '/b/$boardId'
       path: '/b/$boardId'
@@ -357,6 +390,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings/'
       preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/agents': {
+      id: '/settings/agents'
+      path: '/settings/agents'
+      fullPath: '/settings/agents'
+      preLoaderRoute: typeof SettingsAgentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/notifications': {
@@ -424,10 +464,12 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRoute,
   ProfileRoute: ProfileRoute,
   WorkRoute: WorkRoute,
+  AgentsAuthorizeRoute: AgentsAuthorizeRoute,
   BBoardIdRoute: BBoardIdRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
   OrganizationsNewRoute: OrganizationsNewRoute,
   PublicKeyRoute: PublicKeyRoute,
+  SettingsAgentsRoute: SettingsAgentsRoute,
   SettingsNotificationsRoute: SettingsNotificationsRoute,
   SettingsOrganizationRoute: SettingsOrganizationRoute,
   SettingsProfileRoute: SettingsProfileRoute,

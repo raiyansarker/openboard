@@ -10,7 +10,7 @@ export const Route = createFileRoute('/login')({
   head: () => ({ meta: [{ title: 'Sign in · OpenBoard' }] }),
   loader: () => loginOptions(),
   validateSearch: (search): { error?: string; invite?: string; next?: string } => ({
-    next: boardPath(search.next),
+    next: search.next === '/agents/authorize' ? search.next : boardPath(search.next),
     invite:
       typeof search.invite === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(search.invite)
         ? search.invite
@@ -57,9 +57,11 @@ function Login() {
       subtitle={
         invite || next?.startsWith('/shared/')
           ? 'Sign in with the email address on your invitation.'
-          : next
-            ? 'Sign in to open this board.'
-            : 'Sign in or create an account to get started.'
+          : next === '/agents/authorize'
+            ? 'Sign in to review the agent’s access request.'
+            : next
+              ? 'Sign in to open this board.'
+              : 'Sign in or create an account to get started.'
       }
     >
       <div className="space-y-3">
