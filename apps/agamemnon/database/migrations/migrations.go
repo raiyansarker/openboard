@@ -10,4 +10,5 @@ var All = []db.Migration{
 	{Name: "2026_12_30_000001_create_workspace", Run: createWorkspace},
 	{Name: "2026_12_30_000002_create_accounts", Run: createAccounts},
 	{Name: "2026_12_30_000003_identify_memberships", Run: identifyMemberships},
+	{Name: "2026_12_30_000004_protect_roster", Run: protectRoster},
 }
