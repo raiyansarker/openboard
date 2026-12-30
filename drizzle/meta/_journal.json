@@ -120,6 +120,34 @@
       "when": 1798577968654,
       "tag": "0016_public_board_links",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798582237117,
+      "tag": "0017_board_invitations",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798615985719,
+      "tag": "0018_membership_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798624108104,
+      "tag": "0019_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798625181318,
+      "tag": "0020_email_consents",
+      "breakpoints": true
     }
   ]
 }

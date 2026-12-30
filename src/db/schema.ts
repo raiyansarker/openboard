@@ -19,7 +19,8 @@ import {
 } from '../domain/model'
 import { photoTypes, type RichDocument } from '../domain/rich-text'
 
-import { organization } from './auth-schema'
+import { emailCategories, notificationKinds } from '../domain/notifications'
+import { member, organization, user } from './auth-schema'
 
 export * from './auth-schema'
 
@@ -31,6 +32,7 @@ export const boards = sqliteTable(
       onDelete: 'restrict',
     }),
     publicId: text('public_id'),
+    assigneeId: text('assignee_id'),
     title: text('title').notNull(),
     revision: integer('revision').notNull().default(0),
     createdAt: integer('created_at').notNull(),
@@ -43,6 +45,49 @@ export const boards = sqliteTable(
     uniqueIndex('board_public_id').on(t.publicId),
     index('board_organization').on(t.organizationId, t.updatedAt),
     uniqueIndex('board_recency').on(t.updatedAt, t.id),
+  ],
+)
+
+// An invitation becomes a grant only after the verified recipient accepts.
+// Guests have no organization membership, even when they can edit this board.
+export const boardGuests = sqliteTable(
+  'board_guests',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: text('role', { enum: ['viewer', 'editor'] }).notNull(),
+    inviterId: text('inviter_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => user.id, { onDelete: 'cascade' }),
+    expiresAt: integer('expires_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('board_guest_email').on(t.boardId, t.email),
+    index('guest_inbox').on(t.email),
+  ],
+)
+
+// Short-lived delivery attempts double as a shared rate limit across Workers.
+// Store neither the email address nor the message body here.
+export const invitationMail = sqliteTable(
+  'invitation_mail',
+  {
+    id: text('id').primaryKey(),
+    invitationId: text('invitation_id').notNull(),
+    senderId: text('sender_id').notNull(),
+    recipientHash: text('recipient_hash').notNull(),
+    queuedAt: integer('queued_at').notNull(),
+    status: text('status', { enum: ['queued', 'sent', 'failed'] }).notNull(),
+  },
+  (t) => [
+    index('mail_by_invitation').on(t.invitationId, t.queuedAt),
+    index('mail_by_sender').on(t.senderId, t.queuedAt),
+    index('mail_by_recipient').on(t.recipientHash, t.queuedAt),
+    index('mail_expiry').on(t.queuedAt),
   ],
 )
 
@@ -143,4 +188,54 @@ export const photos = sqliteTable(
     data: blob('data').notNull(),
   },
   (t) => [index('photo_card').on(t.cardId), index('photo_comment').on(t.commentId)],
+)
+
+export const notificationPreferences = sqliteTable('notification_preferences', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => user.id, { onDelete: 'cascade' }),
+  assignmentsInApp: integer('assignments_in_app', { mode: 'boolean' }).notNull().default(true),
+  assignmentEmail: integer('assignment_email', { mode: 'boolean' }).notNull().default(false),
+  mentionEmail: integer('mention_email', { mode: 'boolean' }).notNull().default(false),
+})
+
+export const emailConsents = sqliteTable(
+  'email_consents',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    category: text('category', { enum: emailCategories }).notNull(),
+    enabled: integer('enabled', { mode: 'boolean' }).notNull(),
+    version: integer('version').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('email_consent_user').on(t.userId, t.id)],
+)
+
+// Store references, never a second copy of chat, comment or card text.
+export const notifications = sqliteTable(
+  'notifications',
+  {
+    id: text('id').primaryKey(),
+    recipientId: text('recipient_id')
+      .notNull()
+      .references(() => member.id, { onDelete: 'cascade' }),
+    actorName: text('actor_name').notNull(),
+    kind: text('kind', { enum: notificationKinds }).notNull(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id, { onDelete: 'cascade' }),
+    cardId: text('card_id').references(() => cards.id, { onDelete: 'cascade' }),
+    commentId: text('comment_id').references(() => comments.id, { onDelete: 'cascade' }),
+    createdAt: integer('created_at').notNull(),
+    readAt: integer('read_at'),
+  },
+  (t) => [
+    index('notification_feed').on(t.recipientId, t.createdAt),
+    index('notification_board').on(t.boardId),
+    index('notification_card').on(t.cardId),
+    index('notification_comment').on(t.commentId),
+  ],
 )
