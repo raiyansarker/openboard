@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { api, type Snapshot } from '../api'
+import { Presence } from '../presence'
 import { useBoardLive } from '../use-board-live'
 
 export const Route = createFileRoute('/b/$boardId')({ component: BoardRoute })
@@ -12,40 +11,27 @@ function BoardRoute() {
 }
 
 function Board({ id }: { id: string }) {
-  const [view, setView] = useState<Snapshot>()
-  const [error, setError] = useState('')
-  const path = 'boards/' + encodeURIComponent(id)
-  useEffect(() => {
-    let current = true
-    api<Snapshot>(path)
-      .then((data) => {
-        if (current) setView(data)
-      })
-      .catch((error) => {
-        if (current) setError(error.message)
-      })
-    return () => {
-      current = false
-    }
-  }, [path])
-  useBoardLive(view?.board.id, setView)
+  const { board, submit, people, status, access } = useBoardLive(id)
+  const view = board.error ? undefined : board.data
   const card = useMutation({
-    mutationFn: async (input: { listId: string; title: string }) => {
-      await api(path, { type: 'card.create', ...input })
-      const next = await api<Snapshot>(path)
-      setView((current) =>
-        current && current.board.revision < next.board.revision ? next : current,
-      )
-    },
+    mutationFn: (input: { listId: string; title: string }) =>
+      submit({ type: 'card.create', ...input }),
   })
   return (
     <main>
       <Link to="/">All boards</Link>
-      {error && <p role="alert">{error}</p>}
-      {!view && !error && <p role="status">Opening board…</p>}
+      {board.error && (
+        <p role="alert">
+          {board.error.message} <button onClick={() => board.refetch()}>Retry</button>
+        </p>
+      )}
+      {board.isPending && <p role="status">Opening board…</p>}
       {view && (
         <>
-          <h1>{view.board.title}</h1>
+          <div className="toolbar">
+            <h1>{view.board.title}</h1>
+            <Presence people={people} status={status} self={access?.memberId} />
+          </div>
           {card.error && <p role="alert">{card.error.message}</p>}
           <div className="grid">
             {view.lists.map((list) => (
@@ -67,6 +53,7 @@ function Board({ id }: { id: string }) {
                   }}
                 >
                   <input
+                    disabled={card.isPending}
                     name="title"
                     required
                     maxLength={240}

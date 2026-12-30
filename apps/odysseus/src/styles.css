@@ -357,3 +357,64 @@ button.danger {
 section + section {
   margin-top: 2rem;
 }
+.presence {
+  position: relative;
+  margin: 0;
+}
+.presence summary,
+.presence li {
+  display: flex;
+  list-style: none;
+  gap: 10px;
+  align-items: center;
+}
+.presence summary {
+  font-size: 14px;
+  color: #27744f;
+  font-weight: 600;
+  padding: 5px 10px;
+  background: white;
+  border-radius: 24px;
+  border: 1px solid #dfdfda;
+}
+.presence summary::-webkit-details-marker {
+  display: none;
+}
+.stack {
+  display: flex;
+  padding-left: 8px;
+}
+.stack .avatar {
+  border: 2px solid white;
+  width: 30px;
+  height: 30px;
+  margin-left: -8px;
+  font-size: 11px;
+}
+.presence ul {
+  position: absolute;
+  right: 0;
+  z-index: 2;
+  margin: 6px 0;
+  padding: 8px;
+  min-width: min(240px, calc(100vw - 32px));
+  background: #fff;
+  border: 1px solid #dfdfda;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px #25252318;
+  max-height: min(400px, 60vh);
+  overflow: auto;
+}
+.presence li {
+  padding: 6px;
+}
+.presence li .avatar {
+  flex-shrink: 0;
+}
+@media (max-width: 480px) {
+  .presence ul {
+    position: static;
+    min-width: 0;
+    max-width: 100%;
+  }
+}

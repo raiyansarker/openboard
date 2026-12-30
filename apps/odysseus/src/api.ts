@@ -10,10 +10,12 @@ export type Organization = {
   role: Role
 }
 export type Board = { id: string; title: string; revision: number }
+export type BoardList = { id: string; title: string; color: string; icon: string; position: string }
+export type Card = { id: string; listId: string; title: string; position: string; version: number }
 export type Snapshot = {
   board: Board
-  lists: { id: string; title: string; color: string; icon: string }[]
-  cards: { id: string; listId: string; title: string }[]
+  lists: BoardList[]
+  cards: Card[]
 }
 
 export class ApiError extends Error {
