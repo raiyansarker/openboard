@@ -105,6 +105,13 @@ export const Trash = (props: IconProps) => (
   </Icon>
 )
 
+export const AtSign = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="8" cy="8" r="2.75" />
+    <path d="M10.75 5.25v3.5a1.875 1.875 0 0 0 3.75 0V8a6.5 6.5 0 1 0-3 5.48" />
+  </Icon>
+)
+
 export const Bold = (props: IconProps) => (
   <Icon {...props}>
     <path d="M4.25 2.75 H8.75 A2.625 2.625 0 0 1 8.75 8 H4.25 Z" />

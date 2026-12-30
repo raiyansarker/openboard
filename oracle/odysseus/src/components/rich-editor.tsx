@@ -16,6 +16,7 @@ import { MentionTag, useMentionPicker } from './mentions'
 import type { usePhotos } from '../client/use-photos'
 import { type Photo, photoTypes, type RichDocument, type RichNode } from '../domain/rich-text'
 import {
+  AtSign,
   Bold,
   Code,
   Underline,
@@ -318,7 +319,7 @@ export function RichEditor({
           type="button"
           title="Mention a member"
           aria-label={`Mention a member in ${label.toLowerCase()}`}
-          className="grid size-7 place-items-center rounded-md text-base font-medium text-muted hover:bg-violet-50 hover:text-accent"
+          className="grid size-7 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink"
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (!editor) return
@@ -331,7 +332,7 @@ export function RichEditor({
               .run()
           }}
         >
-          @
+          <AtSign size={15} />
         </button>
         <label
           className="relative ml-1 min-h-7 cursor-pointer flex-row items-center justify-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-muted hover:bg-ink/5 hover:text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent has-disabled:cursor-wait"
