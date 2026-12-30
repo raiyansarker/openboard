@@ -4,7 +4,15 @@ import type { Command } from '../domain/commands'
 import type { Board, BoardEvent, BoardList, Card, Change, Participant } from '../domain/model'
 import { between } from '../domain/order'
 import { ownsComment } from '../domain/permissions'
-import { type PhotoUpload, photosIn, plainText, type RichDocument } from '../domain/rich-text'
+import { prepareNotices, type Activity, type Notice } from './notifications'
+import {
+  mentionIds,
+  type PhotoUpload,
+  photosIn,
+  plainText,
+  type RichDocument,
+} from '../domain/rich-text'
+import { checkedDocument } from './mentions'
 import { type Database, findBoard } from './boards'
 import { boardCovers, boards, cards, comments, lists, member, photos } from './schema'
 
@@ -52,6 +60,7 @@ export async function mutate(
   command: Command,
   actor: Participant,
   files: PhotoUpload[] = [],
+  mail: Notice[] = [],
 ): Promise<BoardEvent> {
   const [current, cover] = await Promise.all([
     findBoard(db, boardId),
@@ -98,6 +107,12 @@ export async function mutate(
       throw new BoardError(409, 'This person is no longer available. Choose another assignee.')
   }
 
+  const events: Activity[] = []
+  function assignment(next: string | null, previous: string | null, cardId?: string) {
+    if (next && next !== previous)
+      events.push({ kind: cardId ? 'card' : 'board', cardId, recipients: [next] })
+  }
+
   async function commit(change: Change, ...writes: BatchItem<'sqlite'>[]): Promise<BoardEvent> {
     const bump = db
       .update(boards)
@@ -106,13 +121,16 @@ export async function mutate(
         updatedAt: board.updatedAt,
         title: board.title,
         publicId: board.publicId,
+        assigneeId: board.assigneeId,
         pattern: board.pattern,
         tone: board.tone,
         cover: board.cover,
       })
       .where(eq(boards.id, boardId))
     // D1 batches are transactional. A failed write must never consume a revision.
-    await db.batch([bump, ...writes])
+    const pending = await prepareNotices(db, boardId, actor, events)
+    await db.batch([bump, ...writes, ...pending.writes])
+    mail.push(...pending.mail)
     return { type: 'change', board, change }
   }
 
@@ -173,6 +191,12 @@ export async function mutate(
   }
 
   switch (command.type) {
+    case 'board.assign': {
+      await checkAssignee(command.assigneeId)
+      assignment(command.assigneeId, board.assigneeId)
+      board.assigneeId = command.assigneeId
+      return commit({ kind: 'board.update' })
+    }
     case 'board.rename': {
       board.title = command.title
       return commit({ kind: 'board.update' })
@@ -278,6 +302,7 @@ export async function mutate(
         completed: false,
         photoCover: file?.id ?? null,
       }
+      assignment(card.assigneeId, null, card.id)
       const writes: BatchItem<'sqlite'>[] = [db.insert(cards).values(card)]
       if (file)
         writes.push(
@@ -314,7 +339,9 @@ export async function mutate(
         )
       }
       // Moving a card never invalidates an open editor or changes the content version.
-      const { description, ...fields } = command.fields
+      const { description: input, ...fields } = command.fields
+      const description =
+        typeof input === 'object' ? await checkedDocument(db, boardId, input) : input
       if (fields.assigneeId !== existing.assigneeId) await checkAssignee(fields.assigneeId)
       // Completing a card sinks it below the open work in its list; reopening
       // brings it back to the top. Only an actual toggle repositions, so
@@ -348,6 +375,15 @@ export async function mutate(
         ...(position ? { position } : {}),
       }
       const card = { ...existing, ...patch }
+      assignment(card.assigneeId, existing.assigneeId, card.id)
+      if (description && typeof description !== 'string') {
+        const known = new Set(existing.descriptionDoc ? mentionIds(existing.descriptionDoc) : [])
+        events.push({
+          kind: 'description',
+          cardId: card.id,
+          recipients: mentionIds(description).filter((id) => !known.has(id)),
+        })
+      }
       const coverChanged = card.photoCover !== existing.photoCover
       if (coverChanged && card.photoCover && !files.some((file) => file.id === card.photoCover))
         throw new BoardError(400, 'Attach the new cover photo before saving.')
@@ -385,12 +421,19 @@ export async function mutate(
       if (creating) {
         const commentId = crypto.randomUUID()
         relatedWrites = await photoWrites(existing.id, commentId, command.body)
+        const body = await checkedDocument(db, boardId, command.body)
+        events.push({
+          kind: parentId ? 'reply' : 'comment',
+          cardId: existing.id,
+          commentId,
+          recipients: mentionIds(body),
+        })
         write = db.insert(comments).values({
           id: commentId,
           cardId: existing.id,
           author: command.author ?? actor.name,
           memberId: actor.id,
-          body: command.body,
+          body,
           createdAt: board.updatedAt,
           revision: board.revision,
           parentId,

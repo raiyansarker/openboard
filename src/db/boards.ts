@@ -73,6 +73,7 @@ export async function createBoard(
     cover: null,
     coverVersion: null,
     publicId: null,
+    assigneeId: null,
   }
   const insert = db.insert(boards).values({ ...board, organizationId })
   const initial: BoardList[] = []
