@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"app/models"
+	"app/workspace"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"go.laravel.com/config"
@@ -96,9 +97,8 @@ func Live(r *web.Request) *web.Response {
 			}
 			read, cancel := context.WithTimeout(ctx, 5*time.Second)
 			revision, err := db.SelectOne[int64](read, `SELECT b.revision FROM boards b
- JOIN memberships m ON m.organization_id=b.organization_id AND m.active
- JOIN sessions s ON s.user_id=m.user_id
- WHERE b.id=? AND m.user_id=? AND s.id=? AND s.last_activity>?`, id, user, sessionID, time.Now().Add(-lifetime))
+ JOIN (`+workspace.Current+`) active ON active.organization_id=b.organization_id
+ WHERE b.id=? AND active.last_activity>?`, sessionID, user, id, time.Now().Add(-lifetime))
 			cancel()
 			if err != nil {
 				var missing *db.NotFoundError

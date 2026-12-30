@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 
 	"app/models"
+	"app/workspace"
 	"github.com/google/uuid"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -71,11 +72,11 @@ func validTitle(title string, max int) bool {
 	return title != "" && !strings.ContainsRune(title, 0) && len(utf16.Encode([]rune(title))) <= max
 }
 
-const workspace = "(SELECT organization_id FROM memberships WHERE user_id=? AND active)"
+const activeOrganization = "(SELECT organization_id FROM (" + workspace.Current + ") selected)"
 const fields = "id,title,revision,created_at,updated_at,pattern,tone"
 
 func Index(r *web.Request) *web.Response {
-	boards, err := db.Select[Board](r, "SELECT "+fields+" FROM boards WHERE organization_id="+workspace+" ORDER BY updated_at DESC,id DESC", models.CurrentUser(r).ID)
+	boards, err := db.Select[Board](r, "SELECT "+fields+" FROM boards WHERE organization_id="+activeOrganization+" ORDER BY updated_at DESC,id DESC", r.Session().ID(), models.CurrentUser(r).ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -98,7 +99,7 @@ func Store(r *web.Request) *web.Response {
 	err := db.Transaction(r, func(ctx context.Context) error {
 		now := time.Now().UnixMilli()
 		board, err := db.SelectOne[Board](ctx, `INSERT INTO boards (organization_id,title,created_at,updated_at)
- SELECT organization_id,?,?,? FROM memberships WHERE user_id=? AND active RETURNING `+fields, input.Title, now, now, models.CurrentUser(r).ID)
+ SELECT organization_id,?,?,? FROM (`+workspace.Current+` FOR SHARE OF m) selected RETURNING `+fields, input.Title, now, now, r.Session().ID(), models.CurrentUser(r).ID)
 		if err != nil {
 			return err
 		}
@@ -120,7 +121,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func scoped(ctx context.Context, r *web.Request, lock string) (Board, error) {
-	return db.SelectOne[Board](ctx, "SELECT "+fields+" FROM boards WHERE id=? AND organization_id="+workspace+lock, r.PathValue("board"), models.CurrentUser(r).ID)
+	return db.SelectOne[Board](ctx, "SELECT "+fields+" FROM boards WHERE id=? AND organization_id="+activeOrganization+lock, r.PathValue("board"), r.Session().ID(), models.CurrentUser(r).ID)
 }
 
 func Show(r *web.Request) *web.Response {
