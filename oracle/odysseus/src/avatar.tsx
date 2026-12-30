@@ -14,7 +14,10 @@ export function Avatar({ name, id }: { name: string; id: string }) {
     .map((word) => Array.from(word ?? '')[0])
     .join('')
     .toUpperCase()
-  const ink = inks[parseInt(id.slice(0, 4), 16) % inks.length]
+  // ULIDs created close together share a timestamp prefix.
+  let hash = 0
+  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  const ink = inks[hash % inks.length]
   return (
     <span aria-hidden="true" className="avatar" style={{ backgroundColor: ink }}>
       {initials}

@@ -8,7 +8,16 @@ export const Route = createFileRoute('/b/$boardId')({ component: BoardRoute })
 
 function BoardRoute() {
   const { boardId } = Route.useParams()
-  return <Board key={boardId} id={boardId} />
+  const id = boardId.toLowerCase()
+  if (!/^[0-7][0-9a-hjkmnp-tv-z]{25}$/.test(id)) {
+    return (
+      <main>
+        <Link to="/">All boards</Link>
+        <h1>Invalid board link</h1>
+      </main>
+    )
+  }
+  return <Board key={id} id={id} />
 }
 
 function Board({ id }: { id: string }) {
