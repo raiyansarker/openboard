@@ -8,15 +8,19 @@ import type { RichDocument } from '../domain/rich-text'
 // serves both. Only display fields are present; the API never sends a
 // workspace snapshot to an anonymous or granted reader.
 type Shared = {
-  board: { title: string; pattern: BoardPattern; tone: BoardTone; cover: Cover | null }
+  board: {
+    title: string
+    pattern: BoardPattern
+    tone: BoardTone
+    cover: Cover | null
+    coverVersion: number | null
+  }
   lists: Pick<BoardList, 'id' | 'title' | 'color' | 'icon'>[]
-  cards: (Omit<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'> &
-    Partial<
-      Pick<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'>
-    >)[]
+  cards: (Omit<Card, 'boardId' | 'position' | 'assigneeId' | 'commentsRevision'> &
+    Partial<Pick<Card, 'boardId' | 'position' | 'assigneeId' | 'commentsRevision'>>)[]
 }
 type Display = {
-  board: Shared['board'] & { coverVersion: null }
+  board: Shared['board']
   columns: Pick<BoardList, 'id' | 'title' | 'color' | 'icon'>[]
   items: Card[]
 }
@@ -32,9 +36,7 @@ type Comment = {
 function display(shared: Shared): Display {
   const { board, lists, cards } = shared
   return {
-    // Media cache busting lives on the authenticated cover endpoint; the public
-    // projection has no version to offer.
-    board: { ...board, coverVersion: null },
+    board,
     columns: lists,
     // A reader never learns who a card belongs to or where it sits, so the
     // workspace-only fields are filled rather than sent.
@@ -43,14 +45,14 @@ function display(shared: Shared): Display {
       boardId: '',
       position: '',
       assigneeId: null,
-      photoCover: null,
       commentsRevision: 0,
     })),
   }
 }
 
 export async function publicBoard({ data }: { data: string }) {
-  if (!id.safeParse(data).success) return null
+  // Publication links use opaque, case-sensitive keys rather than board IDs.
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(data)) return null
   const shared = await optional(request<Shared>('/api/public/' + encodeURIComponent(data)))
   return shared ? display(shared) : null
 }

@@ -10,7 +10,7 @@ test('the centered pill grows around each picker and returns to its original bou
     await expect(trigger).toBeVisible()
     await expect(trigger).not.toContainText('Select organization')
     await page.evaluate(() => document.fonts.ready)
-    const shell = page.locator('.switcher-shell')
+    const shell = page.locator('.switcher').filter({ has: trigger }).locator('.switcher-shell')
     const pill = required((await trigger.boundingBox()) ?? undefined)
     const resting = await shell.boundingBox()
     expect(resting).toMatchObject({ ...pill, x: expect.closeTo(pill.x, 0) })
@@ -35,6 +35,16 @@ test('the centered pill grows around each picker and returns to its original bou
         }),
       )
       .toBe(true)
+    if (path.startsWith('/b/')) {
+      await expect(picker.locator('input')).toHaveCount(0)
+      const headings = picker.getByRole('heading')
+      await expect(headings).toHaveText(['Organizations', 'Boards'])
+      const [orgs, boards] = await headings.evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON()),
+      )
+      expect(orgs.y).toBeCloseTo(boards.y, 0)
+      expect(orgs.right).toBeLessThan(boards.left)
+    }
     expect(await trigger.boundingBox()).toEqual(pill)
     await page.keyboard.press('Escape')
     await expect(trigger).toBeFocused()
@@ -57,4 +67,38 @@ test('Home opens the active organization and its roster controls', async ({ page
     'aria-current',
     'page',
   )
+})
+
+test('the account island grows inward and returns focus on Escape', async ({ page }) => {
+  await page.goto('/')
+  const account = page.getByRole('button', { name: 'Account', exact: true })
+  const shell = page.locator('.switcher').filter({ has: account }).locator('.switcher-shell')
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(account).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const closed = required((await account.boundingBox()) ?? undefined)
+    await expect.poll(() => shell.boundingBox()).toEqual(closed)
+    await account.click()
+    const panel = page.getByRole('dialog', { name: 'Account options' })
+    await expect(panel.getByRole('link', { name: 'My profile' })).toBeVisible()
+    await expect(panel.getByRole('link', { name: 'Settings' })).toBeVisible()
+    await expect(panel.getByRole('button', { name: 'Sign out' })).toBeVisible()
+    await expect(panel).not.toContainText('@')
+    await expect
+      .poll(async () => {
+        const box = await shell.boundingBox()
+        return (
+          !!box &&
+          box.x >= 0 &&
+          box.width > closed.width &&
+          Math.abs(box.x + box.width - closed.x - closed.width) < 1
+        )
+      })
+      .toBe(true)
+    expect(await account.boundingBox()).toEqual(closed)
+    await page.keyboard.press('Escape')
+    await expect(account).toBeFocused()
+    await expect.poll(() => shell.boundingBox()).toEqual(closed)
+  }
 })

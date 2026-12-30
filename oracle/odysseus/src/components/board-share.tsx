@@ -1,6 +1,5 @@
 import { Dropdown } from './dropdown'
 import { Link, useRouteContext } from '@tanstack/react-router'
-import { PopoverClose, PopoverContent, PopoverTitle } from '@ui-sdk/react/popover'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../client/api'
 import {
@@ -13,7 +12,6 @@ import {
 import { authClient } from '../client/auth-client'
 import { useWorkspace } from '../client/workspace'
 import { can } from '../domain/permissions'
-import { BoardMark } from './boards'
 import { Check, Close, Edit, Eye, Globe, LinkIcon, Plus, UserIcon } from './icons'
 import { useOperation } from './primitives'
 import { Input, Button } from './ui'
@@ -61,42 +59,20 @@ export function ShareContent() {
   const { data } = authClient.useListOrganizations()
   const team = data?.find((item) => item.id === organizationId)
   const { busy, error, run } = useOperation()
-  const published = !!board.publicId
+  const { published } = board
   const manage = can(viewer.role, 'board.publish')
   return (
-    <PopoverContent
-      aria-label="Share board"
-      side="bottom"
-      align="end"
-      sideOffset={10}
-      collisionPadding={10}
-      className="popup-surface z-40 w-[min(26rem,calc(100vw-1.25rem))] max-h-(--available-height) overflow-y-auto overscroll-contain rounded-[22px] border border-ink/10 bg-white font-account text-sm shadow-panel"
-    >
-      <div className="flex items-center gap-3 px-4 pt-4 sm:px-5">
-        <BoardMark board={board} className="h-10 w-14 rounded-[10px] ring-1 ring-ink/10" />
-        <div className="min-w-0 flex-1">
-          <PopoverTitle className="text-lg font-semibold tracking-tight">Share board</PopoverTitle>
-          <p className="truncate text-[13px] text-muted" title={board.title}>
-            {board.title}
-          </p>
-        </div>
-        <PopoverClose
-          aria-label="Close sharing"
-          className="grid size-8 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink"
-        >
-          <Close size={18} />
-        </PopoverClose>
-      </div>
-      <div className="space-y-4 p-4 sm:space-y-5 sm:p-5">
+    <div className="border-t border-line">
+      <div className="space-y-4 py-4">
         {can(viewer.role, 'board.guests') && <GuestManager key={board.id} boardId={board.id} />}
-        <section className="space-y-3">
+        <section className="space-y-3 pb-1 not-first:pt-1">
           <h3 className="text-[13px] font-semibold">Organization access</h3>
           <div className="flex items-center gap-2.5">
             <Avatar
               square
               name={team?.name ?? 'Organization'}
               image={team?.logo}
-              className="size-9 rounded-[11px]"
+              className="size-8 text-xs text-violet-800"
             />
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold" title={team?.name}>
@@ -107,7 +83,7 @@ export function ShareContent() {
             <span className="shrink-0 text-[13px] font-medium text-muted">Can edit</span>
           </div>
           {organizationId && (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 pl-[46px] text-xs font-medium text-accent">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pl-[42px] text-xs font-medium text-accent">
               <Link
                 to="/settings/organization"
                 search={{ section: 'Members' }}
@@ -129,7 +105,7 @@ export function ShareContent() {
         </section>
         <div className="flex items-center gap-2.5 border-t border-line pt-4">
           <span
-            className={`grid size-9 shrink-0 place-items-center rounded-full ${published ? 'bg-violet-100 text-accent' : 'bg-soft text-muted'}`}
+            className={`grid size-8 shrink-0 place-items-center rounded-full ${published ? 'bg-accent/15 text-accent' : 'bg-soft text-muted'}`}
           >
             <Globe size={19} />
           </span>
@@ -158,41 +134,51 @@ export function ShareContent() {
             />
           </button>
         </div>
-        <p className="-mt-2 pl-[46px] text-xs text-muted" id="public-scope">
+        <p className="-mt-2 pl-[42px] text-xs text-muted" id="public-scope">
           Public links show cards, comments and photos without sign-in.
           {!manage && ' Only owners and admins can change access.'}
         </p>
-        {published && (
-          <a
-            className="ml-[46px] inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
-            href={`/public/${board.publicId}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Eye size={15} /> Preview public board
-          </a>
-        )}
         {error}
       </div>
       <ShareFooter
-        key={board.publicId ?? board.id}
-        path={published ? `/public/${board.publicId}` : `/b/${board.id}`}
+        key={published && manage ? 'public' : 'organization'}
+        boardId={board.id}
+        published={published && manage}
         busy={busy}
-        published={published}
       />
-    </PopoverContent>
+    </div>
   )
 }
 
+// The board carries publication status. Only managers can fetch a public URL.
+// Changing link types remounts the footer so revoked keys and feedback are cleared.
 function ShareFooter({
-  path,
+  boardId,
   busy,
   published,
 }: {
-  path: string
+  boardId: string
   busy: boolean
   published: boolean
 }) {
+  const [publicKey, setPublicKey] = useState<string | null>()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!published) return
+    let current = true
+    api.sharing(boardId).then(
+      ({ publicKey }) => {
+        if (current) setPublicKey(publicKey)
+      },
+      () => {
+        if (current) setPublicKey(null)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [boardId, published, attempt])
+
   const [feedback, setFeedback] = useState<'copied' | 'failed'>()
   useEffect(() => {
     if (feedback !== 'copied') return
@@ -201,6 +187,8 @@ function ShareFooter({
   }, [feedback])
 
   async function copy() {
+    if (published && !publicKey) return
+    const path = published ? `/public/${publicKey}` : `/b/${boardId}`
     try {
       await navigator.clipboard.writeText(new URL(path, window.location.origin).href)
       setFeedback('copied')
@@ -210,14 +198,38 @@ function ShareFooter({
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-line bg-soft/70 px-4 py-3 sm:px-5">
+    <div className="flex items-center justify-between gap-3 border-t border-line pt-5 pb-4">
       <div className="text-xs leading-[1.45] text-muted">
         <p>
           <strong className="font-semibold text-ink">
             {published ? 'Public link' : 'Organization link'}
           </strong>
         </p>
-        <p>{published ? 'Anyone can view' : 'Sign-in required'}</p>
+        {!published ? (
+          <p>Sign-in required</p>
+        ) : publicKey ? (
+          <a
+            className="workspace-arrival block font-medium text-accent hover:underline"
+            href={`/public/${publicKey}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Preview public board
+          </a>
+        ) : publicKey === null ? (
+          <Button
+            variant="text"
+            className="text-xs"
+            onClick={() => {
+              setPublicKey(undefined)
+              setAttempt((n) => n + 1)
+            }}
+          >
+            Link unavailable. Retry
+          </Button>
+        ) : (
+          <p>Loading link…</p>
+        )}
         <p role="status" className={feedback === 'failed' ? 'mt-1 text-danger' : 'sr-only'}>
           {feedback === 'failed'
             ? 'Couldn’t copy. Allow clipboard access and try again.'
@@ -228,8 +240,8 @@ function ShareFooter({
       </div>
       <Button
         controlSize="sm"
-        className="min-w-28 rounded-full px-3.5 shadow-card hover:shadow-float"
-        disabled={busy}
+        className="shrink-0 rounded-xl bg-transparent bg-none px-4 text-ink shadow-none inset-ring-0 enabled:hover:bg-soft focus-visible:bg-soft"
+        disabled={busy || (published && !publicKey)}
         onClick={copy}
       >
         {feedback === 'copied' ? (
@@ -307,13 +319,21 @@ function GuestManager({ boardId }: { boardId: string }) {
   return (
     <section>
       <h3 className="mb-2 text-[13px] font-semibold">Board guests</h3>
+      {!failed && (
+        <p className="mb-2 text-xs leading-4 text-muted">
+          Guests get access to this board only.{' '}
+          {directory?.mailEnabled
+            ? 'We’ll email an invitation.'
+            : 'Share the invitation link after adding a guest.'}
+        </p>
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault()
           if (!address || duplicate || !directory) return
           change({ type: 'invite', email: address, role: role === 'Viewer' ? 'viewer' : 'editor' })
         }}
-        className="flex h-10 items-center gap-1 rounded-full border border-ink/10 bg-white p-[3px] shadow-card transition-shadow hover:border-ink/25 focus-within:border-accent/60 focus-within:ring-3 focus-within:ring-accent/10"
+        className="flex h-10 items-center gap-1 rounded-full border border-line bg-soft p-[3px] transition-colors hover:border-ink/25 focus-within:border-accent/60"
       >
         <UserIcon className="ml-2 hidden text-muted min-[370px]:block" />
         <Input
@@ -346,17 +366,10 @@ function GuestManager({ boardId }: { boardId: string }) {
           <Plus size={18} />
         </Button>
       </form>
-      {failed ? (
+      {failed && (
         <Button variant="text" onClick={() => setReload((n) => n + 1)}>
           Couldn’t load guests. Retry
         </Button>
-      ) : (
-        <p className="mt-2 text-xs leading-4 text-muted">
-          Guests get access to this board only.{' '}
-          {directory?.mailEnabled
-            ? 'We’ll email an invitation.'
-            : 'Share the invitation link after adding a guest.'}
-        </p>
       )}
       {duplicate && (
         <p role="status" className="mt-2 text-xs text-danger">
@@ -402,6 +415,11 @@ function GuestRow({
 }) {
   const [copied, setCopied] = useState<'copied' | 'manual'>()
   const [remove, setRemove] = useState(false)
+  const removeTrigger = useRef<HTMLButtonElement>(null)
+  const keepButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (remove) keepButton.current?.focus()
+  }, [remove])
   const url = new URL(`/shared/${guest.id}`, window.location.origin).href
   const status = guest.accepted
     ? 'Accepted'
@@ -418,7 +436,7 @@ function GuestRow({
       <div className="flex items-center gap-1">
         <Avatar
           name={guest.email.toUpperCase()}
-          className="mr-1 size-7 bg-violet-100 text-xs text-accent"
+          className="mr-1 size-7 bg-violet-100 text-xs text-violet-800"
         />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium" title={guest.email}>
@@ -429,36 +447,58 @@ function GuestRow({
             {!guest.accepted && <> · Expires {new Date(guest.expiresAt).toLocaleDateString()}</>}
           </p>
         </div>
-        <GuestRole
-          label={`Role for ${guest.email}`}
-          disabled={busy}
-          role={guest.role === 'editor' ? 'Editor' : 'Viewer'}
-          change={(role) =>
-            change({ type: 'role', id: guest.id, role: role === 'Editor' ? 'editor' : 'viewer' })
-          }
-        />
-        <Button
-          variant="danger"
-          aria-label={`Remove ${guest.email}`}
-          disabled={busy}
-          onClick={() => setRemove(true)}
-        >
-          <Close size={14} />
-        </Button>
+        {!remove && (
+          <>
+            <GuestRole
+              label={`Role for ${guest.email}`}
+              disabled={busy}
+              role={guest.role === 'editor' ? 'Editor' : 'Viewer'}
+              change={(role) =>
+                change({
+                  type: 'role',
+                  id: guest.id,
+                  role: role === 'Editor' ? 'editor' : 'viewer',
+                })
+              }
+            />
+            <button
+              ref={removeTrigger}
+              type="button"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted enabled:hover:bg-rose-400/10 enabled:hover:text-danger"
+              aria-label={`Remove ${guest.email}`}
+              disabled={busy}
+              onClick={() => setRemove(true)}
+            >
+              <Close size={14} />
+            </button>
+          </>
+        )}
       </div>
       {remove ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {guest.accepted ? 'Remove access?' : 'Revoke invitation?'}
-          <Button
-            disabled={busy}
-            variant="destructive"
-            onClick={() => change({ type: 'revoke', id: guest.id })}
-          >
-            Remove
-          </Button>
-          <Button disabled={busy} variant="text" onClick={() => setRemove(false)}>
-            Keep
-          </Button>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 rounded-xl bg-soft p-1 pl-3 text-xs">
+          <span>{guest.accepted ? 'Remove access?' : 'Revoke invitation?'}</span>
+          <div className="ml-auto flex items-center gap-1 font-medium">
+            <button
+              ref={keepButton}
+              type="button"
+              disabled={busy}
+              className="h-8 rounded-lg px-2 text-muted hover:bg-soft hover:text-ink pointer-coarse:h-9"
+              onClick={() => {
+                setRemove(false)
+                requestAnimationFrame(() => removeTrigger.current?.focus({ preventScroll: true }))
+              }}
+            >
+              Keep
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              className="h-8 rounded-lg bg-rose-400/10 px-2.5 text-danger enabled:hover:bg-rose-400/20 pointer-coarse:h-9"
+              onClick={() => change({ type: 'revoke', id: guest.id })}
+            >
+              Remove
+            </button>
+          </div>
         </div>
       ) : (
         <div className="ml-9 flex flex-wrap items-center gap-x-4">

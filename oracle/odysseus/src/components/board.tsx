@@ -22,7 +22,7 @@ import { BoardUnavailable } from './board-access'
 import { BoardChat, ChatButton } from './board-chat'
 import { boardSurface, pictureUrl } from './board-design'
 import { ShareContent } from './board-share'
-import { OrganizationPicker } from './boards'
+import { BoardMark, OrganizationPicker } from './boards'
 import { Columns } from './columns'
 import { Close, Filter } from './icons'
 import { ShareBoard } from './navigation-actions'
@@ -318,7 +318,18 @@ function Toolbar({
             )}
           </span>
           <ChatButton open={chatOpen} toggle={onChat} />
-          <ShareBoard show={show} open={shareOpen}>
+          <ShareBoard
+            show={show}
+            open={shareOpen}
+            leading={
+              <>
+                <BoardMark board={board} className="size-6 rounded-lg" />
+                <span className="truncate" title={board.title}>
+                  {board.title}
+                </span>
+              </>
+            }
+          >
             <ShareContent />
           </ShareBoard>
         </>,

@@ -3,6 +3,7 @@ import { expect, required, test, state } from './fixtures'
 test('mentions in descriptions, comments and replies retain identity and publish as text', async ({
   page,
   initial,
+  api,
   browser,
   change,
   snapshot,
@@ -58,7 +59,8 @@ test('mentions in descriptions, comments and replies retain identity and publish
   await other.getByRole('button', { name: 'Discuss release', exact: true }).click()
   await expect(other.getByTitle('Mentioned you')).toHaveCount(2)
   await other.close()
-  const key = (await change({ type: 'board.publish', enabled: true })).board.publicId
+  await change({ type: 'board.publish', enabled: true })
+  const { publicKey: key } = await (await api.get(`/api/boards/${initial.board.id}/sharing`)).json()
   const guest = await browser.newPage({ storageState: { cookies: [], origins: [] } })
   const response = await guest.goto(`/public/${key}`)
   expect(await response?.text()).not.toContain('memberId')

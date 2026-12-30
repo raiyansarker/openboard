@@ -1,21 +1,26 @@
-import { apiGet, apiPost, expect, state, test } from './fixtures'
+import { newId } from '../../src/client/id'
+import { apiGet, apiPost, expect, state, teamId, test } from './fixtures'
 
 test('sign-in keeps a shared board or settings path through a retry', async ({ page, initial }) => {
   await page.context().clearCookies()
-  await page.route('**/api/auth/sign-in/social', (route) =>
-    route.fulfill({ status: 503, json: { message: 'Unavailable' } }),
-  )
-  for (const suffix of ['', '/settings', `?card=${crypto.randomUUID()}`]) {
+  await page.route('**/api/auth/providers', (route) => route.fulfill({ json: ['google'] }))
+  const redirect = '**/api/auth/google/redirect?*'
+  await page.route(redirect, (route) => {
+    const login = new URL('/login', page.url())
+    login.searchParams.set('error', 'cancelled')
+    login.searchParams.set('next', new URL(route.request().url()).searchParams.get('next') ?? '')
+    return route.fulfill({ status: 302, headers: { location: login.href } })
+  })
+  for (const suffix of ['', '/settings', `?card=${newId()}`]) {
     const path = `/b/${initial.board.id}${suffix}`
     await page.goto(path)
     await expect(page.getByText('Sign in to open this board.')).toBeVisible()
     expect(new URL(page.url()).searchParams.get('next')).toBe(path)
-    const request = page.waitForRequest('**/api/auth/sign-in/social')
+    const request = page.waitForRequest(redirect)
     await page.getByRole('button', { name: 'Continue with Google' }).click()
-    const body = (await request).postDataJSON()
-    expect(body).toMatchObject({ callbackURL: path, newUserCallbackURL: path })
-    expect(new URL(body.errorCallbackURL, page.url()).searchParams.get('next')).toBe(path)
-    await expect(page.getByRole('alert')).toContainText('Sign-in is unavailable')
+    expect(new URL((await request).url()).searchParams.get('next')).toBe(path)
+    await expect(page.getByRole('alert')).toContainText('Sign-in wasn’t completed')
+    expect(new URL(page.url()).searchParams.get('next')).toBe(path)
   }
 })
 
@@ -30,11 +35,12 @@ test('a shared link offers a switch only to a current member of that team', asyn
   const context = await browser.newContext({ storageState: state('links') })
   const member = await context.newPage()
   try {
-    const setActive = async (organizationId: string) => {
-      const response = await apiPost(member.request, '/api/auth/organization/set-active', {
-        data: { organizationId },
-        headers: { origin: new URL(member.url()).origin },
-      })
+    const setActive = async (slug: string) => {
+      const response = await apiPost(
+        member.request,
+        `/api/organizations/${teamId(slug)}/activate`,
+        {},
+      )
       expect(response.ok()).toBe(true)
     }
     await member.goto('/')

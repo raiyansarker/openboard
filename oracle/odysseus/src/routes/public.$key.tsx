@@ -1,12 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { SharedBoard } from '../components/shared-board'
 import { CenterPage } from '../components/ui'
-import { id } from '../domain/commands'
 import { publicBoard } from '../server/public-board'
 
 export const Route = createFileRoute('/public/$key')({
   loader: async ({ params }) => {
-    if (!id.safeParse(params.key).success) throw notFound()
     const snapshot = await publicBoard({ data: params.key })
     if (!snapshot) throw notFound()
     return snapshot

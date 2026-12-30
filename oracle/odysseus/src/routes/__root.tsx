@@ -41,6 +41,9 @@ export const Route = createRootRoute({
     const next = boardPath(path + location.searchStr) ?? boardPath(path)
     if (access === 'guest' && next)
       throw redirect({ to: '/login', search: { next }, replace: true })
+    // A failed provider redirect without a board destination returns to /?login=…
+    if (access === 'guest' && path === '/' && new URLSearchParams(location.searchStr).has('login'))
+      throw redirect({ to: '/login', search: { error: 'failed' }, replace: true })
     const destination =
       access === 'guest' ? '/login' : access === 'onboarding' ? '/onboarding' : null
     if (destination && path !== destination) throw redirect({ to: destination, replace: true })

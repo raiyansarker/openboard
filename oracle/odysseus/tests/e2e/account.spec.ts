@@ -10,23 +10,23 @@ async function setSession(page: Page, key: 'invited' | 'first' | 'profile' | 'se
 
 test('sign-in offers Google and GitHub and allows retry', async ({ page }) => {
   await page.context().clearCookies()
+  await page.route('**/api/auth/providers', (route) =>
+    route.fulfill({ json: ['google', 'github'] }),
+  )
   await page.goto('/onboarding')
   await expect(page).toHaveURL('/login')
   expect((await apiGet(page.request, '/api/boards')).status()).toBe(401)
-  await page.route('**/api/auth/sign-in/social', (route) =>
-    route.fulfill({ status: 503, json: { message: 'Unavailable' } }),
-  )
-  await page.goto('/login')
+  const failure = new URL('/?login=cancelled', page.url()).href
   for (const name of ['Google', 'GitHub']) {
-    const request = page.waitForRequest('**/api/auth/sign-in/social')
+    const redirect = `**/api/auth/${name.toLowerCase()}/redirect?*`
+    await page.route(redirect, (route) =>
+      route.fulfill({ status: 302, headers: { location: failure } }),
+    )
+    const request = page.waitForRequest(redirect)
     await page.getByRole('button', { name: `Continue with ${name}` }).click()
-    expect((await request).postDataJSON()).toMatchObject({
-      provider: name.toLowerCase(),
-      callbackURL: '/',
-      newUserCallbackURL: '/onboarding',
-      errorCallbackURL: '/login',
-    })
-    await expect(page.getByRole('alert')).toBeVisible()
+    expect(new URL((await request).url()).searchParams.get('next')).toBe('/')
+    await expect(page.getByRole('alert')).toContainText('Sign-in wasn’t completed')
+    await expect(page.getByRole('button', { name: `Continue with ${name}` })).toBeEnabled()
   }
 })
 
@@ -218,9 +218,7 @@ test('organization switcher, creation link and independent settings on mobile', 
   const destination = picker.getByRole('button', { name: initial.board.title })
   await expect(destination).toBeVisible()
   expect((await apiGet(page.request, url)).status()).toBe(404)
-  await picker.getByRole('searchbox').fill('unmatched board')
-  await expect(destination).toHaveCount(0)
-  await picker.getByRole('searchbox').fill(initial.board.title)
+  await expect(picker.getByRole('searchbox')).toHaveCount(0)
   await destination.click()
   await expect(page).toHaveURL(`/b/${initial.board.id}`)
   expect((await apiGet(page.request, url)).status()).toBe(200)

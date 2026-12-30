@@ -2,6 +2,7 @@ import { Dropdown } from './dropdown'
 import { Link, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../client/api'
+import { apiOrigin, apiUrl } from '../client/http'
 import { dueLabel, useToday } from '../client/dates'
 import type { Command } from '../domain/commands'
 import type { GuestRole } from '../domain/guests'
@@ -16,6 +17,31 @@ import { Checkbox, Input, Button, PanelForm } from './ui'
 type Snapshot = NonNullable<Awaited<ReturnType<typeof publicBoard>>>
 type PublicCard = Snapshot['items'][number]
 type Comments = Awaited<ReturnType<typeof publicComments>>
+
+// CSS backgrounds cannot opt into credentialed CORS. When the API runs on
+// another origin, use one local object URL for the background and thumbnail.
+function useSharedCover(url: string | undefined, fallback: string) {
+  const [cover, setCover] = useState<{ url: string; src: string }>()
+  useEffect(() => {
+    if (!apiOrigin || !url) return
+    const controller = new AbortController()
+    let src: string | undefined
+    void fetch(url, { credentials: 'include', signal: controller.signal })
+      .then((response) => (response.ok ? response.blob() : null))
+      .then((blob) => {
+        if (!blob || controller.signal.aborted) return
+        src = URL.createObjectURL(blob)
+        setCover({ url, src })
+      })
+      .catch(() => {}) // Keep the built-in cover when offline or revoked.
+    return () => {
+      controller.abort()
+      if (src) URL.revokeObjectURL(src)
+    }
+  }, [url])
+  if (!url || !apiOrigin) return url ?? fallback
+  return cover?.url === url ? cover.src : fallback
+}
 
 export function SharedBoard({
   link,
@@ -51,10 +77,11 @@ export function SharedBoard({
       window.removeEventListener('pageshow', refresh)
     }
   }, [router])
-  const photo = (file: string) => `/${role ? 'shared-media' : 'public-media'}/${link}/${file}`
-  const picture = board.coverVersion
-    ? photo('cover') + '?v=' + board.coverVersion
-    : `/covers/${board.cover}.svg`
+  const photo = (file: string) => apiUrl(`/api/${role ? 'shared' : 'public'}/${link}/media/${file}`)
+  const picture = useSharedCover(
+    board.coverVersion ? photo('cover') + '?v=' + board.coverVersion : undefined,
+    `/covers/${board.cover ?? 'tide'}.svg`,
+  )
   const groups = new Map<string, PublicCard[]>(columns.map((list) => [list.id, []]))
   const filter = query?.trim().toLowerCase()
   const visible = filter
@@ -244,6 +271,7 @@ export function SharedBoard({
             <div className="space-y-4 text-sm wrap-anywhere">
               {(current.photoCover || current.cover) && (
                 <img
+                  crossOrigin="use-credentials"
                   className="max-h-64 w-full rounded-xl object-contain"
                   alt=""
                   src={

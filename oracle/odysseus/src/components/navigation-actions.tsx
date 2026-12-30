@@ -1,5 +1,4 @@
-import { Link, useHydrated } from '@tanstack/react-router'
-import { Popover, PopoverTrigger } from '@ui-sdk/react/popover'
+import { Link, useHydrated, useRouteContext } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { useWorkspace } from '../client/workspace'
 import {
@@ -140,22 +139,33 @@ export function BoardPill({
   initialTitle: string
   tools: BoardTools | null
 }) {
+  const { navigation } = useRouteContext({ from: '__root__' })
+  const organization = navigation?.organization.name
   const title = tools?.title ?? initialTitle
   return (
     <Switcher
-      board
+      variant="board"
       open={!!tools?.picker}
       onChange={(next) => tools?.show(next ? { kind: 'boards' } : null)}
       label={`Switch boards, current board: ${title}`}
       title={
         <>
-          <span className="board-brand hidden font-display font-medium text-white/80 sm:inline">
-            OpenBoard
+          {organization && (
+            <>
+              <span
+                className="max-w-[max(3rem,35%)] shrink-0 truncate font-medium text-white/80 max-[360px]:hidden sm:max-w-[max(4rem,40%)]"
+                title={organization}
+              >
+                {organization}
+              </span>
+              <span aria-hidden="true" className="text-white/40 max-[360px]:hidden">
+                /
+              </span>
+            </>
+          )}
+          <span className="truncate" title={title}>
+            {title}
           </span>
-          <span aria-hidden="true" className="board-brand hidden text-white/45 sm:inline">
-            /
-          </span>
-          <span className="truncate text-sm font-semibold">{title}</span>
         </>
       }
     >
@@ -199,23 +209,30 @@ export function ChatTrigger({
 export function ShareBoard({
   show,
   open = false,
+  leading,
   children,
 }: {
   show?: BoardTools['show']
   open?: boolean
+  leading?: ReactNode
   children?: ReactNode
 }) {
   return (
-    <Popover open={open} onOpenChange={(next) => show?.(next ? { kind: 'share' } : null)}>
-      <PopoverTrigger
-        className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink aria-expanded:bg-ink aria-expanded:ring-2 aria-expanded:ring-white/60 disabled:opacity-100"
-        disabled={!show}
-        aria-label="Share board"
-      >
-        <LinkIcon size={17} />
-        <span className="share-label hidden sm:inline">Share</span>
-      </PopoverTrigger>
-      {open && children}
-    </Popover>
+    <Switcher
+      variant="share"
+      label="Share board"
+      disabled={!show}
+      open={open}
+      onChange={(next) => show?.(next ? { kind: 'share' } : null)}
+      leading={leading}
+      title={
+        <>
+          <LinkIcon size={17} />
+          <span className="share-label hidden sm:inline">Share</span>
+        </>
+      }
+    >
+      {children}
+    </Switcher>
   )
 }

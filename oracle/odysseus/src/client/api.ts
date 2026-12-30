@@ -17,6 +17,8 @@ export const api = {
   read: (id: string) => request<Snapshot>(`/api/boards/${id}`),
   change: (id: string, command: Command, files?: PhotoFiles) =>
     request<BoardEvent>(`/api/boards/${id}`, command, { files }),
+  sharing: (boardId: string) =>
+    request<{ publicKey: string | null }>(`/api/boards/${boardId}/sharing`),
   guests: (boardId: string) => request<GuestDirectory>(`/api/boards/${boardId}/guests`),
   manageGuest: (boardId: string, input: GuestChange) =>
     request<{ mail?: 'queued' | 'disabled' | 'limited' | 'failed' }>(

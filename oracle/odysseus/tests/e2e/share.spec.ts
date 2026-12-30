@@ -1,8 +1,11 @@
-import { apiGet, apiPost, expect, required, state, test } from './fixtures'
+import { newId } from '../../src/client/id'
+import { apiGet, apiPost, expect, memberId, required, state, test } from './fixtures'
 
 test('share persists public viewing and manages guest roles independently', async ({
   page,
   initial,
+  api,
+  url,
   snapshot,
 }) => {
   await page.addInitScript(() => {
@@ -45,10 +48,14 @@ test('share persists public viewing and manages guest roles independently', asyn
   await popup.getByRole('button', { name: 'Copy link' }).click()
   await expect(page.locator('body')).toHaveAttribute('data-copied', page.url())
   await viewing.click()
+  await expect(viewing).toBeChecked()
   await expect(popup).toContainText('View only')
   await popup.getByRole('button', { name: 'Copy link' }).click()
-  const key = (await snapshot()).board.publicId
+  expect((await snapshot()).board.published).toBe(true)
+  const { publicKey: key } = await (await api.get(url + '/sharing')).json()
   expect(key).toBeTruthy()
+  const preview = popup.getByRole('link', { name: 'Preview public board' })
+  await expect(preview).toHaveAttribute('href', `/public/${key}`)
   await expect(page.locator('body')).toHaveAttribute(
     'data-copied',
     new URL(`/public/${key}`, page.url()).href,
@@ -63,10 +70,12 @@ test('share persists public viewing and manages guest roles independently', asyn
   await expect(role).toHaveText('Editor')
   await viewing.click()
   await expect(viewing).not.toBeChecked()
-  expect((await snapshot()).board.publicId).toBeNull()
+  await expect(preview).toHaveCount(0)
+  expect((await snapshot()).board.published).toBe(false)
+  await expect(popup.getByText('Organization link')).toBeVisible()
   await expect(role).toHaveText('Editor')
   await popup.getByRole('button', { name: 'Copy guest link' }).click()
-  await expect(page.locator('body')).toHaveAttribute('data-copied', /\/shared\/[a-f0-9-]{36}$/)
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /\/shared\/[a-z0-9]{26}$/i)
   await popup.getByRole('button', { name: 'Remove alex@example.com' }).click()
   await popup.getByRole('button', { name: 'Remove', exact: true }).click()
   await expect(role).toHaveCount(0)
@@ -92,6 +101,7 @@ test('mobile share keeps the link hidden when copying fails', async ({ page, ini
 test('signed-out readers see published content only, including photos, until revocation', async ({
   browser,
   initial,
+  api,
   url,
   request,
   change,
@@ -106,13 +116,14 @@ test('signed-out readers see published content only, including photos, until rev
       type: 'card.create',
       title: 'Published card',
       listId: required(initial.lists[0]).id,
-      assigneeId: 'member',
+      assigneeId: memberId('member'),
     })
     if (card.change.kind !== 'card.put') throw new Error('Expected a card')
     const cardId = card.change.card.id
-    const imageId = crypto.randomUUID()
+    const imageId = newId()
+    const cardCover = newId()
     const png = {
-      name: 'pixel.png',
+      name: imageId,
       mimeType: 'image/png',
       buffer: Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -122,9 +133,14 @@ test('signed-out readers see published content only, including photos, until rev
     for (const command of [
       { type: 'board.cover' },
       {
+        type: 'card.update',
+        id: cardId,
+        version: card.change.card.version,
+        fields: { photoCover: cardCover },
+      },
+      {
         type: 'comment.create',
         cardId,
-        author: 'Sam',
         body: {
           type: 'doc',
           content: [
@@ -137,26 +153,39 @@ test('signed-out readers see published content only, including photos, until rev
       expect(
         (
           await apiPost(request, url, {
-            multipart: { command: JSON.stringify(command), [imageId]: png },
+            multipart: {
+              command: JSON.stringify(command),
+              photos: command.type === 'card.update' ? { ...png, name: cardCover } : png,
+            },
           })
         ).status(),
       ).toBe(200)
     }
-    expect(initial.board.publicId).toBeNull()
-    expect((await apiGet(guest.request, `/public/${initial.board.id}`)).status()).toBe(404)
-    const publish = async (enabled: boolean) =>
-      (await change({ type: 'board.publish', enabled })).board.publicId
+    expect(initial.board.published).toBe(false)
+    expect((await apiGet(guest.request, `/api/public/${initial.board.id}`)).status()).toBe(404)
+    const publish = async (enabled: boolean) => {
+      const { board } = await change({ type: 'board.publish', enabled })
+      expect(board.published).toBe(enabled)
+      return (await (await api.get(url + '/sharing')).json()).publicKey
+    }
     const key = await publish(true)
     expect(key).toBeTruthy()
     const link = `/public/${key}`
-    const response = await page.goto(link)
-    expect(response?.status()).toBe(200)
-    expect(response?.headers()['cache-control']).toContain('no-store')
-    const html = await response?.text()
+    const response = await apiGet(page.request, '/api' + link)
+    expect(response.status()).toBe(200)
+    expect(response.headers()['cache-control']).toContain('no-store')
+    const html = await response.text()
+    await page.goto(link)
     expect(html).not.toContain('member@example.com')
     expect(html).not.toContain('assigneeId')
     await expect(page.getByRole('heading', { name: initial.board.title })).toBeVisible()
     await expect(page.getByText('View only')).toBeVisible()
+    const cover = page.locator('header > img')
+    await expect(cover).toHaveJSProperty('naturalWidth', 1)
+    await expect(page.locator(`img[src$="/media/${cardCover}"]`)).toHaveJSProperty(
+      'naturalWidth',
+      1,
+    )
     await expect(page.getByRole('button', { name: 'Share board' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Find cards' }).click()
     const filter = page.getByRole('searchbox', { name: 'Find cards' })
@@ -166,6 +195,7 @@ test('signed-out readers see published content only, including photos, until rev
     await filter.press('Escape')
     await page.getByRole('button', { name: 'Published card' }).click()
     await expect(page.getByText('Shared discussion')).toBeVisible()
+    await expect(page.locator(`img[src$="/media/${imageId}"]`)).toHaveJSProperty('naturalWidth', 1)
     await expect(page.getByRole('textbox')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /delete|reply|post/i })).toHaveCount(0)
     expect((await apiGet(page.request, url)).status()).toBe(401)
@@ -175,8 +205,8 @@ test('signed-out readers see published content only, including photos, until rev
         await apiPost(page.request, url, { data: { type: 'board.rename', title: 'Denied' } })
       ).status(),
     ).toBe(401)
-    for (const file of ['cover', imageId]) {
-      const media = await apiGet(page.request, `/public-media/${key}/${file}`)
+    for (const file of ['cover', imageId, cardCover]) {
+      const media = await apiGet(page.request, `/api/public/${key}/media/${file}`)
       expect(media.status()).toBe(200)
       expect(await media.body()).toEqual(png.buffer)
     }
@@ -186,20 +216,20 @@ test('signed-out readers see published content only, including photos, until rev
     await publish(false)
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await expect(page.getByText('Board unavailable')).toBeVisible()
-    expect((await apiGet(page.request, link)).status()).toBe(404)
-    for (const file of ['cover', imageId]) {
-      expect((await apiGet(page.request, `/public-media/${key}/${file}`)).status()).toBe(404)
+    expect((await apiGet(page.request, '/api' + link)).status()).toBe(404)
+    for (const file of ['cover', imageId, cardCover]) {
+      expect((await apiGet(page.request, `/api/public/${key}/media/${file}`)).status()).toBe(404)
     }
     const next = await publish(true)
     expect(next).not.toBe(key)
-    expect((await apiGet(page.request, link)).status()).toBe(404)
-    expect((await apiGet(page.request, `/public/${next}`)).status()).toBe(200)
+    expect((await apiGet(page.request, '/api' + link)).status()).toBe(404)
+    expect((await apiGet(page.request, `/api/public/${next}`)).status()).toBe(200)
   } finally {
     await guest.close()
   }
 })
 
-test('a member cannot publish a board', async ({ browser, url, initial, snapshot }) => {
+test('a member cannot publish a board', async ({ browser, url, initial, snapshot, change }) => {
   const member = await browser.newContext({ storageState: state('peer') })
   try {
     const page = await member.newPage()
@@ -221,6 +251,13 @@ test('a member cannot publish a board', async ({ browser, url, initial, snapshot
       ).status(),
     ).toBe(403)
     expect(await snapshot()).toEqual(initial)
+    await change({ type: 'board.publish', enabled: true })
+    await page.reload()
+    await page.getByRole('button', { name: 'Share board' }).click()
+    const viewing = page.getByRole('switch', { name: 'Public viewing' })
+    await expect(viewing).toBeChecked()
+    await expect(viewing).toBeDisabled()
+    await expect(page.getByRole('link', { name: 'Preview public board' })).toHaveCount(0)
   } finally {
     await member.close()
   }

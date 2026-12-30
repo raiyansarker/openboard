@@ -13,7 +13,7 @@ const board = {
   tone: 'paper',
   cover: null,
   coverVersion: null,
-  publicId: null,
+  published: false,
   assigneeId: null,
 } as const
 const list = {

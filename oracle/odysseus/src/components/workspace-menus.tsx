@@ -1,19 +1,15 @@
 import { Link, useRouteContext } from '@tanstack/react-router'
-import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { authClient } from '../client/auth-client'
-import { Check, ChevronDown, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
+import { Check, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
 import { Switcher } from './switcher'
 
-type User = Pick<typeof authClient.$Infer.Session.user, 'name' | 'image' | 'email'>
-const popover =
-  'popup-surface z-40 max-h-(--available-height) overflow-y-auto rounded-[18px] border border-line bg-white p-1.5 font-account shadow-panel'
-const row =
-  'flex w-full items-center gap-2.5 rounded-[11px] px-2.5 py-2 pointer-coarse:min-h-10 text-[13px] font-medium hover:bg-soft focus-visible:bg-soft'
-const menuRow = twMerge(row, 'min-h-10 rounded-xl')
+type User = Pick<typeof authClient.$Infer.Session.user, 'name' | 'image'>
+const menuRow =
+  'flex min-h-10 w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-medium hover:bg-soft focus-visible:bg-soft'
 
 export function Avatar({
   name,
@@ -81,67 +77,57 @@ export function WorkspaceMenus({ path }: { path: string }) {
   )
 }
 
+const accountRow = twMerge(menuRow, 'min-h-9 gap-2 py-1.5 pointer-coarse:min-h-10')
+
 function AccountMenu({ user }: { user: User }) {
   const navigateAccount = useAccountNavigation()
   const [open, setOpen] = useState(false)
   const { busy, run, error } = useOperation()
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label="Account"
-        className="flex items-center gap-2 rounded-full bg-white p-1 shadow-float ring-1 ring-ink/10 hover:ring-ink/25 sm:pr-3"
+    <Switcher
+      variant="account"
+      open={open}
+      onChange={setOpen}
+      label="Account"
+      title={
+        <>
+          <Avatar name={user.name} image={user.image} className="size-6 text-xs" />
+          <span className="hidden max-w-[min(8rem,calc(50vw-16.5rem))] truncate sm:block">
+            {user.name}
+          </span>
+        </>
+      }
+    >
+      <div aria-hidden="true" className="mx-2.5 mb-0.5 h-px shrink-0 bg-line" />
+      <Link className={accountRow} to="/settings/profile" onClick={() => setOpen(false)}>
+        <UserIcon />
+        My profile
+      </Link>
+      <Link className={accountRow} to="/settings" onClick={() => setOpen(false)}>
+        <Sliders />
+        Settings
+      </Link>
+      <button
+        className={twMerge(
+          accountRow,
+          'rounded-b-[18px] text-danger hover:bg-rose-400/10 focus-visible:bg-rose-400/10',
+        )}
+        type="button"
+        disabled={busy}
+        onClick={() =>
+          void run(() =>
+            navigateAccount(async () => {
+              const result = await authClient.signOut()
+              if (result.error) throw new Error('Couldn’t sign out. Try again.')
+            }, '/login'),
+          )
+        }
       >
-        <Avatar name={user.name} image={user.image} />
-        <span className="hidden max-w-[min(8rem,calc(50vw-16.5rem))] truncate font-medium sm:block">
-          {user.name}
-        </span>
-        <ChevronDown className="hidden sm:block" />
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label="Account options"
-        side="bottom"
-        align="end"
-        sideOffset={9}
-        collisionPadding={12}
-        className={`${popover} w-[min(15rem,92vw)]`}
-      >
-        <div className="mx-1 mb-1 flex items-center gap-2.5 border-b border-line px-1.5 py-2">
-          <Avatar name={user.name} image={user.image} className="size-8" />
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{user.name}</p>
-            <p className="truncate text-xs text-muted">{user.email}</p>
-          </div>
-        </div>
-        <Link className={row} to="/settings/profile" onClick={() => setOpen(false)}>
-          <UserIcon />
-          My profile
-        </Link>
-        <Link className={row} to="/settings" onClick={() => setOpen(false)}>
-          <Sliders />
-          Settings
-        </Link>
-        <button
-          className={twMerge(
-            row,
-            'text-danger hover:bg-rose-50 hover:text-danger focus-visible:bg-rose-50 focus-visible:text-danger',
-          )}
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void run(() =>
-              navigateAccount(async () => {
-                const result = await authClient.signOut()
-                if (result.error) throw new Error('Couldn’t sign out. Try again.')
-              }, '/login'),
-            )
-          }
-        >
-          <LogOut />
-          {busy ? 'Signing out…' : 'Sign out'}
-        </button>
-        {error}
-      </PopoverContent>
-    </Popover>
+        <LogOut />
+        {busy ? 'Signing out…' : 'Sign out'}
+      </button>
+      {error}
+    </Switcher>
   )
 }
 
@@ -168,6 +154,7 @@ function OrganizationMenu({
   const { run, error, busy } = useOperation()
   return (
     <Switcher
+      variant={page === 'Boards' ? 'home' : 'organization'}
       open={open}
       onChange={setOpen}
       label={`Switch organization, ${label}`}
@@ -207,7 +194,7 @@ function OrganizationMenu({
               <button
                 type="button"
                 disabled={busy}
-                className={twMerge(menuRow, 'min-w-0 flex-1 aria-pressed:bg-white/12')}
+                className={twMerge(menuRow, 'min-w-0 flex-1 gap-2 p-2 aria-pressed:bg-white/12')}
                 aria-pressed={org.id === activeId}
                 onClick={() =>
                   void run(async () => {
@@ -224,13 +211,13 @@ function OrganizationMenu({
                   })
                 }
               >
-                <Avatar name={org.name} image={org.logo} square className="text-violet-800" />
-                <span className="min-w-0 flex-1 text-left">
-                  <span className="block truncate text-[13px]/[17px]">{org.name}</span>
-                  <span className="block truncate text-[11px]/4 font-normal text-muted">
-                    @{org.slug}
-                  </span>
-                </span>
+                <Avatar
+                  name={org.name}
+                  image={org.logo}
+                  square
+                  className="size-6 text-xs text-violet-800"
+                />
+                <span className="min-w-0 flex-1 truncate text-left">{org.name}</span>
                 {org.id === activeId && <Check className="text-accent" size={14} />}
               </button>
               <Link
@@ -263,7 +250,11 @@ function OrganizationMenu({
             <Sliders />
             Manage organizations
           </Link>
-          <Link className={menuRow} to="/settings/organizations/new" onClick={() => setOpen(false)}>
+          <Link
+            className={twMerge(menuRow, 'rounded-b-[18px]')}
+            to="/settings/organizations/new"
+            onClick={() => setOpen(false)}
+          >
             <Plus />
             Create organization
           </Link>

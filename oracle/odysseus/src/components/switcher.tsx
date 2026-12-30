@@ -6,23 +6,32 @@ import { twMerge } from 'tailwind-merge'
 import { ChevronDown } from './icons'
 import { collapseSpring, navigationSpring } from './navigation-motion'
 
-// The trigger alone participates in the header grid. The same charcoal surface
+// The trigger alone participates in the header grid. The same surface
 // grows around the picker without moving the trigger or its neighbours.
 export function Switcher({
   open,
   onChange,
-  board = false,
+  variant = 'organization',
   label,
   title,
+  leading,
+  disabled = false,
   children,
 }: {
   open: boolean
   onChange: (value: boolean) => void
-  board?: boolean
+  variant?: 'organization' | 'home' | 'board' | 'account' | 'share'
   label: string
   title: ReactNode
+  leading?: ReactNode
+  disabled?: boolean
   children: ReactNode
 }) {
+  const board = variant === 'board'
+  const account = variant === 'account'
+  const share = variant === 'share'
+  const right = account || share
+  const Panel = right ? 'div' : 'nav'
   const hydrated = useHydrated()
   const trigger = useRef<HTMLButtonElement>(null)
   const anchor = useRef<HTMLDivElement>(null)
@@ -54,6 +63,9 @@ export function Switcher({
     }
     function closeOnEscape(event: KeyboardEvent) {
       if (event.defaultPrevented || !matchesKeyboardEvent(event, 'Escape')) return
+      // Escape dismisses the guest role selector before the sharing dialog.
+      if (share && anchor.current?.querySelector('[aria-haspopup="listbox"][aria-expanded="true"]'))
+        return
       event.preventDefault()
       onChange(false)
       trigger.current?.focus({ preventScroll: true })
@@ -66,20 +78,21 @@ export function Switcher({
       document.removeEventListener('focusin', dismissOutside)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [open, board, onChange])
+  }, [open, board, share, onChange])
 
   return (
     <div
       ref={anchor}
       data-expanded={open && height > 0}
       data-board={board}
+      data-variant={variant}
       className="switcher relative z-30 col-start-2 min-w-0 justify-self-center"
     >
       <motion.div
         aria-hidden="true"
         layout
-        layoutId="workspace-switcher"
-        className="switcher-shell pointer-events-none"
+        layoutId={right ? undefined : 'workspace-switcher'}
+        className="switcher-shell"
         style={{
           height: `calc(var(--pill-height) + var(--pill-lift) + ${open ? height : 0}px)`,
           // Motion can compensate for layout scaling when the shadow is inline.
@@ -87,14 +100,24 @@ export function Switcher({
         }}
         // Spring the corners with the surface: a dropped-in radius rounds the
         // still-small pill past the avatar before the width catches up.
-        animate={{ borderRadius: open ? 30 : 20 }}
+        animate={{ borderRadius: open ? (account ? 26 : 30) : 20 }}
         transition={{ layout: spring, borderRadius: spring }}
       />
+      {open && leading && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={reduced ? { duration: 0 } : { delay: 0.12, duration: 0.14 }}
+          className="absolute top-0 right-full flex h-full w-[calc(var(--picker-width)-100%)] items-center gap-2 pl-4 text-[13px] font-semibold text-white min-[370px]:pl-5"
+        >
+          {leading}
+        </motion.div>
+      )}
       <Heading>
         <button
           type="button"
           ref={trigger}
-          disabled={!hydrated}
+          disabled={!hydrated || disabled}
           className={twMerge(
             // The trigger keeps its natural width in both states: the shell
             // grows around it, so the pill's content must not jump or the
@@ -102,23 +125,45 @@ export function Switcher({
             'relative z-10 flex h-9 items-center gap-1.5 rounded-full text-[13px] font-semibold text-white disabled:opacity-100 pointer-coarse:h-10 sm:gap-2',
             // Leave room on both sides for Chat and Share on phones. On
             // Home, long organization names stay inside the open menu.
-            board
-              ? 'board-title max-w-[calc(100vw-14rem)] px-2.5 sm:max-w-[43vw] sm:px-3.5'
-              : 'max-w-[min(100vw-13rem,var(--picker-width)-1.5rem)] px-2 sm:px-2.5 aria-expanded:focus-visible:bg-white/10 aria-expanded:focus-visible:outline-hidden',
+            share
+              ? 'shrink-0 px-3.5 sm:gap-1.5'
+              : account
+                ? 'px-1.5 pointer-coarse:px-2 sm:gap-2.5 sm:pr-3 sm:pointer-coarse:pr-3 md:min-w-[11.5rem] md:gap-3'
+                : board
+                  ? 'board-title max-w-[calc(100vw-14rem)] gap-1 px-2.5 sm:max-w-[43vw] sm:gap-2.5 sm:px-4'
+                  : 'max-w-[min(100vw-13rem,var(--picker-width)-1.5rem)] px-2 sm:px-2.5',
+            !board &&
+              !right &&
+              'aria-expanded:focus-visible:bg-white/10 aria-expanded:focus-visible:outline-hidden',
+            right && 'aria-expanded:focus-visible:-outline-offset-4',
+            variant === 'home' && 'sm:gap-2.5 sm:pr-4',
           )}
           onClick={() => onChange(!open)}
           aria-label={label}
+          aria-haspopup={right ? 'dialog' : undefined}
           aria-expanded={open}
           aria-controls={open ? id : undefined}
         >
           {title}
-          <ChevronDown
-            className="ml-1 text-white/80 motion-safe:transition-transform motion-safe:duration-150 sm:ml-1.5"
-            style={{ transform: open ? 'rotate(180deg)' : undefined }}
-          />
+          {!share && (
+            <ChevronDown
+              className={twMerge(
+                'motion-safe:transition-transform motion-safe:duration-150',
+                'text-white/80',
+                account ? 'ml-auto hidden sm:block' : 'ml-1 sm:ml-1.5',
+              )}
+              style={{ transform: open ? 'rotate(180deg)' : undefined }}
+            />
+          )}
         </button>
       </Heading>
-      <div inert={!open} className="switcher-picker absolute top-full left-1/2 -translate-x-1/2">
+      <div
+        inert={!open}
+        className={twMerge(
+          'switcher-picker absolute top-full',
+          right ? 'right-0' : 'left-1/2 -translate-x-1/2',
+        )}
+      >
         <AnimatePresence>
           {open && (
             <motion.div
@@ -142,14 +187,27 @@ export function Switcher({
                     }
               }
             >
-              <div ref={measure} className="flow-root px-[5px] pb-2">
-                <nav
+              <div ref={measure} className="flow-root px-1 pb-2">
+                <Panel
                   id={id}
-                  aria-label={board ? 'Boards by organization' : 'Organizations'}
-                  className="switcher-body flex max-h-[calc(100dvh-5rem)] flex-col overflow-y-auto overscroll-contain"
+                  role={right ? 'dialog' : undefined}
+                  aria-label={
+                    share
+                      ? label
+                      : account
+                        ? 'Account options'
+                        : board
+                          ? 'Boards by organization'
+                          : 'Organizations'
+                  }
+                  className={twMerge(
+                    'switcher-body flex max-h-[calc(100dvh-5rem)] flex-col overflow-y-auto overscroll-contain',
+                    account && 'px-1 pt-2',
+                    share && 'px-3 pt-4 text-[13px] min-[370px]:px-4',
+                  )}
                 >
                   {children}
-                </nav>
+                </Panel>
               </div>
             </motion.div>
           )}

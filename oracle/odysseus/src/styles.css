@@ -268,13 +268,51 @@
     --pill-lift: 9px;
   }
 }
+.switcher[data-variant="home"] {
+  --picker-width: min(20rem, calc(100vw - 1.5rem));
+}
+.switcher[data-variant="account"] {
+  --picker-width: min(max(11rem, 100% + 0.75rem), 100vw - 2rem);
+}
+.switcher[data-variant="share"][data-expanded="true"] {
+  --pill-lift: clamp(0.5rem, 1.5vw, 0.75rem);
+}
+.switcher[data-variant="share"] {
+  --picker-width: min(24rem, calc(100vw - 2rem));
+  flex-shrink: 0;
+}
+.switcher:is([data-variant="account"], [data-variant="share"]) .switcher-shell {
+  right: 0;
+  left: auto;
+  translate: none;
+}
 .switcher[data-board="true"] {
   --picker-width: min(35rem, calc(100vw - 1.5rem));
+}
+.workspace-header:has([data-variant="share"][data-expanded="true"])
+  :is(.chat-toggle, [data-status]) {
+  visibility: hidden;
+}
+@media (width < 65rem) {
+  .workspace-header:has([data-variant="share"][data-expanded="true"]) .switcher[data-board="true"] {
+    visibility: hidden;
+  }
+}
+@media (width < 30rem) {
+  .workspace-header:has([data-variant="share"][data-expanded="true"]) > :first-child {
+    visibility: hidden;
+  }
 }
 /* Hide side controls where the picker would cover them. Preserve the
    grid tracks so the pill stays centered when the controls return. */
 @media (width < 30rem) {
-  header:has(.switcher[data-expanded="true"]) > :is(:first-child, :last-child) {
+  header:has(.switcher[data-expanded="true"]:not([data-variant="account"], [data-variant="share"]))
+    > :is(:first-child, :last-child) {
+    visibility: hidden;
+  }
+}
+@media (width < 43rem) {
+  header:has(.switcher[data-variant="account"][data-expanded="true"]) > .col-start-2 {
     visibility: hidden;
   }
 }
@@ -321,6 +359,10 @@
 .switcher-body input::placeholder {
   color: var(--color-muted);
 }
+.switcher-body [role="listbox"] {
+  background-color: #29292c;
+  --color-muted: #c4c4ce;
+}
 .switcher-body form {
   --color-white: #39393e;
 }
@@ -356,6 +398,12 @@
   .board-frame:has(.board-chat[data-open]) .workspace-header {
     container-type: inline-size;
   }
+  @container (width < 65rem) {
+    .workspace-header:has([data-variant="share"][data-expanded="true"])
+      .switcher[data-board="true"] {
+      visibility: hidden;
+    }
+  }
   @container (width < 64rem) {
     .workspace-header [data-status] {
       position: absolute;
@@ -366,8 +414,7 @@
     }
   }
   @container (width < 42rem) {
-    .workspace-header
-      :is(.board-brand, .chat-toggle > span:not(.absolute), .share-label, [data-status]) {
+    .workspace-header :is(.chat-toggle > span:not(.absolute), .share-label, [data-status]) {
       display: none;
     }
     .workspace-header .chat-toggle {
