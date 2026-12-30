@@ -52,6 +52,7 @@ export function BoardPage({
   const { history } = useRouter()
   const navigate = useNavigate({ from: '/b/$boardId' })
   const live = useBoard(initial, viewer)
+  const [switching, setSwitching] = useState(false)
   const today = useToday()
   const shortcuts = useSingleKeys()
   useEffect(() => {
@@ -217,7 +218,10 @@ export function BoardPage({
   }, [reveal, panel])
 
   if (!viewer) return null
-  if (live.end) return <BoardUnavailable reason={live.end} />
+  // Activating a different team retires this board's socket before the next
+  // loader finishes. Keep the outgoing surface only during that handoff.
+  if (live.end && !(switching && live.end === 'unavailable'))
+    return <BoardUnavailable reason={live.end} />
 
   return (
     <BoardContext
@@ -239,9 +243,12 @@ export function BoardPage({
           // Keep every background layer viewport-sized as the available board width changes.
           className="isolate flex h-dvh w-screen flex-col overflow-hidden pt-16 pr-[calc(100vw-100cqw)] md:pt-19"
           style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
+          inert={switching}
           data-board-surface
         >
           <Toolbar
+            switching={switching}
+            setSwitching={setSwitching}
             boardsOpen={panel?.kind === 'boards'}
             shareOpen={panel?.kind === 'share'}
             chatOpen={chatOpen}
@@ -272,11 +279,15 @@ export function BoardPage({
 }
 
 function Toolbar({
+  switching,
+  setSwitching,
   boardsOpen,
   shareOpen,
   chatOpen,
   onChat,
 }: {
+  switching: boolean
+  setSwitching: (busy: boolean) => void
   boardsOpen: boolean
   shareOpen: boolean
   chatOpen: boolean
@@ -295,10 +306,27 @@ function Toolbar({
       show,
       filtering,
       singleKeys,
-      picker: openBoard && <OrganizationPicker board={openBoard} onClose={() => show(null)} />,
+      picker: openBoard && (
+        <OrganizationPicker
+          switching={switching}
+          setSwitching={setSwitching}
+          board={openBoard}
+          onClose={() => show(null)}
+        />
+      ),
     })
     return () => setBoardTools(null)
-  }, [setBoardTools, board.id, board.title, show, filtering, openBoard, singleKeys])
+  }, [
+    setBoardTools,
+    board.id,
+    board.title,
+    show,
+    filtering,
+    openBoard,
+    singleKeys,
+    switching,
+    setSwitching,
+  ])
   return (
     <>
       {actions(

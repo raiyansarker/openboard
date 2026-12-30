@@ -88,14 +88,16 @@ function NavigationFrame({ path }: { path: string }) {
   const previousPath = useRef(path)
   useLayoutEffect(() => {
     if (path === previousPath.current) return
+    const fromBoard = /^\/b\/[^/]+$/.test(previousPath.current)
     previousPath.current = path
+    if (fromBoard && board) return
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const animation = content.current?.animate([{ opacity: 0.55 }, { opacity: 1 }], {
       duration: 190,
       easing: 'ease-out',
     })
     return () => animation?.cancel()
-  }, [path])
+  }, [path, board])
   return (
     <NavigationContext value={slots}>
       <div className={board ? 'board-frame flex h-dvh overflow-hidden' : 'contents'}>

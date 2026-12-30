@@ -181,8 +181,10 @@ export function boardRoster({ data }: { data: string }) {
   )
 }
 
+export type PickerBoard = Pick<Board, 'id' | 'title' | 'cover' | 'coverVersion'>
+
 export async function pickerBoards({ data }: { data: string }) {
-  return optional(request<{ id: string; title: string }[]>(teamPath(data) + '/boards'))
+  return optional(request<PickerBoard[]>(teamPath(data) + '/boards'))
 }
 
 export async function boardSnapshot({ data }: { data: string }) {

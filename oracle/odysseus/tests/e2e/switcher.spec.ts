@@ -1,3 +1,4 @@
+import { newId } from '../../src/client/id'
 import { apiGet, apiPost, expect, required, state, teamId, test } from './fixtures'
 
 test('the centered pill grows around each picker and returns to its original bounds', async ({
@@ -106,6 +107,9 @@ test('the account island grows inward and returns focus on Escape', async ({ pag
 test('create a board in another organization directly from the picker', async ({
   browser,
   initial,
+  change,
+  api,
+  url,
 }) => {
   const context = await browser.newContext({ storageState: state('links') })
   const activate = () => apiPost(context.request, `/api/organizations/${teamId('one')}/activate`)
@@ -152,11 +156,43 @@ test('create a board in another organization directly from the picker', async ({
     })
     const trigger = page.getByRole('button', { name: /Switch boards/ })
     await expect(trigger).toContainText('Cedar')
+    await change({ type: 'board.design', cover: 'tide' })
     await trigger.click()
-    await picker.getByRole('button', { name: 'Stone', exact: true }).click()
-    await picker.getByRole('button', { name: initial.board.title, exact: true }).click()
+    const stone = picker.getByRole('button', { name: 'Stone', exact: true })
+    await stone.click()
+    const destination = picker.getByRole('button', { name: initial.board.title, exact: true })
+    const thumbnail = destination.locator('img')
+    await expect(thumbnail).toHaveAttribute('src', '/covers/tide.svg')
+    await expect
+      .poll(() => thumbnail.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0)
+    await cedar.click()
+    const uploaded = await api.post(url, {
+      multipart: {
+        command: JSON.stringify({ type: 'board.cover' }),
+        photos: {
+          name: newId(),
+          mimeType: 'image/png',
+          buffer: Buffer.from(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+            'base64',
+          ),
+        },
+      },
+    })
+    expect(uploaded.status()).toBe(200)
+    await stone.click()
+    await expect(thumbnail).toHaveJSProperty('naturalWidth', 1)
+    // Give the previous live connection time to close before the new snapshot arrives.
+    await page.route(`**/api/boards/${initial.board.id}`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      await route.continue()
+    })
+    const shell = await page.locator('.switcher[data-board=true] .switcher-shell').elementHandle()
+    await destination.click()
     await expect(page).toHaveURL(`/b/${initial.board.id}`)
     await expect(trigger).toContainText('Stone')
+    expect(await shell.evaluate((element) => element.isConnected)).toBe(true)
     expect(navigations).toEqual([])
   } finally {
     if (created) {

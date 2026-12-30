@@ -8,14 +8,22 @@ import { navigateResults } from '../client/shortcuts'
 import type { CreateBoardInput } from '../domain/commands'
 import { type Board, listPalette, workflowLists } from '../domain/model'
 import { can } from '../domain/permissions'
-import { pickerBoards } from '../server/queries'
+import { pickerBoards, type PickerBoard } from '../server/queries'
 import { pictureUrl } from './board-design'
-import { ArrowLeft, Check, ChevronRight, Folder, Plus, Users } from './icons'
+import { ArrowLeft, Check, ChevronRight, Plus, Users } from './icons'
 import { useOperation } from './primitives'
 import { Input, Button, CheckLine, Hint, PanelForm } from './ui'
 import { Avatar } from './workspace-menus'
 
-export function NewBoard({ cancel, destination }: { cancel?: () => void; destination?: string }) {
+export function NewBoard({
+  cancel,
+  destination,
+  setSwitching,
+}: {
+  cancel?: () => void
+  destination?: string
+  setSwitching?: (busy: boolean) => void
+}) {
   const navigate = useNavigate()
   const { organizationId, viewer } = useRouteContext({ from: '__root__' })
   const target = destination ?? organizationId
@@ -32,11 +40,16 @@ export function NewBoard({ cancel, destination }: { cancel?: () => void; destina
         e.preventDefault()
         if (!canCreate || !title.trim() || !target) return
         void run(async () => {
-          const input: CreateBoardInput = { title, template: blank ? 'blank' : 'kanban' }
-          const { board } = destination
-            ? await api.createInOrganization(input, destination)
-            : await api.create(input, target)
-          await navigate({ to: '/b/$boardId', params: { boardId: board.id } })
+          if (destination) setSwitching?.(true)
+          try {
+            const input: CreateBoardInput = { title, template: blank ? 'blank' : 'kanban' }
+            const { board } = destination
+              ? await api.createInOrganization(input, destination)
+              : await api.create(input, target)
+            await navigate({ to: '/b/$boardId', params: { boardId: board.id } })
+          } finally {
+            if (destination) setSwitching?.(false)
+          }
         })
       }}
     >
@@ -101,10 +114,18 @@ export function NewBoard({ cancel, destination }: { cancel?: () => void; destina
 }
 
 // Reuse the board's visual identifier in the switcher and the share dialog.
-export function BoardMark({ board, className }: { board: Board; className?: string }) {
+export function BoardMark({
+  board,
+  className,
+  organizationId,
+}: {
+  board: PickerBoard
+  className?: string
+  organizationId?: string
+}) {
   return (
     <img
-      src={pictureUrl(board)}
+      src={pictureUrl(board, organizationId)}
       alt=""
       className={twMerge('h-7 w-10 shrink-0 rounded-lg object-cover', className)}
     />
@@ -125,12 +146,15 @@ const boardAction = twMerge(
 )
 const boardColumn = 'min-w-0 flex-1 sm:pt-1'
 
-export function OrganizationPicker(props: PickerProps) {
+export function OrganizationPicker({
+  switching,
+  setSwitching,
+  ...props
+}: PickerProps & { switching: boolean; setSwitching: (busy: boolean) => void }) {
   const { organizationId } = useRouteContext({ from: '__root__' })
   const { data, error: loadError, refetch } = authClient.useListOrganizations()
   const [selection, setSelection] = useState<string>()
   const selected = selection ?? organizationId
-  const [switching, setSwitching] = useState(false)
   const [creating, setCreating] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const form = useRef<HTMLDivElement>(null)
@@ -231,6 +255,7 @@ export function OrganizationPicker(props: PickerProps) {
               </h2>
             </div>
             <NewBoard
+              setSwitching={setSwitching}
               destination={active ? undefined : (selected ?? undefined)}
               cancel={() => setCreating(false)}
             />
@@ -266,7 +291,7 @@ function OtherBoards({
   setSwitching: (busy: boolean) => void
 }) {
   const { busy, error, run } = useOperation()
-  const [items, setItems] = useState<{ id: string; title: string }[] | null>()
+  const [items, setItems] = useState<PickerBoard[] | null>()
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
@@ -326,7 +351,7 @@ function OtherBoards({
                 className={pickerRow}
                 onClick={() => activate(b.id)}
               >
-                <Folder />
+                <BoardMark board={b} organizationId={id} className="h-6 w-8 rounded-[7px]" />
                 <span className="truncate">{b.title}</span>
               </button>
             ))

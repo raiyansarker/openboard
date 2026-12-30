@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { apiUrl } from '../client/http'
 import {
   type Board,
   type BoardList,
@@ -107,8 +108,14 @@ export const coverLabels: Record<Cover, string> = {
   weave: 'Weave',
 }
 
-export function pictureUrl(board: Board) {
+export function pictureUrl(
+  board: Pick<Board, 'id' | 'cover' | 'coverVersion'>,
+  organizationId?: string,
+) {
   // An upload wins over the preset, and its timestamp keeps the URL fresh.
-  if (board.coverVersion) return `/api/boards/${board.id}/cover?v=${board.coverVersion}`
+  if (board.coverVersion) {
+    const scope = organizationId ? `/api/organizations/${organizationId}` : '/api'
+    return apiUrl(`${scope}/boards/${board.id}/cover?v=${board.coverVersion}`)
+  }
   return `/covers/${coverOf(board)}.svg`
 }
