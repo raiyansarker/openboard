@@ -28,10 +28,12 @@ Check `http://127.0.0.1:8000/api/version` for a JSON response. The API handles b
 
 Configure at least one sign-in provider in `.env` to log in. The example callback URLs use Odysseus’s separate development proxy. Use the origin registered with your provider for `APP_URL` and the corresponding redirect URI. Keep secrets out of the frontend.
 
+When reusing an existing OpenBoard checkout, transfer only the two provider ID and secret pairs from its ignored `.dev.vars` to Agamemnon’s ignored `.env`. Keep Agamemnon’s own `APP_KEY`. Restart the API after changing the environment. `GET /api/auth/providers` lists the configured providers by name.
+
 | Credentials | Local callback |
 | --- | --- |
-| GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | http://localhost:5173/api/auth/google/callback |
-| GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | http://localhost:5173/api/auth/github/callback |
+| GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | http://localhost:5173/api/auth/callback/google |
+| GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | http://localhost:5173/api/auth/callback/github |
 
 Use your deployed HTTPS origin for `APP_URL`, `GOOGLE_REDIRECT_URI` and `GITHUB_REDIRECT_URI` outside development.
 

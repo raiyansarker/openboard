@@ -103,3 +103,47 @@ func TestOAuthOnlyReturnsToKnownULIDLinks(t *testing.T) {
 		guest.GetJSON("/api/session").AssertOK()
 	}
 }
+
+func TestOriginalOpenBoardCallbackPathsCompleteSignIn(t *testing.T) {
+	for _, provider := range []social.Provider{social.Google, social.GitHub} {
+		t.Run(string(provider), func(t *testing.T) {
+			c := tests.New(t).WithoutRedirects().FakeSocial(provider, &social.Profile{
+				ID: "provider-id", Name: "Athena", Email: "athena@example.org", EmailVerified: true,
+			})
+			name := string(provider)
+			c.Get("/api/auth/" + name + "/redirect").AssertRedirect("https://social.fake/" + name + "/authorize")
+			c.Get("/api/auth/callback/" + name).AssertRedirect("/")
+			c.GetJSON("/api/session").AssertOK().AssertJSON(payload{"name": "Athena"})
+		})
+	}
+}
+
+func TestProviderDiscoveryAndAuthorizationRedirects(t *testing.T) {
+	config := map[string]string{
+		"GOOGLE_CLIENT_ID": "google-id", "GOOGLE_CLIENT_SECRET": "test-google-secret",
+		"GITHUB_CLIENT_ID": "github-id", "GITHUB_CLIENT_SECRET": "test-github-secret",
+		"GOOGLE_REDIRECT_URI": "http://localhost:5173/api/auth/callback/google",
+		"GITHUB_REDIRECT_URI": "http://localhost:5173/api/auth/callback/github",
+	}
+	c := tests.New(t, laraveltest.Env(config)).WithoutRedirects()
+	c.GetJSON("/api/auth/providers").AssertOK().AssertExactJSON([]string{"google", "github"})
+	for _, provider := range []string{"google", "github"} {
+		response := c.Get("/api/auth/" + provider + "/redirect")
+		location, err := url.Parse(response.Header.Get("Location"))
+		if err != nil || location.Scheme != "https" || location.Query().Get("client_id") != provider+"-id" ||
+			location.Query().Get("redirect_uri") != config[strings.ToUpper(provider)+"_REDIRECT_URI"] ||
+			location.Query().Get("state") == "" || location.Query().Has("client_secret") {
+			t.Fatalf("wrong %s redirect", provider)
+		}
+	}
+	c.Get("/api/auth/callback/unknown").AssertNotFound()
+}
+
+func TestDiscoveryAdvertisesOnlyCompleteProviderPairs(t *testing.T) {
+	c := tests.New(t)
+	c.GetJSON("/api/auth/providers").AssertOK().AssertExactJSON([]string{})
+	github := tests.New(t, laraveltest.Env(map[string]string{
+		"GOOGLE_CLIENT_ID": "incomplete", "GITHUB_CLIENT_ID": "github-id", "GITHUB_CLIENT_SECRET": "test-secret",
+	}))
+	github.GetJSON("/api/auth/providers").AssertOK().AssertExactJSON([]string{"github"})
+}
