@@ -30,7 +30,14 @@ func Live(r *web.Request) *web.Response {
 	if r.Header.Get("Origin") == "" {
 		return problem(403, "Missing origin.")
 	}
-	if _, err := scoped(r, r, ""); err != nil {
+	type query struct {
+		Since *int64 `json:"since"`
+	}
+	params, err := r.Query[query]()
+	if err != nil || (params.Since != nil && *params.Since < 0) {
+		return problem(400, "Invalid board revision.")
+	}
+	if _, err := scoped(db.Writer(r), r, ""); err != nil {
 		return result(nil, err)
 	}
 
@@ -38,13 +45,15 @@ func Live(r *web.Request) *web.Response {
 	hub := services.From(r).Live
 	return web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		// The default policy accepts only a matching browser origin.
+		// Keep Laravel's database scope, but use the socket's own lifetime after hijacking.
+		base := db.Writer(context.WithoutCancel(req.Context()))
 		conn, err := websocket.Accept(w, req, nil)
 		if err != nil {
 			return
 		}
 		defer conn.CloseNow()
-		ctx := conn.CloseRead(req.Context())
-		err = actor.stream(ctx, conn, hub)
+		ctx := conn.CloseRead(base)
+		err = actor.stream(ctx, conn, hub, params.Since)
 		var missing *db.NotFoundError
 		if errors.As(err, &missing) {
 			conn.Close(websocket.StatusPolicyViolation, "Board access ended")
@@ -54,7 +63,7 @@ func Live(r *web.Request) *web.Response {
 	}))(r)
 }
 
-func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live.Hub) error {
+func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live.Hub, cursor *int64) error {
 	join, cancel := context.WithTimeout(ctx, liveTimeout)
 	err := s.join(join)
 	cancel()
@@ -106,7 +115,7 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 			}
 		}
 		if next.Revision != previous.Revision {
-			if err := send(ctx, conn, map[string]any{"type": "revision", "revision": next.Revision}); err != nil {
+			if err := s.reconcile(ctx, conn, cursor, next.Revision); err != nil {
 				return err
 			}
 		}
