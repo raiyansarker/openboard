@@ -59,12 +59,15 @@ func problem(status int, message string) *web.Response {
 }
 
 func body(r *web.Request, input any) *web.Response {
+	return limitedBody(r, input, 128<<10)
+}
+
+func limitedBody(r *web.Request, input any, limit int) *web.Response {
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if media != "application/json" {
 		return problem(415, "Expected JSON.")
 	}
-	const limit = 128 << 10
-	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+	data, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 	if err != nil {
 		return problem(400, "Invalid request.")
 	}

@@ -43,6 +43,8 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)
 	signed.Get("/boards/{board}/sharing", boards.Sharing)
+	signed.Get("/boards/{board}/guests", boards.Guests)
+	signed.Post("/boards/{board}/guests", boards.ManageGuests)
 	signed.Get("/boards/{board}/people", boards.Roster)
 	signed.Get("/boards/{board}/live", boards.Live)
 	signed.Get("/boards/{board}/cards/{card}/comments", boards.Comments).Where("card", routing.ULID)
