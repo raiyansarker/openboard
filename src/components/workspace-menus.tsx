@@ -4,7 +4,6 @@ import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { authClient } from '../client/auth-client'
 import { Check, ChevronDown, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
-import { NotificationButton } from './notifications'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
 import { Switcher } from './switcher'
@@ -76,7 +75,6 @@ export function WorkspaceMenus({ path }: { path: string }) {
         <OrganizationMenu activeId={organizationId} initial={navigation.organization} page={page} />
       </div>
       <div className="flex items-center justify-self-end gap-2">
-        <NotificationButton />
         <AccountMenu user={data?.user ?? navigation.account} />
       </div>
     </>

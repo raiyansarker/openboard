@@ -4,6 +4,7 @@
   "main": "src/server.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
   "d1_databases": [
     {
@@ -15,7 +16,13 @@
     }
   ],
   "durable_objects": {
-    "bindings": [{ "name": "BOARD_ROOMS", "class_name": "BoardRoom" }]
+    "bindings": [
+      { "name": "BOARD_ROOMS", "class_name": "BoardRoom" },
+      { "name": "INBOX_ROOMS", "class_name": "InboxRoom" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BoardRoom"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["BoardRoom"] },
+    { "tag": "v2", "new_sqlite_classes": ["InboxRoom"] }
+  ]
 }

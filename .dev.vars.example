@@ -27,3 +27,4 @@ LOOPS_BOARD_INVITATION_ID=
 
 # Optional. Published Loops template for opted-in assignment and mention emails.
 LOOPS_ACTIVITY_ID=
+LOOPS_ACTIVITY_DIGEST_ID=

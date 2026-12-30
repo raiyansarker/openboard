@@ -4,7 +4,14 @@ import { channels, type NotificationKind } from '../domain/notifications'
 import type { Participant } from '../domain/model'
 import { can } from '../domain/permissions'
 import type { Database } from './boards'
-import { boards, member, notifications, notificationPreferences } from './schema'
+import {
+  activityMail,
+  boardNotificationSettings,
+  boards,
+  member,
+  notifications,
+  notificationPreferences,
+} from './schema'
 
 export type Activity = {
   kind: NotificationKind
@@ -27,18 +34,32 @@ export async function prepareNotices(
   )
   const writes: BatchItem<'sqlite'>[] = []
   const mail: Notice[] = []
-  if (!ids.length) return { writes, mail }
+  const recipientsInApp: string[] = []
+  if (!ids.length) return { writes, mail, recipientsInApp }
   const rows = await db
-    .select({ id: member.id, role: member.role, prefs: notificationPreferences })
+    .select({
+      id: member.id,
+      role: member.role,
+      prefs: notificationPreferences,
+      mute: boardNotificationSettings,
+    })
     .from(member)
     .innerJoin(boards, eq(boards.organizationId, member.organizationId))
     .leftJoin(notificationPreferences, eq(notificationPreferences.userId, member.userId))
+    .leftJoin(
+      boardNotificationSettings,
+      and(
+        eq(boardNotificationSettings.memberId, member.id),
+        eq(boardNotificationSettings.boardId, boards.id),
+      ),
+    )
     .where(
       and(
         eq(boards.id, boardId),
         sql`${member.id} in (select value from json_each(${JSON.stringify(ids)}))`,
       ),
     )
+  const digests: (typeof activityMail.$inferInsert)[] = []
   const inbox: Notice[] = []
   const createdAt = Date.now()
   for (const { recipients, kind, cardId, commentId } of events) {
@@ -55,13 +76,56 @@ export async function prepareNotices(
         commentId,
         createdAt,
       }
-      const send = channels(kind, row.prefs ?? undefined)
-      if (send.inApp) inbox.push(notice)
-      if (send.email) mail.push(notice)
+      const send = channels(kind, row.prefs ?? undefined, row.mute)
+      if (send.inApp) {
+        inbox.push(notice)
+        recipientsInApp.push(row.id)
+      }
+      if (send.email) {
+        const zone = row.prefs?.digestZone
+        if (zone) digests.push({ ...notice, digestAt: nextDigest(createdAt, zone) })
+        else mail.push(notice)
+      }
     }
   }
   // Stay below D1's statement parameter limit even for a long mention list.
   for (let i = 0; i < inbox.length; i += 10)
     writes.push(db.insert(notifications).values(inbox.slice(i, i + 10)))
-  return { writes, mail }
+  for (let i = 0; i < digests.length; i += 7)
+    writes.push(db.insert(activityMail).values(digests.slice(i, i + 7)))
+  return { writes, mail, recipientsInApp }
+}
+
+// Calculate the next local 09:00. Resolve the offset at the delivery time
+// as well as now, since a DST transition can occur overnight.
+function nextDigest(now: number, zone: string) {
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    hourCycle: 'h23',
+    minute: 'numeric',
+    second: 'numeric',
+  })
+  function local(time: number) {
+    const fields = Object.fromEntries(
+      format.formatToParts(time).map((p) => [p.type, Number(p.value)]),
+    )
+    return Date.UTC(
+      fields.year!,
+      fields.month! - 1,
+      fields.day!,
+      fields.hour!,
+      fields.minute!,
+      fields.second!,
+    )
+  }
+  const today = new Date(local(now))
+  if (today.getUTCHours() >= 9) today.setUTCDate(today.getUTCDate() + 1)
+  const target = today.setUTCHours(9, 0, 0, 0)
+  let at = target
+  for (let i = 0; i < 3; i++) at += target - local(at)
+  return at
 }

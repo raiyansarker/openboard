@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
-import { type ReactNode, useEffect, useId, useRef } from 'react'
+import { Fragment, type ReactNode, useEffect, useId, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { Close, Home, ListTodo, MenuIcon, Sliders, UserIcon, Users } from './icons'
 import { NotificationButton } from './notifications'
@@ -54,7 +54,12 @@ export function ToolRail({
     const desktop = matchMedia('(min-width: 48rem)')
     const close = () => setMobileOpen(false)
     function onEscape(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== 'Escape') return
+      if (
+        event.defaultPrevented ||
+        event.key !== 'Escape' ||
+        document.querySelector('[data-inbox]')
+      )
+        return
       event.preventDefault()
       close()
       toggle.current?.focus({ preventScroll: true })
@@ -63,6 +68,7 @@ export function ToolRail({
       if (
         event.target instanceof Node &&
         event.target !== toggle.current &&
+        !(event.target instanceof Element && event.target.closest('[data-inbox]')) &&
         !rail.current?.contains(event.target)
       )
         close()
@@ -84,10 +90,16 @@ export function ToolRail({
         aria-label={`${scope} tools`}
         aria-expanded={mobileOpen}
         aria-controls={id}
-        className="grid size-10 place-items-center rounded-full bg-charcoal text-white shadow-float md:hidden"
+        className="relative grid size-10 place-items-center rounded-full bg-charcoal text-white shadow-float md:hidden"
         onClick={() => setMobileOpen(!mobileOpen)}
       >
         {mobileOpen ? <Close /> : <MenuIcon />}
+        {!mobileOpen && (
+          <span
+            aria-hidden="true"
+            className="mobile-inbox-dot absolute top-0 right-0 hidden size-2.5 rounded-full bg-accent ring-2 ring-white"
+          />
+        )}
       </button>
       {mobileOpen && (
         <button
@@ -134,35 +146,41 @@ export function ToolRail({
             <RailTip label="OpenBoard" />
           </Link>
           <div className="my-1 h-px w-7 shrink-0 bg-white/15" />
-          {scope === 'Board' && <NotificationButton rail />}
           {destinations.map(({ to, label, Icon }) => {
             const active =
               path === to ||
               (to === '/settings/organizations' && path.startsWith('/settings/organization'))
             return (
-              <Link
-                key={to}
-                to={to}
-                aria-label={label}
-                activeOptions={{ exact: true }}
-                aria-current={active ? 'page' : undefined}
-                className={twMerge(railItem, active && 'text-white')}
-                onClick={() => {
-                  setMobileOpen(false)
-                  if (to === '/') onHome?.()
-                }}
-              >
-                {active && (
-                  <motion.span
-                    aria-hidden="true"
-                    layoutId="workspace-current"
-                    transition={reduced ? { duration: 0 } : navigationSpring}
-                    className="pointer-events-none absolute inset-0 rounded-full bg-white/15"
+              <Fragment key={to}>
+                <Link
+                  to={to}
+                  aria-label={label}
+                  activeOptions={{ exact: true }}
+                  aria-current={active ? 'page' : undefined}
+                  className={twMerge(railItem, active && 'text-white')}
+                  onClick={() => {
+                    setMobileOpen(false)
+                    if (to === '/') onHome?.()
+                  }}
+                >
+                  {active && (
+                    <motion.span
+                      aria-hidden="true"
+                      layoutId="workspace-current"
+                      transition={reduced ? { duration: 0 } : navigationSpring}
+                      className="pointer-events-none absolute inset-0 rounded-full bg-white/15"
+                    />
+                  )}
+                  <Icon size={18} />
+                  <RailTip label={label} />
+                </Link>
+                {to === '/work' && (
+                  <NotificationButton
+                    className={railItem}
+                    onNavigate={() => setMobileOpen(false)}
                   />
                 )}
-                <Icon size={18} />
-                <RailTip label={label} />
-              </Link>
+              </Fragment>
             )
           })}
           {(path === '/' || scope === 'Board') && (

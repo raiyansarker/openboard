@@ -4,7 +4,12 @@ import { SettingsPage } from '../components/settings-page'
 import { Button } from '../components/ui'
 import { Modal, useOperation } from '../components/primitives'
 import { consentVersion, type EmailCategory, type Preferences } from '../domain/notifications'
-import { getPreferences, savePreference } from '../server/notifications'
+import {
+  getPreferences,
+  savePreference,
+  setDigestZone,
+  saveBoardMute,
+} from '../server/notifications'
 
 export const Route = createFileRoute('/settings/notifications')({
   head: () => ({ meta: [{ title: 'Notification settings · OpenBoard' }] }),
@@ -13,9 +18,41 @@ export const Route = createFileRoute('/settings/notifications')({
 })
 
 function NotificationSettings() {
-  const { preferences, available, emailVerified } = Route.useLoaderData()
+  const { preferences, available, emailVerified, boardOptions, digestZone, digestAvailable } =
+    Route.useLoaderData()
   const { navigation } = Route.useRouteContext()
   const [values, setValues] = useState(preferences)
+  const [zone, setZone] = useState(digestZone)
+  const [boards, setBoards] = useState(boardOptions)
+  const [boardId, setBoardId] = useState('')
+  const selected = boards.find((board) => board.id === boardId) ?? boards[0]
+  function changeBoard(muteAssignments: boolean, muteEmails: boolean) {
+    if (!selected) return
+    setSaved(false)
+    void run(async () => {
+      const data = await saveBoardMute({
+        data: { boardId: selected.id, muteAssignments, muteEmails },
+      })
+      setBoards((current) =>
+        current.map((board) =>
+          board.id === data.boardId
+            ? { ...board, muteEmails: data.muteEmails, muteAssignments: data.muteAssignments }
+            : board,
+        ),
+      )
+      setSaved(true)
+    })
+  }
+  function frequency(daily: boolean) {
+    setSaved(false)
+    void run(async () => {
+      const value = await setDigestZone({
+        data: daily ? Intl.DateTimeFormat().resolvedOptions().timeZone : null,
+      })
+      setZone(value)
+      setSaved(true)
+    })
+  }
   const [saved, setSaved] = useState(false)
   const [pending, setPending] = useState<EmailCategory>()
   const { busy, error, run, clearError } = useOperation()
@@ -109,6 +146,98 @@ function NotificationSettings() {
         <p className="mt-2 text-sm text-muted">
           Verify your email address to receive notifications.
         </p>
+      )}
+      <section className="mt-6 space-y-2">
+        <h2 className="font-semibold">Email frequency</h2>
+        <div className="inline-flex rounded-xl bg-stone-200/60 p-1">
+          {['Immediate', 'Daily digest'].map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={Boolean(zone) === (i === 1)}
+              className="rounded-lg px-3 py-2 text-[13px] font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
+              disabled={busy || (i === 1 && !digestAvailable)}
+              onClick={() => frequency(i === 1)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-[13px] leading-5 text-muted">
+          {zone
+            ? 'Activity arrives around 9 AM (' + zone + '). Days with no updates are skipped.'
+            : 'Receive each enabled email as activity happens.'}{' '}
+          {!digestAvailable && 'Daily delivery is unavailable.'} Changes apply to future activity.
+        </p>
+      </section>
+      {selected && (
+        <section className="mt-7 space-y-3">
+          <h2 className="font-semibold">Board preferences</h2>
+          <p className="text-[13px] leading-5 text-muted">
+            Mute updates for a board in this organization. Mentions always appear in your inbox.
+          </p>
+          <select
+            aria-label="Board for notifications"
+            value={selected.id}
+            disabled={busy}
+            onChange={(event) => setBoardId(event.target.value)}
+            className="w-full min-w-0 truncate rounded-xl border border-line bg-white px-3 py-2.5 text-sm"
+          >
+            {boards.map((board) => (
+              <option key={board.id} value={board.id}>
+                {board.title}
+                {board.muteEmails || board.muteAssignments ? ' · Customized' : ''}
+              </option>
+            ))}
+          </select>
+          <div className="divide-y divide-line rounded-2xl border border-line bg-white px-4 shadow-card">
+            <label className="flex cursor-pointer flex-row items-center justify-between gap-4 py-3 text-sm">
+              <span>
+                Mute in-app assignments
+                <span className="mt-0.5 block text-xs text-muted">
+                  {!values.assignmentsInApp
+                    ? 'Off for your account'
+                    : selected.muteAssignments
+                      ? 'Muted on this board'
+                      : 'On for this board'}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={!!selected.muteAssignments}
+                onChange={(e) => changeBoard(e.target.checked, !!selected.muteEmails)}
+              />
+            </label>
+            <label className="flex cursor-pointer flex-row items-center justify-between gap-4 py-3 text-sm">
+              <span>
+                Mute activity emails
+                <span className="mt-0.5 block text-xs text-muted">
+                  {selected.muteEmails
+                    ? 'Muted on this board'
+                    : values.mentionEmail && values.assignmentEmail
+                      ? 'Assignments and mentions'
+                      : values.mentionEmail
+                        ? 'Mentions only'
+                        : values.assignmentEmail
+                          ? 'Assignments only'
+                          : 'Off for your account'}
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={!!selected.muteEmails}
+                onChange={(e) => changeBoard(!!selected.muteAssignments, e.target.checked)}
+              />
+            </label>
+          </div>
+          {(selected.muteEmails || selected.muteAssignments) && (
+            <Button variant="text" disabled={busy} onClick={() => changeBoard(false, false)}>
+              Reset to account settings
+            </Button>
+          )}
+        </section>
       )}
       <p role="status" className="mt-3 text-sm font-medium text-success">
         {busy ? 'Saving…' : saved ? 'Preferences saved' : ''}

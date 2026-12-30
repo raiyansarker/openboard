@@ -6,6 +6,7 @@ import { trimChat, verifiedMentions } from '../domain/chat-mentions'
 import { mentionNames } from '../db/mentions'
 import { findBoard } from '../db/boards'
 import { type Notice, prepareNotices } from '../db/notifications'
+import { signalInboxes } from './inbox-room'
 import { deliverNotifications } from './notification-mail'
 import { BoardError, mutate } from '../db/mutate'
 import { boards, member, session, user } from '../db/schema'
@@ -110,7 +111,9 @@ export class BoardRoom extends DurableObject<Env> {
           : can(role, command.type)
         if (!allowed) return { error: 'Action not permitted.', status: 403 }
         const mail: Notice[] = []
-        const event = await mutate(db, boardId, command, viewer, files, mail)
+        const recipientsInApp: string[] = []
+        const event = await mutate(db, boardId, command, viewer, files, mail, recipientsInApp)
+        if (recipientsInApp.length) this.ctx.waitUntil(signalInboxes(this.env, recipientsInApp))
         if (mail.length) this.ctx.waitUntil(deliverNotifications(this.env, mail))
         const message = JSON.stringify(event)
         const { revision } = event.board
@@ -156,7 +159,9 @@ export class BoardRoom extends DurableObject<Env> {
         findBoard(drizzle(this.env.DB), boardId),
         this.roomMembers(boardId, sessionId),
       ])
-      if (!board || !viewer || !role) return new Response(null, { status: 404 })
+      const expectedMember = url.searchParams.get('member')
+      if (!board || !viewer || !role || (expectedMember && expectedMember !== viewer.id))
+        return new Response(null, { status: 404 })
       const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
       this.ctx.acceptWebSocket(server)
       server.serializeAttachment({ sessionId, boardId, memberId: viewer.id, role })
@@ -352,11 +357,12 @@ export class BoardRoom extends DurableObject<Env> {
 
   private async notifyChat(boardId: string, actor: Participant, mentions: ChatMention[]) {
     const db = drizzle(this.env.DB)
-    const { writes, mail } = await prepareNotices(db, boardId, actor, [
+    const { writes, mail, recipientsInApp } = await prepareNotices(db, boardId, actor, [
       { kind: 'chat', recipients: mentions.map((hit) => hit.memberId) },
     ])
     const [first, ...rest] = writes
     if (first) await db.batch([first, ...rest])
+    await signalInboxes(this.env, recipientsInApp)
     if (mail.length) await deliverNotifications(this.env, mail)
   }
 

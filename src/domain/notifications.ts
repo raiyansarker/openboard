@@ -21,10 +21,18 @@ export type Preferences = typeof defaultPreferences
 export function isAssignment(kind: NotificationKind) {
   return kind === 'board' || kind === 'card'
 }
-export function channels(kind: NotificationKind, preferences: Preferences = defaultPreferences) {
+export type BoardMute = { muteAssignments: boolean; muteEmails: boolean }
+export function channels(
+  kind: NotificationKind,
+  preferences: Preferences = defaultPreferences,
+  board?: BoardMute | null,
+) {
   return isAssignment(kind)
-    ? { inApp: preferences.assignmentsInApp, email: preferences.assignmentEmail }
-    : { inApp: true, email: preferences.mentionEmail }
+    ? {
+        inApp: preferences.assignmentsInApp && !board?.muteAssignments,
+        email: preferences.assignmentEmail && !board?.muteEmails,
+      }
+    : { inApp: true, email: preferences.mentionEmail && !board?.muteEmails }
 }
 
 export const activity = {

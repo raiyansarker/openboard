@@ -389,6 +389,9 @@
 .rail-surface {
   height: 100%;
 }
+button:has(+ .workspace-rail [data-inbox-unread]) .mobile-inbox-dot {
+  display: block;
+}
 .rail-contents {
   max-height: 94dvh;
   overflow: hidden auto;

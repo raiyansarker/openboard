@@ -1,3 +1,4 @@
+import { workspaceSocket, type LiveSocket } from './workspace-socket'
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
@@ -29,7 +30,7 @@ export function useBoard(
   const [people, setPeople] = useState<Participant[]>([])
   const [chat, setChat] = useState<ChatMessage[]>([])
   // The effect owns the socket, so sending goes through the ref it keeps current.
-  const channel = useRef<WebSocket>(undefined)
+  const channel = useRef<LiveSocket>(undefined)
   const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | BoardEnd>('connecting')
   const boardId = initial.board.id
   const roster = useBoardRoster(boardId, state.cards)
@@ -49,7 +50,7 @@ export function useBoard(
 
   useEffect(() => {
     let stopped = false
-    let socket: WebSocket | undefined
+    let socket: LiveSocket | undefined
     let retry: ReturnType<typeof setTimeout>
     let pulse: ReturnType<typeof setInterval>
     let handshake: ReturnType<typeof setTimeout>
@@ -74,7 +75,7 @@ export function useBoard(
       retry = setTimeout(connect, wait)
     }
 
-    async function refresh(client: WebSocket, backoff = false) {
+    async function refresh(client: LiveSocket, backoff = false) {
       try {
         const snapshot = await api.read(boardId)
         if (client !== socket) return
@@ -111,7 +112,7 @@ export function useBoard(
       const url = new URL(`/api/boards/${boardId}/live`, window.location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       url.searchParams.set('since', String(latest.current.board.revision))
-      const client = new WebSocket(url)
+      const client = workspaceSocket(url, memberId, boardId)
       socket = client
       channel.current = client
       // A stalled upgrade can sit in CONNECTING without ever firing open or
@@ -120,7 +121,7 @@ export function useBoard(
         if (client !== socket || client.readyState !== WebSocket.CONNECTING) return
         retryLater()
       }, 10000)
-      client.onopen = () => {
+      client.addEventListener('open', () => {
         if (client !== socket) return
         clearTimeout(handshake)
         lastActivity = Date.now()
@@ -128,8 +129,8 @@ export function useBoard(
           if (Date.now() - lastActivity > 50000) return retryLater()
           if (client.readyState === WebSocket.OPEN) client.send('ping')
         }, 20000)
-      }
-      client.onmessage = ({ data }) => {
+      })
+      client.addEventListener('message', ({ data }) => {
         if (socket !== client) return
         lastActivity = Date.now()
         if (data === 'pong') return
@@ -163,15 +164,15 @@ export function useBoard(
             void refresh(client)
             break
         }
-      }
-      client.onclose = (event) => {
+      })
+      client.addEventListener('close', (event) => {
         if (socket !== client) return
         clearTimeout(handshake)
         // A board can be deleted while this tab is offline. A failed upgrade
         // doesn't expose its HTTP status to the browser.
         if (event.code === 1008 || attempts % 3 === 1) void refresh(client, true)
         else retryLater()
-      }
+      })
     }
 
     function resume(event: Event) {

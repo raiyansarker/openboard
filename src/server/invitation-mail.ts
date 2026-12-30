@@ -10,6 +10,7 @@ export type MailEnv = {
   LOOPS_ORGANIZATION_INVITATION_ID?: string
   LOOPS_BOARD_INVITATION_ID?: string
   LOOPS_ACTIVITY_ID?: string
+  LOOPS_ACTIVITY_DIGEST_ID?: string
 }
 
 type Invitation = {
@@ -24,15 +25,17 @@ type Invitation = {
   | { kind: 'board'; role: 'viewer' | 'editor'; boardName: string }
 )
 
-export function mailConfig(env: MailEnv, kind: Invitation['kind'] | 'activity') {
+export function mailConfig(env: MailEnv, kind: Invitation['kind'] | 'activity' | 'digest') {
   if (env.LOOPS_DISABLED === 'true') return
   const apiKey = env.LOOPS_API_KEY?.trim()
   const transactionalId = (
-    kind === 'activity'
-      ? env.LOOPS_ACTIVITY_ID
-      : kind === 'board'
-        ? env.LOOPS_BOARD_INVITATION_ID
-        : env.LOOPS_ORGANIZATION_INVITATION_ID
+    kind === 'digest'
+      ? env.LOOPS_ACTIVITY_DIGEST_ID
+      : kind === 'activity'
+        ? env.LOOPS_ACTIVITY_ID
+        : kind === 'board'
+          ? env.LOOPS_BOARD_INVITATION_ID
+          : env.LOOPS_ORGANIZATION_INVITATION_ID
   )?.trim()
   // Never use the Host header or a caller-supplied URL in an email.
   const url = URL.parse(env.BETTER_AUTH_URL ?? '')

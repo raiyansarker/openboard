@@ -14,7 +14,16 @@ import {
 } from '../domain/rich-text'
 import { checkedDocument } from './mentions'
 import { type Database, findBoard } from './boards'
-import { boardCovers, boards, cards, comments, lists, member, photos } from './schema'
+import {
+  boardCovers,
+  boards,
+  cards,
+  comments,
+  lists,
+  member,
+  notifications,
+  photos,
+} from './schema'
 
 export class BoardError extends Error {
   constructor(
@@ -61,6 +70,7 @@ export async function mutate(
   actor: Participant,
   files: PhotoUpload[] = [],
   mail: Notice[] = [],
+  recipientsInApp: string[] = [],
 ): Promise<BoardEvent> {
   const [current, cover] = await Promise.all([
     findBoard(db, boardId),
@@ -107,6 +117,16 @@ export async function mutate(
       throw new BoardError(409, 'This person is no longer available. Choose another assignee.')
   }
 
+  // Record affected recipients before a cascade removes the references.
+  // The room only signals them once the mutation has committed.
+  async function affectedInboxes(filter?: SQL) {
+    const rows = await db
+      .selectDistinct({ id: notifications.recipientId })
+      .from(notifications)
+      .where(and(eq(notifications.boardId, boardId), filter))
+    recipientsInApp.push(...rows.map((row) => row.id))
+  }
+
   const events: Activity[] = []
   function assignment(next: string | null, previous: string | null, cardId?: string) {
     if (next && next !== previous)
@@ -131,6 +151,7 @@ export async function mutate(
     const pending = await prepareNotices(db, boardId, actor, events)
     await db.batch([bump, ...writes, ...pending.writes])
     mail.push(...pending.mail)
+    recipientsInApp.push(...pending.recipientsInApp)
     return { type: 'change', board, change }
   }
 
@@ -198,6 +219,7 @@ export async function mutate(
       return commit({ kind: 'board.update' })
     }
     case 'board.rename': {
+      await affectedInboxes()
       board.title = command.title
       return commit({ kind: 'board.update' })
     }
@@ -234,6 +256,7 @@ export async function mutate(
       return commit({ kind: 'board.update' })
     }
     case 'board.delete': {
+      await affectedInboxes()
       await db.delete(boards).where(eq(boards.id, boardId))
       return { type: 'change', board, change: { kind: 'board.delete' } }
     }
@@ -268,6 +291,15 @@ export async function mutate(
     }
     case 'list.delete': {
       await getList(command.id)
+      await affectedInboxes(
+        inArray(
+          notifications.cardId,
+          db
+            .select({ id: cards.id })
+            .from(cards)
+            .where(and(...cardScope(command.id))),
+        ),
+      )
       return commit(
         { kind: 'list.delete', id: command.id },
         db.delete(lists).where(listMatch(command.id)),
@@ -375,6 +407,7 @@ export async function mutate(
         ...(position ? { position } : {}),
       }
       const card = { ...existing, ...patch }
+      if (card.title !== existing.title) await affectedInboxes(eq(notifications.cardId, card.id))
       assignment(card.assigneeId, existing.assigneeId, card.id)
       if (description && typeof description !== 'string') {
         const known = new Set(existing.descriptionDoc ? mentionIds(existing.descriptionDoc) : [])
@@ -449,6 +482,7 @@ export async function mutate(
         if (!ownsComment(actor.id, comment.memberId)) {
           throw new BoardError(403, 'You can only delete your own comments.')
         }
+        await affectedInboxes(eq(notifications.commentId, command.id))
         write = db.delete(comments).where(and(match, eq(comments.memberId, actor.id)))
         relatedWrites = [
           db
@@ -486,6 +520,7 @@ export async function mutate(
     }
     case 'card.delete': {
       await getCard(command.id)
+      await affectedInboxes(eq(notifications.cardId, command.id))
       return commit(
         { kind: 'card.delete', id: command.id },
         db.delete(cards).where(cardMatch(command.id)),
