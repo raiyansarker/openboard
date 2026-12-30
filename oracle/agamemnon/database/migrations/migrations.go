@@ -49,4 +49,5 @@ var All = []db.Migration{
 	{Name: "2026_12_31_000004_mcp", Run: agents},
 	{Name: "2026_12_31_000005_agent_sessions", Run: agentSessions},
 	{Name: "2026_12_31_000006_agent_comments", Run: agentComments},
+	{Name: "2026_12_31_000007_agent_blockers", Run: agentBlockers},
 }

@@ -51,12 +51,15 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 	version := schema{"type": "integer", "minimum": 1}
 	add("read_board", "Read the authorized board, ordered lists and up to 50 card summaries. Continue with offset set to nextOffset.",
 		toolObject(schema{"offset": nonnegative}), true)
-	add("find_available_work", "List open, unassigned cards in board order without claiming them. Review dependencies before choosing a task. Continue with offset set to nextOffset.",
+	add("find_available_work", "List open, unassigned, unblocked cards in board order without claiming them. Continue with offset set to nextOffset.",
 		toolObject(schema{"offset": nonnegative}), true)
 	add("search_cards", "Search titles and descriptions for literal text on this board. Continue with offset set to nextOffset.",
 		toolObject(schema{"query": text, "offset": nonnegative}, "query"), true)
 	add("read_card", "Read a card including its version, description, assignee and checklist.",
 		toolObject(schema{"id": id}, "id"), true)
+	if permissions.Comment && permissions.Edit {
+		add("report_blocker", "Link an open task to an open prerequisite on this board. Posts a comment and excludes the task from available work until resolved. The resolver is plain text.", toolObject(schema{"id": id, "blockerId": id, "revision": nonnegative, "reason": text, "resolver": text}, "id", "blockerId", "revision", "reason", "resolver"), false)
+	}
 	if permissions.Comment {
 		message := schema{"type": "string", "minLength": 1, "maxLength": 4000}
 		add("post_comment", "Post a plain text comment visible to board readers. Use the current board revision and check the discussion before retrying.", toolObject(schema{"id": id, "revision": nonnegative, "text": message}, "id", "revision", "text"), false)
@@ -131,7 +134,10 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 		card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", board.ID, id)
 		return AgentResult{Value: card, Action: "viewing", CardID: id}, err
 	}
-	if name == "post_comment" || name == "post_handoff" {
+	if name == "report_blocker" && !permissions.Edit {
+		return AgentResult{}, web.Errorf(403, "Card edit access is required.")
+	}
+	if name == "post_comment" || name == "post_handoff" || name == "report_blocker" {
 		if !permissions.Comment {
 			return AgentResult{}, web.Errorf(403, "Comment access is required.")
 		}
@@ -156,23 +162,30 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 	return AgentResult{Value: map[string]any{"card": card, "revision": updated.Board.Revision}, Action: action, CardID: card.ID}, nil
 }
 
+// Keep discovery and claiming in agreement, including when a prerequisite reopens.
+const openBlockers = ` FROM comments r JOIN cards p ON p.id=r.blocker_id
+ WHERE r.card_id=c.id AND p.board_id=c.board_id AND p.completed=0`
+const availableCard = `c.completed=0 AND c.assignee_id IS NULL AND NOT EXISTS(SELECT 1` + openBlockers + `)`
+
 func agentPage(ctx context.Context, board Board, query string, offset int, available bool) (AgentResult, error) {
 	lists, err := listsFor(ctx, board.ID)
 	if err != nil {
 		return AgentResult{}, err
 	}
 	type summary struct {
-		ID         string  `json:"id"`
-		ListID     string  `json:"listId"`
-		Title      string  `json:"title"`
-		Version    int64   `json:"version"`
-		Completed  bool    `json:"completed"`
-		AssigneeID *string `json:"assigneeId"`
-		DueDate    *string `json:"dueDate"`
+		BlockedBy  db.JSON[[]string] `json:"blockedBy"`
+		ID         string            `json:"id"`
+		ListID     string            `json:"listId"`
+		Title      string            `json:"title"`
+		Version    int64             `json:"version"`
+		Completed  bool              `json:"completed"`
+		AssigneeID *string           `json:"assigneeId"`
+		DueDate    *string           `json:"dueDate"`
 	}
-	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.due_date
+	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.due_date,
+        (SELECT json_group_array(p.id ORDER BY p.id)`+openBlockers+`) AS blocked_by
         FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.board_id=?
-        AND (NOT ? OR (c.completed=0 AND c.assignee_id IS NULL))
+        AND (NOT ? OR (`+availableCard+`))
         AND (?='' OR instr(lower(c.title),lower(?))>0 OR instr(lower(c.description),lower(?))>0)
         ORDER BY l.position,c.position LIMIT 51 OFFSET ?`, board.ID, available, query, query, query, offset)
 	if err != nil {
@@ -227,12 +240,12 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 			if len(input) != 0 {
 				return command{}, invalid
 			}
-			free, err := db.SelectOne[bool](ctx, "SELECT assignee_id IS NULL AND completed=0 FROM cards WHERE board_id=? AND id=?", board.ID, cmd.ID)
+			free, err := db.SelectOne[bool](ctx, "SELECT "+availableCard+" FROM cards c WHERE c.board_id=? AND c.id=?", board.ID, cmd.ID)
 			if err != nil {
 				return command{}, err
 			}
 			if !free {
-				return command{}, web.Errorf(409, "This card is completed or already assigned.")
+				return command{}, web.Errorf(409, "This card is completed, blocked or already assigned.")
 			}
 			input["assigneeId"], _ = json.Marshal(board.MemberID)
 		} else if err := agentPatch(ctx, board.ID, cmd.ID, input); err != nil {
