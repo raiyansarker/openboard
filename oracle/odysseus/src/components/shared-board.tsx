@@ -78,7 +78,7 @@ export function SharedBoard({
           aria-label="OpenBoard home"
           className="grid size-10 shrink-0 place-items-center rounded-xl bg-white shadow-card hover:shadow-float"
         >
-          <img src="/favicon.svg" width="28" height="28" alt="" />
+          <img src="/logo.svg" width="28" height="28" alt="" />
         </Link>
         <span className="hidden h-8 border-l border-ink/15 sm:block" />
         <img

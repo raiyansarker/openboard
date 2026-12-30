@@ -35,7 +35,8 @@ const account = singleFlight(async () => {
   }
 })
 const teams = singleFlight(() => request<Team[]>('/api/organizations'))
-const teamPath = (organizationId: string) => '/api/organizations/' + encodeURIComponent(organizationId)
+const teamPath = (organizationId: string) =>
+  '/api/organizations/' + encodeURIComponent(organizationId)
 const directoryPath = (organizationId: string) =>
   '/api/boards?organizationId=' + encodeURIComponent(organizationId)
 
@@ -98,9 +99,7 @@ export async function organizationDirectory() {
       members,
       boards,
     }))
-    .toSorted(
-      (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
-    )
+    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
 }
 
 // The active team sorts first in the switcher, so the callers read it from the
@@ -113,7 +112,15 @@ async function requireMembershipTeams() {
 export async function boardDirectory() {
   const { organizationId } = await requireMembership()
   const entries = await request<
-    (ApiBoard & { lists: { id: string; title: string; color: BoardList['color']; total: number; completed: number }[] })[]
+    (ApiBoard & {
+      lists: {
+        id: string
+        title: string
+        color: BoardList['color']
+        total: number
+        completed: number
+      }[]
+    })[]
   >(directoryPath(organizationId))
   // A directory preview never carries the publication key: the sharing panel
   // is the only place that asks for it.
@@ -157,7 +164,9 @@ export async function openAssignments({
   // A card whose assignee left is unassigned by the foreign key, so there is
   // no former-member bucket to fetch.
   if (!data.memberId) return []
-  return request<Assignment[]>(teamPath(data.organizationId) + '/members/' + data.memberId + '/work')
+  return request<Assignment[]>(
+    teamPath(data.organizationId) + '/members/' + data.memberId + '/work',
+  )
 }
 
 export function boardRoster({ data }: { data: string }) {

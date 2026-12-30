@@ -142,7 +142,7 @@ export function ToolRail({
             className={railItem}
             onClick={() => setMobileOpen(false)}
           >
-            <img alt="" src="/mark.svg" width="24" height="22" />
+            <img alt="" src="/mark.svg" width="24" height="24" />
             <RailTip label="OpenBoard" />
           </Link>
           <div className="my-1 h-px w-7 shrink-0 bg-white/15" />

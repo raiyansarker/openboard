@@ -1,6 +1,6 @@
 # Oracle
 
-Agamemnon is the Laravel Go JSON API. Odysseus is the TanStack Start client in SPA mode. The original Worker application remains at the repository root for comparison. Run commands inside the relevant app folder.
+Agamemnon is the Laravel Go JSON API. Odysseus is the TanStack Start client in SPA mode: the whole original frontend project, moved here and adapted to this API. Run commands inside the relevant app folder.
 
 ## Start Agamemnon
 
@@ -20,7 +20,7 @@ go run . migrate
 go run . serve
 ```
 
-If you use the [Laravel Go CLI](https://github.com/laravel/cli/blob/main/README.md), `laravel dev` runs the same API server. The CLI calls `npm run dev`. The small `package.json` in `agamemnon` keeps npm from picking up the old Worker’s Vite script in the repository root. No npm install or frontend process is needed. If your shell finds the PHP installer first, use `~/.laravel/bin/laravel dev` or the Go command above.
+If you use the [Laravel Go CLI](https://github.com/laravel/cli/blob/main/README.md), `laravel dev` runs the same API server. The CLI calls `npm run dev`. The small `package.json` in `agamemnon` keeps npm from picking up the client's Vite script in `odysseus`. No npm install or frontend process is needed. If your shell finds the PHP installer first, use `~/.laravel/bin/laravel dev` or the Go command above.
 
 Check `http://127.0.0.1:8000/api/version` for a JSON response. The API handles board WebSockets on this same port.
 
@@ -146,7 +146,7 @@ development needs neither.
 
 ## Email
 
-Email goes through Loops, which renders the designs in `../emails`. Set
+Email goes through Loops, which renders the designs in `odysseus/emails`. Set
 `LOOPS_API_KEY` and the transactional ID of each design you published; see
 `.env.example`. A design is available only when its key and ID are both set, so a
 deployment without email is not a broken one: invitation links and the inbox
@@ -158,4 +158,4 @@ any other mail leaves the application.
 
 ## Migration scope
 
-This rewrite starts with a fresh database. Importing existing D1 data, accounts or sessions requires a separate migration. See [the original board commands](../src/domain/commands.ts) and [write path](../docs/architecture.md) for the source application.
+This rewrite starts with a fresh database. Importing existing data, accounts or sessions requires a separate migration. The original application's board commands and write path are still readable in `odysseus/src/domain/commands.ts` and `odysseus/docs/architecture.md`.

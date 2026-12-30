@@ -1,1 +1,0 @@
-ALTER TABLE `cards` ADD `photo_cover` text;

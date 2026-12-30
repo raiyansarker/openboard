@@ -7,7 +7,9 @@ const roles = ['owner', 'admin', 'member'] as const
 export type Role = (typeof roles)[number]
 
 function rolesOf(value: string | undefined) {
-  return (value ?? '').split(',').filter((role): role is Role => (roles as readonly string[]).includes(role))
+  return (value ?? '')
+    .split(',')
+    .filter((role): role is Role => (roles as readonly string[]).includes(role))
 }
 
 export function hasRole(value: string, role: Role) {

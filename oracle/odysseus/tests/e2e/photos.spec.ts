@@ -1,0 +1,317 @@
+import { maxPhotoBytes, maxPhotos, photoPath, photosIn } from '../../src/domain/rich-text'
+import { expect, required, test, state } from './fixtures'
+
+const png = {
+  name: 'pixel.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    'base64',
+  ),
+}
+
+test('photo previews survive typing, and descriptions and comments own their photos separately', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+  request,
+}) => {
+  await change({
+    type: 'card.create',
+    title: 'Travel notes',
+    listId: required(initial.lists[0]).id,
+  })
+  await page.goto(`/b/${initial.board.id}`)
+  const open = page.getByRole('button', { name: 'Travel notes', exact: true })
+  const editor = page.getByRole('textbox', { name: 'Description' })
+  const images = editor.locator('img[data-photo]')
+  const add = page.getByLabel('Add photo', { exact: true })
+  const save = page.getByRole('button', { name: 'Save changes' })
+  await open.click()
+  await add.setInputFiles(png)
+  await expect(images).toHaveAttribute('src', /^blob:/)
+  await expect(editor).toBeFocused()
+  await page.keyboard.type('View from the train')
+  await expect(editor).toContainText('View from the train')
+  await add.setInputFiles(png)
+  await expect(images).toHaveCount(2)
+  const removedId = required((await images.first().getAttribute('data-photo')) ?? undefined)
+  await editor.getByRole('button', { name: 'Remove photo' }).first().click()
+  await expect(images).toHaveCount(1)
+
+  await page.getByLabel('Add comment photo').setInputFiles(png)
+  await page.getByRole('button', { name: 'Post', exact: true }).click()
+  const posted = page.getByRole('dialog').locator('article img[src*="/photos/"]')
+  await expect(posted).toHaveJSProperty('naturalWidth', 1)
+  const commentUrl = required((await posted.getAttribute('src')) ?? undefined)
+  await save.click()
+  await expect(editor).not.toBeVisible()
+  const card = required((await snapshot()).cards[0])
+  expect(card.description).toContain('View from the train')
+  const photos = photosIn(card.descriptionDoc)
+  expect(photos).toHaveLength(1)
+  const url = photoPath(initial.board.id, card.id, required(photos[0]).attrs.id)
+  expect((await request.get(photoPath(initial.board.id, card.id, removedId))).status()).toBe(404)
+  await page.reload()
+  await open.click()
+  await expect(images).toHaveAttribute('src', url)
+  await expect(images).toHaveJSProperty('naturalWidth', 1)
+  await expect(posted).toHaveJSProperty('naturalWidth', 1)
+  const view = editor.getByRole('button', { name: 'View photo' })
+  await view.press('Enter')
+  const preview = page.getByRole('dialog', { name: 'Photo preview' })
+  await expect(preview.locator('img')).toHaveAttribute('src', url)
+  await page.keyboard.press('Escape')
+  await expect(view).toBeFocused()
+  await editor.getByRole('button', { name: 'Remove photo' }).click()
+  await save.click()
+  await expect(editor).not.toBeVisible()
+  expect((await request.get(url)).status()).toBe(404)
+  expect((await request.get(commentUrl)).status()).toBe(200)
+  await open.click()
+  await page.getByRole('button', { name: 'Delete comment' }).click()
+  await page.getByRole('button', { name: 'Delete for everyone' }).click()
+  await expect(posted).toHaveCount(0)
+  await expect.poll(async () => (await request.get(commentUrl)).status()).toBe(404)
+})
+
+test('the editor validates images, handles drop and paste, and reduces large files before upload', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+  request,
+}) => {
+  await change({ type: 'card.create', title: 'Gallery', listId: required(initial.lists[0]).id })
+  await page.goto(`/b/${initial.board.id}`)
+  await page.getByRole('button', { name: 'Gallery', exact: true }).click()
+  const editor = page.getByRole('textbox', { name: 'Description' })
+  const add = page.getByLabel('Add photo', { exact: true })
+  await add.setInputFiles({ ...png, buffer: Buffer.from('not an image') })
+  await expect(page.getByText(/could not be opened/)).toBeVisible()
+  await add.setInputFiles(Array.from({ length: maxPhotos + 1 }, () => png))
+  await expect(page.getByText(`Add up to ${maxPhotos} photos.`)).toBeVisible()
+  const images = editor.locator('img[data-photo]')
+  await expect(images).toHaveCount(0)
+  const size = await editor.evaluate(async (node) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 640
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Missing canvas')
+    const data = ctx.createImageData(640, 640)
+    for (let i = 0; i < data.data.length; i += 65536)
+      crypto.getRandomValues(data.data.subarray(i, i + 65536))
+    ctx.putImageData(data, 0, 0)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve))
+    if (!blob) throw new Error('Missing image')
+    const clipboardData = new DataTransfer()
+    clipboardData.items.add(new File([blob], 'photo.png', { type: blob.type }))
+    node.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    )
+    return blob.size
+  })
+  expect(size).toBeGreaterThan(maxPhotoBytes)
+  await expect
+    .poll(() => images.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0)
+  await editor.evaluate(
+    (node, bytes) => {
+      const dataTransfer = new DataTransfer()
+      dataTransfer.items.add(new File([new Uint8Array(bytes)], 'pixel.png', { type: 'image/png' }))
+      node.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
+    },
+    [...png.buffer],
+  )
+  await expect(images).toHaveCount(2)
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(editor).not.toBeVisible()
+  const card = required((await snapshot()).cards[0])
+  const photos = photosIn(card.descriptionDoc)
+  expect(photos).toHaveLength(2)
+  const image = await request.get(
+    photoPath(initial.board.id, card.id, required(photos[0]).attrs.id),
+  )
+  expect(image.headers()['content-type']).toBe('image/webp')
+  expect((await image.body()).byteLength).toBeLessThanOrEqual(maxPhotoBytes)
+})
+
+test('upload validation, scoped cache hits, revalidation and deletion protect the saved bytes', async ({
+  initial,
+  browser,
+  baseURL,
+  url,
+  request,
+  change,
+  snapshot,
+  page,
+}) => {
+  const created = await change({
+    type: 'card.create',
+    title: 'Attachment',
+    listId: required(initial.lists[0]).id,
+  })
+  if (created.change.kind !== 'card.put') throw new Error('Expected a card')
+  const id = created.change.card.id
+  const photo = crypto.randomUUID()
+  const path = photoPath(initial.board.id, id, photo)
+  const description = {
+    type: 'doc',
+    content: [{ type: 'image', attrs: { id: photo, alt: 'Pixel' } }],
+  }
+  const command = (version: number) => ({
+    type: 'card.update',
+    id,
+    version,
+    fields: { description },
+  })
+  const upload = (version: number, file = png, key: string = photo) =>
+    request.post(url, { multipart: { command: JSON.stringify(command(version)), [key]: file } })
+  expect((await upload(1, { ...png, buffer: Buffer.alloc(32) })).status()).toBe(415)
+  expect((await upload(1, { ...png, mimeType: 'image/jpeg' })).status()).toBe(415)
+  expect((await upload(1, { ...png, buffer: Buffer.alloc(maxPhotoBytes + 1) })).status()).toBe(413)
+  expect((await upload(1, png, crypto.randomUUID())).status()).toBe(400)
+  expect((await request.post(url, { data: command(1) })).status()).toBe(400)
+  expect((await snapshot()).board.revision).toBe(1)
+  expect((await request.get(path)).status()).toBe(404)
+
+  expect((await upload(1)).status()).toBe(200)
+  expect((await upload(2)).status()).toBe(409)
+  const borrowed = { type: 'comment.create', cardId: id, body: description, author: 'Guest' }
+  expect((await request.post(url, { data: borrowed })).status()).toBe(400)
+  expect((await snapshot()).board.revision).toBe(2)
+  await expect
+    .poll(async () => (await request.get(`${path}?ignored=1`)).headers()['x-photo-cache'])
+    .toBe('HIT')
+  const hit = await request.get(path)
+  expect(await hit.body()).toEqual(png.buffer)
+  expect(hit.headers()).toMatchObject({
+    'x-photo-cache': 'HIT',
+    'cache-control': 'private, no-cache',
+    'content-type': 'image/png',
+    'x-content-type-options': 'nosniff',
+  })
+  const tag = required(hit.headers().etag)
+  // A second host reaches the same isolated Worker with a cold cache key.
+  const alternate = new URL(path, baseURL)
+  alternate.hostname = 'localhost'
+  const cold = await request.get(alternate.href)
+  expect(cold.headers()['x-photo-cache']).toBe('MISS')
+  expect(await cold.body()).toEqual(png.buffer)
+  await expect
+    .poll(async () => (await request.get(alternate.href)).headers()['x-photo-cache'])
+    .toBe('HIT')
+  const headers = { 'If-None-Match': `W/${tag}` }
+  expect((await request.get(path, { headers })).status()).toBe(304)
+  const outsider = await browser.newContext({
+    storageState: state('policyOwner'),
+  })
+  try {
+    expect((await outsider.request.get(path)).status()).toBe(404)
+    expect((await outsider.request.get(path, { headers })).status()).toBe(404)
+  } finally {
+    await outsider.close()
+  }
+  expect((await request.get(photoPath(crypto.randomUUID(), id, photo), { headers })).status()).toBe(
+    404,
+  )
+  expect(
+    (
+      await request.get(photoPath(initial.board.id, crypto.randomUUID(), photo), { headers })
+    ).status(),
+  ).toBe(404)
+  expect((await request.post(url, { data: command(2) })).status()).toBe(200)
+  expect((await request.get(path, { headers })).status()).toBe(304)
+  await change({ type: 'card.update', id, version: 3, fields: { description: '' } })
+  expect((await request.get(path, { headers })).status()).toBe(404)
+
+  const replacement = Buffer.from(
+    await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 2
+      return canvas.toDataURL().split(',')[1] ?? ''
+    }),
+    'base64',
+  )
+  expect((await upload(4, { ...png, buffer: replacement })).status()).toBe(200)
+  const fresh = await request.get(path, { headers })
+  expect(fresh.headers().etag).not.toBe(tag)
+  expect(await fresh.body()).toEqual(replacement)
+  await change({ type: 'card.delete', id })
+  expect((await request.get(path)).status()).toBe(404)
+})
+
+test('cover drafts, replacements, preset changes and removal leave inline photos alone', async ({
+  initial,
+  page,
+  change,
+  snapshot,
+  request,
+  url,
+}) => {
+  const listId = required(initial.lists[0]).id
+  await change({ type: 'card.create', listId, title: 'Summer plans' })
+  await page.setViewportSize({ width: 360, height: 720 })
+  await page.goto(`/b/${initial.board.id}`)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const open = button('Summer plans')
+  const save = async () => {
+    await button('Save changes').click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    return required((await snapshot()).cards[0])
+  }
+  const upload = async () => {
+    await button('Cover').click()
+    await page.getByLabel('Upload cover photo').setInputFiles(png)
+    await expect(page.getByRole('dialog').locator('img[src^="blob:"]').first()).toHaveJSProperty(
+      'naturalWidth',
+      1,
+    )
+  }
+  await open.click()
+  await upload()
+  await page.getByLabel('Add photo', { exact: true }).setInputFiles(png)
+  await expect(page.locator('img[data-photo]')).toHaveCount(1)
+  const first = await save()
+  const src = (id: string | null) =>
+    photoPath(initial.board.id, first.id, required(id ?? undefined))
+  const inline = src(required(photosIn(first.descriptionDoc)[0]).attrs.id)
+  const cover = src(first.photoCover)
+  expect(cover).not.toEqual(inline)
+  expect((await request.get(cover)).status()).toBe(200)
+  expect((await request.get(inline)).status()).toBe(200)
+  const command = {
+    type: 'card.update',
+    id: first.id,
+    version: first.version,
+    fields: { photoCover: crypto.randomUUID() },
+  }
+  expect((await request.post(url, { data: command })).status()).toBe(400)
+  expect((await snapshot()).board.revision).toBe(2)
+  await open.click()
+  await upload()
+  await button('Cancel').click()
+  expect((await snapshot()).cards[0]).toEqual(first)
+  await open.click()
+  await upload()
+  const second = await save()
+  expect(second.photoCover).not.toBe(first.photoCover)
+  expect((await request.get(cover)).status()).toBe(404)
+  expect((await request.get(src(second.photoCover))).status()).toBe(200)
+  await open.click()
+  await button('Cover').click()
+  await button('Choose tide cover').click()
+  expect(await save()).toMatchObject({ cover: 'tide', photoCover: null })
+  expect((await request.get(src(second.photoCover))).status()).toBe(404)
+  await open.click()
+  await upload()
+  const third = await save()
+  expect(third.cover).toBeNull()
+  await open.click()
+  await button('Cover').click()
+  await button('Remove cover').click()
+  expect(await save()).toMatchObject({ cover: null, photoCover: null })
+  expect((await request.get(src(third.photoCover))).status()).toBe(404)
+  expect((await request.get(inline)).status()).toBe(200)
+})

@@ -1,8 +1,8 @@
 # Odysseus migration ledger
 
 What the Agamemnon rewrite deleted from the original frontend, what it added, and
-what it changed. Measured against the untouched Worker application at the
-repository root (`src/`).
+what it changed. Measured against the untouched Worker application that used to
+sit at the repository root; it now lives in `odysseus/src`, adapted.
 
 The adapters that replaced the Worker server helpers live in git at `7dbc150`
 under `oracle/odysseus/src/client`, `oracle/odysseus/src/domain` and
@@ -108,6 +108,28 @@ sequence that keeps each step reviewable:
 7. Apply the three justified components. `new-card.tsx`, `card-composer.tsx` and
    `panels.tsx` are the original's, and `contracts_test.go` pins the response
    "Add and open" depends on.
+
+## Where the project lives
+
+The original project is not split across the repository any more. Its source,
+docs, email designs, example and both test suites moved into `odysseus/`, and the
+Worker-only material at the root was deleted: `src/`, `public/`, `drizzle/` and
+its config, `wrangler.jsonc`, `.dev.vars.example`, the D1 seed SQL, and the root
+`package.json`, `tsconfig.json`, `vite.config.ts`, `playwright.config.ts`,
+`bun.lock` and `node_modules`. Nothing in the repository targets Cloudflare now.
+
+Three test files went with the backend they tested: `invitation-mail.test.ts`,
+`notifications.test.ts` and `membership.test.ts` exercised D1 and the Worker mail
+planner. Email planning is covered by `agamemnon/tests/feature/mail_test.go`; the
+"keeps the last owner" invariant by `policies/organization_test.go`; and the
+invitations of a departing manager are invalidated rather than deleted, because
+both the offer list and acceptance require the inviter to still be an
+admin or owner. The remaining 33 unit tests run unchanged.
+
+`odysseus/playwright.config.ts` now starts the dev server instead of
+`wrangler dev`, and the specs read captured sessions through `state()`. The UI
+suite still needs a way to mint many actor sessions, which is recorded in
+`odysseus/tests/e2e/README.md`.
 
 ## Deliberate changes to the app
 

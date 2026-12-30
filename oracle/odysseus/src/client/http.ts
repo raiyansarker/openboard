@@ -55,17 +55,19 @@ export async function request<T = void>(
     headers.set('X-XSRF-TOKEN', csrfToken())
   }
   if (body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
+  const init: RequestInit = {
+    method,
+    headers,
+    cache: 'no-store',
+    // Cookies travel to another origin too, which is how a dev server on its
+    // own port keeps the session it was given.
+    credentials: 'include',
+  }
+  // A GET carries no body at all, rather than an explicit undefined one.
+  if (body !== undefined) init.body = body instanceof FormData ? body : JSON.stringify(body)
   let response: Response
   try {
-    response = await fetch(apiUrl(path), {
-      method,
-      headers,
-      cache: 'no-store',
-      // Cookies travel to another origin too, which is how a dev server on
-      // its own port keeps the session it was given.
-      credentials: 'include',
-      body: body instanceof FormData ? body : JSON.stringify(body),
-    })
+    response = await fetch(apiUrl(path), init)
   } catch {
     throw new ApiError(0, 'Connection lost. Check your network and try again.')
   }

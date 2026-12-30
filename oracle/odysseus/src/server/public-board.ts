@@ -11,7 +11,9 @@ type Shared = {
   board: { title: string; pattern: BoardPattern; tone: BoardTone; cover: Cover | null }
   lists: Pick<BoardList, 'id' | 'title' | 'color' | 'icon'>[]
   cards: (Omit<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'> &
-    Partial<Pick<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'>>)[]
+    Partial<
+      Pick<Card, 'boardId' | 'position' | 'assigneeId' | 'photoCover' | 'commentsRevision'>
+    >)[]
 }
 type Display = {
   board: Shared['board'] & { coverVersion: null }

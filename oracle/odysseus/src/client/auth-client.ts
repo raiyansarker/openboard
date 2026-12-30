@@ -56,7 +56,10 @@ export const getSession = singleFlight(async () => {
 })
 export const getOrganizations = singleFlight(() => request<Organization[]>('/api/organizations'))
 const invitations = async () =>
-  (await request<Invitation[]>('/api/invitations')).map((row) => ({ ...row, status: 'pending' as const }))
+  (await request<Invitation[]>('/api/invitations')).map((row) => ({
+    ...row,
+    status: 'pending' as const,
+  }))
 export const getMembers = (id: string) => request<Member[]>(teamPath(id) + '/members')
 
 async function result<T>(call: () => Promise<T>) {
@@ -107,14 +110,14 @@ export const authClient = {
   useListOrganizations: () => useResource(getOrganizations),
   signIn: {
     social: ({
-        provider,
-        callbackURL,
-      }: {
-        provider: 'google' | 'github'
-        callbackURL: string
-        newUserCallbackURL?: string
-        errorCallbackURL?: string
-      }) =>
+      provider,
+      callbackURL,
+    }: {
+      provider: 'google' | 'github'
+      callbackURL: string
+      newUserCallbackURL?: string
+      errorCallbackURL?: string
+    }) =>
       result(async () => {
         window.location.assign(
           apiUrl('/api/auth/' + provider + '/redirect?next=' + encodeURIComponent(callbackURL)),
@@ -147,11 +150,7 @@ export const authClient = {
         }))
         return { members, total: members.length }
       }),
-    getActiveMemberRole: ({
-      query: { organizationId },
-    }: {
-      query: { organizationId: string }
-    }) =>
+    getActiveMemberRole: ({ query: { organizationId } }: { query: { organizationId: string } }) =>
       result(async () => {
         const team = (await getOrganizations()).find((entry) => entry.id === organizationId)
         if (!team) throw new ApiError(404, 'Organization unavailable.')

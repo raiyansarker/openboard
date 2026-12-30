@@ -16,7 +16,7 @@ export function AccountPage({
       <section className="flex items-center justify-center px-2 py-12">
         <div className="w-full max-w-[360px]">
           <div className="mb-8 text-center">
-            <img src="/favicon.svg" alt="" width="52" height="52" className="mx-auto mb-6" />
+            <img src="/logo.svg" alt="" width="52" height="52" className="mx-auto mb-6" />
             <h1 className="text-[clamp(1.375rem,6.5vw,1.875rem)] leading-tight font-[670] tracking-[-0.025em] [font-stretch:106%]">
               {title}
             </h1>

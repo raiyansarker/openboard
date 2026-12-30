@@ -1,1 +1,0 @@
-ALTER TABLE `photos` ADD `revision` integer DEFAULT 0 NOT NULL;
