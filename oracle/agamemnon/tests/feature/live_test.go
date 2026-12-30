@@ -96,3 +96,110 @@ func TestLiveAccessReplayAndAcknowledgments(t *testing.T) {
 		t.Fatalf("ack and change disagree %+v %+v", ack, update)
 	}
 }
+
+func closedForPolicy(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, _, err := conn.Read(ctx); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Fatalf("expected access revocation, got %v", err)
+	}
+}
+
+func TestPresenceDeduplicatesTabsAndRevokesRemovedMembers(t *testing.T) {
+	owner, base := tests.Server(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	peer, member := join(t, owner, team, "Hector", "member")
+	view := createBoard(t, owner, "blank")
+	path := "/api/boards/" + view.Board.ID + "/live?since=0"
+	first := connect(t, owner, base, path)
+	readFrame(t, first, "access")
+	readFrame(t, first, "presence")
+	readFrame(t, first, "ready")
+	second := connect(t, owner, base, path)
+	readFrame(t, second, "access")
+	if people := readFrame(t, second, "presence").People; len(people) != 1 {
+		t.Fatalf("counted tabs as people %+v", people)
+	}
+	readFrame(t, second, "ready")
+	guest := connect(t, peer, base, path)
+	readFrame(t, guest, "access")
+	if len(readFrame(t, guest, "presence").People) != 2 || len(readFrame(t, first, "presence").People) != 2 || len(readFrame(t, second, "presence").People) != 2 {
+		t.Fatal("missing participant")
+	}
+	readFrame(t, guest, "ready")
+	target := "/api/organizations/" + team.ID + "/members/" + member.MemberID
+	owner.PatchJSON(target, payload{"role": "admin"}).AssertNoContent()
+	if readFrame(t, guest, "access").Role != "admin" {
+		t.Fatal("live role was stale")
+	}
+	owner.DeleteJSON(target).AssertNoContent()
+	closedForPolicy(t, guest)
+	if people := readFrame(t, first, "presence").People; len(people) != 1 || people[0]["id"] != team.MemberID {
+		t.Fatalf("stale attendance %+v", people)
+	}
+	if len(readFrame(t, second, "presence").People) != 1 {
+		t.Fatal("second tab did not observe removal")
+	}
+	owner.AssertDatabaseCount("board_connections", 2)
+	createTeam(t, owner, "Troy")
+	closedForPolicy(t, first)
+	closedForPolicy(t, second)
+	owner.AssertDatabaseCount("board_connections", 0)
+}
+
+func TestWebSocketRejectsAnotherOriginAndClosesOnLogout(t *testing.T) {
+	c, base := tests.Server(t)
+	signIn(t, c, "Hector")
+	createTeam(t, c, "Troy")
+	view := createBoard(t, c, "blank")
+	path := "/api/boards/" + view.Board.ID + "/live"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	conn, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(base, "http")+path, &websocket.DialOptions{HTTPHeader: socketHeaders(t, c, "https://unrelated.example")})
+	if conn != nil {
+		conn.CloseNow()
+	}
+	if err == nil || res == nil || res.StatusCode != http.StatusForbidden {
+		t.Fatalf("expected cross-origin refusal, got %v", err)
+	}
+	c.AssertDatabaseCount("board_connections", 0)
+	live := connect(t, c, base, path)
+	readFrame(t, live, "access")
+	readFrame(t, live, "presence")
+	readFrame(t, live, "revision")
+	c.PostJSON("/api/logout", payload{}).AssertNoContent()
+	closedForPolicy(t, live)
+	c.AssertDatabaseCount("board_connections", 0)
+}
+
+func TestReplayWindowDetectsMissingOrFutureRevisions(t *testing.T) {
+	c, base := tests.Server(t)
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	view := createBoard(t, c, "blank")
+	path := "/api/boards/" + view.Board.ID
+	for range 101 {
+		c.PostJSON(path, payload{"type": "board.rename", "title": "Edited"}).AssertOK()
+	}
+	c.AssertDatabaseCount("board_events", 100)
+	for _, since := range []string{"0", "102"} {
+		socket := connect(t, c, base, path+"/live?since="+since)
+		readFrame(t, socket, "access")
+		readFrame(t, socket, "presence")
+		readFrame(t, socket, "refresh")
+		socket.CloseNow()
+	}
+	socket := connect(t, c, base, path+"/live?since=1")
+	readFrame(t, socket, "access")
+	readFrame(t, socket, "presence")
+	for n := int64(2); n <= 101; n++ {
+		if rev := readFrame(t, socket, "change").Board.Revision; rev != n {
+			t.Fatalf("replay skipped from %d to %d", n-1, rev)
+		}
+	}
+	if readFrame(t, socket, "ready").Revision != 101 {
+		t.Fatal("incorrect replay boundary")
+	}
+}
