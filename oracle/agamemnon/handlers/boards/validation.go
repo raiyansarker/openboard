@@ -107,6 +107,20 @@ func (cmd *command) parse(o object) bool {
 		if _, ok := o["icon"]; ok && (!o.read("icon", &cmd.Icon) || !slices.Contains(icons, cmd.Icon)) {
 			return false
 		}
+	case "comment.create":
+		if !o.id("cardId", &cmd.CardID) || !o.read("body", &cmd.Body) {
+			return false
+		}
+		if _, ok := o["parentId"]; ok && !o.id("parentId", &cmd.ParentID) {
+			return false
+		}
+	case "comment.delete", "comment.react":
+		if !o.id("cardId", &cmd.CardID) || !o.id("id", &cmd.ID) {
+			return false
+		}
+		if cmd.Type == "comment.react" && (!o.read("emoji", &cmd.Emoji) || !slices.Contains(reactions, cmd.Emoji) || !o.read("on", &cmd.On)) {
+			return false
+		}
 	case "card.create":
 		if !o.id("listId", &cmd.ListID) || !o.title(&cmd.Title, 240) {
 			return false

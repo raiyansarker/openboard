@@ -30,7 +30,7 @@ func ChangeBoard(actor models.Membership, organizationID, action string) auth.Ab
 		switch action {
 		case "board.rename", "board.design", "board.assign",
 			"list.create", "list.update", "list.move",
-			"card.create", "card.update", "card.move", "card.delete":
+			"card.create", "card.update", "card.move", "card.delete", "comment.create", "comment.react":
 			return nil
 		case "board.delete", "list.delete":
 			return manager(actor)(ctx, user)

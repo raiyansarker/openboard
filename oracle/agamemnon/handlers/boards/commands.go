@@ -18,6 +18,9 @@ import (
 const historySize = 100
 
 type command struct {
+	CardID, ParentID, Emoji    string
+	On                         bool
+	Body                       object
 	Pattern, Tone              string
 	AssigneeID, Cover          *string
 	HasCover                   bool
@@ -61,7 +64,16 @@ func Update(r *web.Request) *web.Response {
 }
 
 func apply(ctx context.Context, board Board, cmd command) (event, error) {
-	if err := auth.Authorize(ctx, policies.ChangeBoard(board.actor(), board.OrganizationID, cmd.Type)); err != nil {
+	ability := policies.ChangeBoard(board.actor(), board.OrganizationID, cmd.Type)
+	if cmd.Type == "comment.delete" {
+		author, err := db.SelectOne[string](ctx, `SELECT coalesce(c.member_id,'') FROM comments c JOIN cards k ON k.id=c.card_id
+            WHERE k.board_id=? AND c.card_id=? AND c.id=?`, board.ID, cmd.CardID, cmd.ID)
+		if err != nil {
+			return event{}, err
+		}
+		ability = policies.DeleteComment(board.actor(), board.OrganizationID, author)
+	}
+	if err := auth.Authorize(ctx, ability); err != nil {
 		return event{}, err
 	}
 	var change map[string]any
@@ -138,6 +150,12 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 			return event{}, err
 		}
 		change = map[string]any{"kind": "list.put", "list": list}
+	case "comment.create", "comment.delete", "comment.react":
+		card, err := discuss(ctx, board, cmd)
+		if err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "card.put", "card": card}
 	case "card.create", "card.update":
 		card, err := saveCard(ctx, board, cmd)
 		if err != nil {

@@ -15,9 +15,9 @@ func TestBoardPolicyGrantsAreExplicitAndOrganizationBound(t *testing.T) {
 		commands             string
 		member, admin, owner bool
 	}{
-		{"board.rename board.design board.assign list.create list.update list.move card.create card.update card.move card.delete", true, true, true},
+		{"board.rename board.design board.assign list.create list.update list.move card.create card.update card.move card.delete comment.create comment.react", true, true, true},
 		{"list.delete board.delete", false, true, true},
-		{"invalid board.allowAnything card.editAll", false, false, false},
+		{"invalid board.allowAnything card.editAll comment.delete", false, false, false},
 	} {
 		for _, action := range strings.Fields(test.commands) {
 			for role, want := range map[models.Role]bool{
