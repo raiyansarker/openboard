@@ -5,6 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"maps"
+	"slices"
+
+	"app/models"
 
 	"app/policies"
 	"app/services"
@@ -56,7 +60,7 @@ func Update(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		updated, err = apply(ctx, board, cmd)
+		updated, err = apply(ctx, board, cmd, nil)
 		return err
 	})
 	if err == nil {
@@ -65,9 +69,11 @@ func Update(r *web.Request) *web.Response {
 	return result(updated, err)
 }
 
-func apply(ctx context.Context, board Board, cmd command) (event, error) {
+func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGuest) (event, error) {
 	ability := policies.ChangeBoard(board.actor(), board.OrganizationID, cmd.Type)
-	if cmd.Type == "comment.delete" {
+	if guest != nil {
+		ability = policies.EditGuestBoard(*guest, board.ID, cmd.Type, slices.Collect(maps.Keys(cmd.Fields)))
+	} else if cmd.Type == "comment.delete" {
 		author, err := db.SelectOne[string](ctx, `SELECT coalesce(c.member_id,'') FROM comments c JOIN cards k ON k.id=c.card_id
             WHERE k.board_id=? AND c.card_id=? AND c.id=?`, board.ID, cmd.CardID, cmd.ID)
 		if err != nil {
