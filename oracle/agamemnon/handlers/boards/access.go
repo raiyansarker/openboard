@@ -23,8 +23,9 @@ func (b Board) actor() models.Membership {
 
 func accessFor(ctx context.Context, user *models.User, actor models.Membership) (Access, error) {
 	can, err := policies.Evaluate(ctx, user, map[string]auth.Ability[models.User]{
-		"deleteList":  policies.ChangeBoard(actor, actor.OrganizationID, "list.delete"),
-		"deleteBoard": policies.ChangeBoard(actor, actor.OrganizationID, "board.delete"),
+		"manageSharing": policies.ManageSharing(actor, actor.OrganizationID),
+		"deleteList":    policies.ChangeBoard(actor, actor.OrganizationID, "list.delete"),
+		"deleteBoard":   policies.ChangeBoard(actor, actor.OrganizationID, "board.delete"),
 	})
 	return Access{ID: actor.ID, Role: actor.Role, Can: can}, err
 }

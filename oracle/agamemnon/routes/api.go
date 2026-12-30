@@ -16,6 +16,9 @@ import (
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
+	public := route.Middleware(private{}).Prefix("/public")
+	public.Get("/{key}", boards.Public)
+	public.Get("/{key}/cards/{card}/comments", boards.PublicComments).Where("card", routing.ULID)
 	signed := route.Middleware(private{}, auth.Authenticate{}).Where("board", routing.ULID)
 	signed.Get("/session", identity.Show)
 	teams := signed.Prefix("/organizations").Where("organization", routing.ULID).Where("member", routing.ULID)
@@ -39,6 +42,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Get("/boards", boards.Index)
 	signed.Post("/boards", boards.Store)
 	signed.Get("/boards/{board}", boards.Show)
+	signed.Get("/boards/{board}/sharing", boards.Sharing)
 	signed.Get("/boards/{board}/people", boards.Roster)
 	signed.Get("/boards/{board}/live", boards.Live)
 	signed.Get("/boards/{board}/cards/{card}/comments", boards.Comments).Where("card", routing.ULID)

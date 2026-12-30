@@ -34,7 +34,8 @@ type Board struct {
 	Tone           string      `json:"tone"`
 	Cover          *string     `json:"cover"`
 	CoverVersion   *int64      `json:"coverVersion"`
-	PublicID       *string     `json:"publicId"`
+	PublicKey      *string     `json:"-"`
+	Published      bool        `json:"published"`
 	AssigneeID     *string     `json:"assigneeId"`
 }
 type List struct {

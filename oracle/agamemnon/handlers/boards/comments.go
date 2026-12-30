@@ -41,13 +41,21 @@ type CommentPage struct {
 	More  bool      `json:"more"`
 }
 
-func Comments(r *web.Request) *web.Response {
+func discussionCursor(r *web.Request) (*int64, error) {
 	type query struct {
 		Before *int64 `json:"before"`
 	}
 	params, err := r.Query[query]()
 	if err != nil || !optionalQuery(r, "before", params.Before) || params.Before != nil && *params.Before < 1 {
-		return problem(400, "Invalid discussion cursor.")
+		return nil, web.Errorf(400, "Invalid discussion cursor.")
+	}
+	return params.Before, nil
+}
+
+func Comments(r *web.Request) *web.Response {
+	before, err := discussionCursor(r)
+	if err != nil {
+		return web.Fail(err)
 	}
 	var page CommentPage
 	err = db.Transaction(r, func(ctx context.Context) error {
@@ -55,7 +63,7 @@ func Comments(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		page, err = readComments(ctx, board, r.PathValue("card"), params.Before)
+		page, err = readComments(ctx, board, r.PathValue("card"), before)
 		if err != nil {
 			return err
 		}

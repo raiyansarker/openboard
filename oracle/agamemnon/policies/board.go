@@ -32,6 +32,8 @@ func ChangeBoard(actor models.Membership, organizationID, action string) auth.Ab
 			"list.create", "list.update", "list.move",
 			"card.create", "card.update", "card.move", "card.delete", "comment.create", "comment.react":
 			return nil
+		case "board.publish":
+			return ManageSharing(actor, organizationID)(ctx, user)
 		case "board.delete", "list.delete":
 			return manager(actor)(ctx, user)
 		default:

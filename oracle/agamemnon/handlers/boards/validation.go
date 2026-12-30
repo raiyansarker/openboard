@@ -59,6 +59,8 @@ func (cmd *command) parse(o object) bool {
 		return false
 	}
 	switch cmd.Type {
+	case "board.publish":
+		return o.read("enabled", &cmd.Enabled) && len(o) == 0
 	case "board.delete":
 		return len(o) == 0
 	case "list.delete", "card.delete":

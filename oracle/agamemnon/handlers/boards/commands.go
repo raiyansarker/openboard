@@ -3,6 +3,7 @@ package boards
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 
 	"app/policies"
@@ -18,6 +19,7 @@ import (
 const historySize = 100
 
 type command struct {
+	Enabled                    bool
 	CardID, ParentID, Emoji    string
 	On                         bool
 	Body                       object
@@ -94,6 +96,21 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 			return event{}, err
 		}
 		change = map[string]any{"kind": cmd.Type, "id": id}
+	case "board.publish":
+		// Preserve the key on retries. Unpublishing invalidates it for
+		// good, and a future publication starts with a fresh random key.
+		if cmd.Enabled && !board.Published {
+			key := rand.Text()
+			board.PublicKey = &key
+		}
+		if !cmd.Enabled {
+			board.PublicKey = nil
+		}
+		board.Published = cmd.Enabled
+		if _, err := db.Exec(ctx, "UPDATE boards SET public_key=? WHERE id=?", board.PublicKey, board.ID); err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "board.update"}
 	case "board.assign":
 		if err := checkAssignee(ctx, board.OrganizationID, cmd.AssigneeID); err != nil {
 			return event{}, err

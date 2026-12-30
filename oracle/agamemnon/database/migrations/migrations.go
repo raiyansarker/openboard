@@ -36,4 +36,5 @@ var All = []db.Migration{
 	{Name: "2026_12_30_000006_card_details", Run: cardDetails},
 	{Name: "2026_12_30_000007_card_documents", Run: cardDocuments},
 	{Name: "2026_12_30_000008_card_discussions", Run: cardDiscussions},
+	{Name: "2026_12_30_000009_board_publications", Run: publishing},
 }
