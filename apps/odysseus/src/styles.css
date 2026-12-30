@@ -105,3 +105,26 @@ article {
 [role="alert"] {
   color: #b73444;
 }
+details {
+  margin: 18px 0 28px;
+}
+summary {
+  cursor: pointer;
+  color: #6850ba;
+  font-weight: 600;
+}
+details form {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+details input {
+  flex-basis: 200px;
+}
+select {
+  padding: 8px 12px;
+  max-width: 100%;
+  background: white;
+  border: 1px solid #dfdfda;
+  border-radius: 10px;
+  font: inherit;
+}

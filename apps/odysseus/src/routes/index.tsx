@@ -5,7 +5,16 @@ import { api, type Board, type Snapshot, Unauthorized } from '../api'
 
 export const Route = createFileRoute('/')({ component: Workspace })
 
+type Organization = {
+  id: string
+  name: string
+  active: boolean
+  role: 'member' | 'admin' | 'owner'
+}
+
 function Workspace() {
+  const [organizations, setOrganizations] = useState<Organization[]>([])
+  const active = organizations.find((team) => team.active)
   const [providers, setProviders] = useState<string[]>([])
   const [name, setName] = useState('')
   const [boards, setBoards] = useState<Board[] | null>()
@@ -32,7 +41,10 @@ function Workspace() {
   }
 
   async function directory() {
-    setBoards(await api<Board[]>('boards'))
+    const teams = await api<Organization[]>('organizations')
+    const next = teams.some((team) => team.active) ? await api<Board[]>('boards') : []
+    setOrganizations(teams)
+    setBoards(next)
     setView(undefined)
   }
 
@@ -117,32 +129,100 @@ function Workspace() {
         </section>
       ) : !view ? (
         <>
-          <h1>Your boards</h1>
-          <form
-            onSubmit={submit(async (data) =>
-              setView(await api<Snapshot>('boards', Object.fromEntries(data))),
-            )}
-          >
-            <input
-              name="title"
-              aria-label="Board name"
-              placeholder="Board name"
-              required
-              maxLength={100}
-            />
-            <button disabled={busy}>Create board</button>
-          </form>
-          <div className="grid">
-            {boards.map((board) => (
-              <button
-                key={board.id}
-                disabled={busy}
-                onClick={() => run(async () => setView(await api<Snapshot>('boards/' + board.id)))}
+          <h1>{active?.name ?? 'Create your first organization'}</h1>
+          {organizations.length > 1 && (
+            <select
+              aria-label="Active organization"
+              disabled={busy}
+              value={active?.id ?? ''}
+              onChange={(event) => {
+                const id = event.target.value
+                void run(async () => {
+                  await api('organizations/' + id + '/activate', {})
+                  await directory()
+                })
+              }}
+            >
+              {!active && (
+                <option value="" disabled>
+                  Select an organization
+                </option>
+              )}
+              {organizations.map((team) => (
+                <option key={team.id} value={team.id}>
+                  {team.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <details key={active?.id ?? 'new'} open={!active}>
+            <summary>Organization settings</summary>
+            {active && active.role !== 'member' && (
+              <form
+                onSubmit={submit(async (data) => {
+                  await api('organizations/' + active.id, Object.fromEntries(data), 'PATCH')
+                  await directory()
+                })}
               >
-                {board.title}
-              </button>
-            ))}
-          </div>
+                <input
+                  key={active.name}
+                  name="name"
+                  aria-label="Organization name"
+                  defaultValue={active.name}
+                  required
+                  maxLength={100}
+                />
+                <button disabled={busy}>Rename</button>
+              </form>
+            )}
+            <form
+              onSubmit={submit(async (data) => {
+                await api('organizations', Object.fromEntries(data))
+                await directory()
+              })}
+            >
+              <input
+                name="name"
+                aria-label="New organization name"
+                placeholder="Organization name"
+                required
+                maxLength={100}
+              />
+              <button disabled={busy}>Create organization</button>
+            </form>
+          </details>
+          {active && (
+            <>
+              <h2>Your boards</h2>
+              <form
+                onSubmit={submit(async (data) =>
+                  setView(await api<Snapshot>('boards', Object.fromEntries(data))),
+                )}
+              >
+                <input
+                  name="title"
+                  aria-label="Board name"
+                  placeholder="Board name"
+                  required
+                  maxLength={100}
+                />
+                <button disabled={busy}>Create board</button>
+              </form>
+              <div className="grid">
+                {boards.map((board) => (
+                  <button
+                    key={board.id}
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => setView(await api<Snapshot>('boards/' + board.id)))
+                    }
+                  >
+                    {board.title}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </>
       ) : (
         <>

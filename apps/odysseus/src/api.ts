@@ -7,7 +7,11 @@ export type Snapshot = {
 
 export class Unauthorized extends Error {}
 
-export async function api<T = void>(path: string, body?: object): Promise<T> {
+export async function api<T = void>(
+  path: string,
+  body?: object,
+  method = body ? 'POST' : 'GET',
+): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body) {
     const cookie = document.cookie.split('; ').find((item) => item.startsWith('XSRF-TOKEN='))
@@ -15,7 +19,7 @@ export async function api<T = void>(path: string, body?: object): Promise<T> {
     headers.set('Content-Type', 'application/json')
   }
   const response = await fetch('/api/' + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers,
     body: JSON.stringify(body),
   })
