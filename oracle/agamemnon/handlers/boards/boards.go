@@ -85,12 +85,25 @@ func validTitle(title string, max int) bool {
 
 // A browser session can switch organizations in another tab. Guard both
 // directory reads and board creation with the ID the form was rendered for.
+// The organization a caller is acting as travels as a query field, and the
+// browser client sends it as a header. Accept either: the choice is checked
+// against the session's selection, so a stale one is still refused.
+const selectionHeader = "X-OpenBoard-Organization"
+
 func directory(ctx context.Context, r *web.Request) (models.Membership, error) {
 	type selection struct {
 		OrganizationID *string `json:"organizationId"`
 	}
 	query, err := r.Query[selection]()
-	if err != nil || !optionalQuery(r, "organizationId", query.OrganizationID) || query.OrganizationID != nil && !validID(*query.OrganizationID) {
+	if err != nil || !optionalQuery(r, "organizationId", query.OrganizationID) {
+		return models.Membership{}, web.Errorf(400, "Invalid organization.")
+	}
+	if query.OrganizationID == nil {
+		if header := strings.TrimSpace(r.Header.Get(selectionHeader)); header != "" {
+			query.OrganizationID = &header
+		}
+	}
+	if query.OrganizationID != nil && !validID(*query.OrganizationID) {
 		return models.Membership{}, web.Errorf(400, "Invalid organization.")
 	}
 	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`, models.CurrentUser(r).ID, workspace.Active(r))

@@ -152,8 +152,17 @@ func TestExplicitBoardGuardsNeverFallBackToAnUnguardedRequest(t *testing.T) {
 		c.GetJSON("/api/boards?" + query).AssertStatus(400)
 		c.PostJSON("/api/boards?"+query, payload{"title": "Wrong board"}).AssertStatus(400)
 	}
+	// The browser client names the organization in a header instead of a query
+	// field, and the same selection rules apply to it.
+	selected := c.WithHeader("X-OpenBoard-Organization", team.ID)
+	selected.GetJSON("/api/boards").AssertOK()
+	selected.PostJSON("/api/boards", payload{"title": "From the header"}).AssertStatus(201)
+	c.WithHeader("X-OpenBoard-Organization", "wrong").GetJSON("/api/boards").AssertStatus(400)
+	c.WithHeader("X-OpenBoard-Organization", str.ULID()).GetJSON("/api/boards").AssertStatus(409)
+	c.WithHeader("X-OpenBoard-Organization", str.ULID()).PostJSON("/api/boards", payload{"title": "Wrong team"}).AssertStatus(409)
 	for _, query := range []string{"since=", "since=invalid", "since=0&since=2", "since=-1"} {
 		c.WithHeader("Origin", "http://localhost").GetJSON("/api/boards/" + board.ID + "/live?" + query).AssertStatus(400)
 	}
-	c.AssertDatabaseCount("boards", 1)
+	// Two: the fixture board, and the one the header selection created.
+	c.AssertDatabaseCount("boards", 2)
 }

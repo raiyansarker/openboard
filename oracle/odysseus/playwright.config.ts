@@ -3,21 +3,21 @@ import { defineConfig } from '@playwright/test'
 // The UI suite runs against the real app: Vite serves the client, and Agamemnon
 // answers the API. Start the API yourself (`go run . serve` in oracle/agamemnon)
 // or point E2E_API_URL at a running one.
-const baseURL = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:5173'
-const apiURL = process.env.E2E_API_URL ?? 'http://127.0.0.1:8000'
+// localhost, not 127.0.0.1: Vite listens on the loopback name, and the
+// session cookie is SameSite=Lax, so the page and the API must agree on the host.
+const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
+const apiURL = process.env.E2E_API_URL ?? 'http://localhost:8000'
 
-// The Worker version created sessions directly in D1. Agamemnon issues them
-// through the provider sign-in flow, so a session is captured once by hand and
-// reused, rather than minted by the suite:
+// Before any spec runs, global-setup seeds the fixture accounts and signs each
+// one in through the local-only /api/dev/session route, writing a storage state
+// per actor into tests/e2e/.auth. Set E2E_SKIP_SEED to reuse them.
 //
-//   bunx playwright codegen --save-storage=tests/e2e/.auth/member.json http://127.0.0.1:5173
-//
-// Sign in, close the window, and the specs that expect a member run against that
-// storage. Without the file they run signed out.
+// A spec that acts as someone else sets its own: test.use({ storageState: state('peer') }).
 const storage = process.env.E2E_STORAGE_STATE ?? 'tests/e2e/.auth/member.json'
 
 export default defineConfig({
   testDir: './tests/e2e',
+  globalSetup: './tests/e2e/global-setup.ts',
   timeout: 35000,
   workers: 2,
   use: {

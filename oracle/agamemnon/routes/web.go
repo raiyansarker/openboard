@@ -22,4 +22,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	}
 	route.Get("/api/auth/{provider}/callback", identity.Callback)
 	route.Post("/api/logout", identity.Logout).Middleware(auth.Authenticate{})
+	// The UI suite signs many people in at once and cannot run an OAuth round
+	// trip for each of them. The route does not exist in production.
+	if cfg.App.Env != config.Production {
+		route.Post("/api/dev/session", identity.DevSession)
+	}
 }
