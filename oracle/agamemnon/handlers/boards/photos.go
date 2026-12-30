@@ -8,7 +8,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"app/media"
 	"go.laravel.com/date"
@@ -28,23 +27,6 @@ type photo struct {
 	Data []byte
 	Key  *string
 }
-
-// mediaURL places a stored object where the browser can fetch it. A link is
-// signed when the disk can sign, because a bucket is private by default and an
-// unsigned address would answer 400; a public disk still answers with its own
-// address. Either way the bytes travel from the bucket to the browser, never
-// through this process, and the signature is minted when it is needed rather
-// than stored, so a row never holds an expired link.
-func mediaURL(ctx context.Context, key string) (string, error) {
-	disk := storage.From(ctx)
-	if link, err := disk.TemporaryURL(ctx, key, mediaLinkLifetime); err == nil {
-		return link, nil
-	}
-	return disk.URL(ctx, key)
-}
-
-// mediaLinkLifetime outlives a board a person leaves open.
-const mediaLinkLifetime = 12 * time.Hour
 
 // putMedia stores an upload under key.
 func putMedia(ctx context.Context, key string, data []byte) error {
@@ -104,6 +86,9 @@ func (cmd *command) load(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 		mime := media.ImageType(data, 16<<20)
+		// The bytes decide the type; the framework does not pass the part's
+		// declared content type through, so a browser label never decides what
+		// is stored.
 		if mime == "" {
 			return problem(415, "Choose a valid JPEG, PNG or WebP photo.")
 		}
@@ -259,10 +244,10 @@ func imageResponse(r *web.Request, lookup shareLookup, file, card string) *web.R
 	if err != nil {
 		return result(nil, err)
 	}
-	// A row written to the disk answers with a signed address; only rows from
+	// A row written to the disk answers with the object's address; only rows from
 	// before the disk existed still carry their bytes.
 	if image.Key != nil {
-		link, err := mediaURL(r, *image.Key)
+		link, err := media.Link(r, *image.Key)
 		if err != nil {
 			return web.Fail(err)
 		}

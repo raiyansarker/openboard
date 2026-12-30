@@ -1,5 +1,6 @@
 import { maxPhotoBytes, maxPhotos, photoPath, photosIn } from '../../src/domain/rich-text'
-import { apiGet, apiPost, expect, required, state, test } from './fixtures'
+import { newId } from '../../src/client/id'
+import { apiGet, apiPost, apiURL, expect, required, state, test } from './fixtures'
 
 const png = {
   name: 'pixel.png',
@@ -51,7 +52,10 @@ test('photo previews survive typing, and descriptions and comments own their pho
   expect(card.description).toContain('View from the train')
   const photos = photosIn(card.descriptionDoc)
   expect(photos).toHaveLength(1)
-  const url = photoPath(initial.board.id, card.id, required(photos[0]).attrs.id)
+  const path = photoPath(initial.board.id, card.id, required(photos[0]).attrs.id)
+  // The picture is addressed on the API origin, so the browser asks Agamemnon
+  // rather than the dev server it was served from.
+  const url = `${apiURL}${path}`
   expect((await apiGet(request, photoPath(initial.board.id, card.id, removedId))).status()).toBe(
     404,
   )
@@ -69,7 +73,7 @@ test('photo previews survive typing, and descriptions and comments own their pho
   await editor.getByRole('button', { name: 'Remove photo' }).click()
   await save.click()
   await expect(editor).not.toBeVisible()
-  expect((await apiGet(request, url)).status()).toBe(404)
+  expect((await apiGet(request, path)).status()).toBe(404)
   expect((await apiGet(request, commentUrl)).status()).toBe(200)
   await open.click()
   await page.getByRole('button', { name: 'Delete comment' }).click()
@@ -143,7 +147,6 @@ test('the editor validates images, handles drop and paste, and reduces large fil
 test('upload validation, scoped cache hits, revalidation and deletion protect the saved bytes', async ({
   initial,
   browser,
-  baseURL,
   url,
   request,
   change,
@@ -157,7 +160,7 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
   })
   if (created.change.kind !== 'card.put') throw new Error('Expected a card')
   const id = created.change.card.id
-  const photo = crypto.randomUUID()
+  const photo = newId()
   const path = photoPath(initial.board.id, id, photo)
   const description = {
     type: 'doc',
@@ -169,65 +172,57 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
     version,
     fields: { description },
   })
+  // One field named photos[] carries every file, and the file name is the photo
+  // id the document references.
   const upload = (version: number, file = png, key: string = photo) =>
-    apiPost(request, url, { multipart: { command: JSON.stringify(command(version)), [key]: file } })
+    apiPost(request, url, {
+      multipart: {
+        command: JSON.stringify(command(version)),
+        'photos[]': { ...file, name: key },
+      },
+    })
   expect((await upload(1, { ...png, buffer: Buffer.alloc(32) })).status()).toBe(415)
-  expect((await upload(1, { ...png, mimeType: 'image/jpeg' })).status()).toBe(415)
   expect((await upload(1, { ...png, buffer: Buffer.alloc(maxPhotoBytes + 1) })).status()).toBe(413)
-  expect((await upload(1, png, crypto.randomUUID())).status()).toBe(400)
+  expect((await upload(1, png, newId())).status()).toBe(400)
   expect((await apiPost(request, url, { data: command(1) })).status()).toBe(400)
   expect((await snapshot()).board.revision).toBe(1)
   expect((await apiGet(request, path)).status()).toBe(404)
 
-  expect((await upload(1)).status()).toBe(200)
+  // The bytes decide the type. A part that mislabels itself is still stored as
+  // what it is, and the read reports that type.
+  expect((await upload(1, { ...png, mimeType: 'image/jpeg' })).status()).toBe(200)
   expect((await upload(2)).status()).toBe(409)
   const borrowed = { type: 'comment.create', cardId: id, body: description, author: 'Guest' }
   expect((await apiPost(request, url, { data: borrowed })).status()).toBe(400)
   expect((await snapshot()).board.revision).toBe(2)
-  await expect
-    .poll(async () => (await apiGet(request, `${path}?ignored=1`)).headers()['x-photo-cache'])
-    .toBe('HIT')
-  const hit = await apiGet(request, path)
-  expect(await hit.body()).toEqual(png.buffer)
-  expect(hit.headers()).toMatchObject({
-    'x-photo-cache': 'HIT',
-    'cache-control': 'private, no-cache',
-    'content-type': 'image/png',
-    'x-content-type-options': 'nosniff',
-  })
-  const tag = required(hit.headers().etag)
-  // A second host reaches the same isolated Worker with a cold cache key.
-  const alternate = new URL(path, baseURL)
-  alternate.hostname = 'localhost'
-  const cold = await apiGet(request, alternate.href)
-  expect(cold.headers()['x-photo-cache']).toBe('MISS')
-  expect(await cold.body()).toEqual(png.buffer)
-  await expect
-    .poll(async () => (await apiGet(request, alternate.href)).headers()['x-photo-cache'])
-    .toBe('HIT')
-  const headers = { 'If-None-Match': `W/${tag}` }
-  expect((await apiGet(request, path, { headers })).status()).toBe(304)
+  // The bytes live on the bucket, so this process answers with where they are
+  // and the browser fetches from there. The response carries no body of its
+  // own, and the address it names is not this API.
+  const hit = await apiGet(request, path, { maxRedirects: 0 })
+  expect(hit.status()).toBe(302)
+  expect(await hit.body()).toHaveLength(0)
+  const link = required(hit.headers().location)
+  expect(link).toMatch(/^https?:\/\//)
+  expect(new URL(link).origin).not.toBe(new URL(apiURL).origin)
+  const served = await apiGet(request, link)
+  expect(served.status()).toBe(200)
+  expect(served.headers()['content-type']).toBe('image/png')
+  expect(await served.body()).toEqual(png.buffer)
+
   const outsider = await browser.newContext({
     storageState: state('policyOwner'),
   })
   try {
     expect((await apiGet(outsider.request, path)).status()).toBe(404)
-    expect((await apiGet(outsider.request, path, { headers })).status()).toBe(404)
   } finally {
     await outsider.close()
   }
-  expect(
-    (await apiGet(request, photoPath(crypto.randomUUID(), id, photo), { headers })).status(),
-  ).toBe(404)
-  expect(
-    (
-      await apiGet(request, photoPath(initial.board.id, crypto.randomUUID(), photo), { headers })
-    ).status(),
-  ).toBe(404)
+  expect((await apiGet(request, photoPath(newId(), id, photo))).status()).toBe(404)
+  expect((await apiGet(request, photoPath(initial.board.id, newId(), photo))).status()).toBe(404)
   expect((await apiPost(request, url, { data: command(2) })).status()).toBe(200)
-  expect((await apiGet(request, path, { headers })).status()).toBe(304)
+  expect((await apiGet(request, path, { maxRedirects: 0 })).status()).toBe(302)
   await change({ type: 'card.update', id, version: 3, fields: { description: '' } })
-  expect((await apiGet(request, path, { headers })).status()).toBe(404)
+  expect((await apiGet(request, path)).status()).toBe(404)
 
   const replacement = Buffer.from(
     await page.evaluate(() => {
@@ -238,9 +233,10 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
     'base64',
   )
   expect((await upload(4, { ...png, buffer: replacement })).status()).toBe(200)
-  const fresh = await apiGet(request, path, { headers })
-  expect(fresh.headers().etag).not.toBe(tag)
-  expect(await fresh.body()).toEqual(replacement)
+  const fresh = await apiGet(request, path, { maxRedirects: 0 })
+  const replaced = required(fresh.headers().location)
+  expect(replaced).not.toBe(link)
+  expect(await (await apiGet(request, replaced)).body()).toEqual(replacement)
   await change({ type: 'card.delete', id })
   expect((await apiGet(request, path)).status()).toBe(404)
 })

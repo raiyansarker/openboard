@@ -51,7 +51,10 @@ export function PhotoPreview({
           </span>
         ) : (
           <img
-            crossOrigin="use-credentials"
+            // Media can arrive from the bucket rather than this origin, and a
+            // credential-bearing image request needs CORS headers a private
+            // bucket does not send. A plain image request loads either way,
+            // and a same-origin address still carries the session cookie.
             data-photo={id}
             className={
               cover

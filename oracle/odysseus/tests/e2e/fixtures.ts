@@ -63,19 +63,25 @@ async function headersFor(context: APIRequestContext, extra: ApiOptions['headers
 
 export const appURL = process.env.E2E_BASE_URL ?? 'http://localhost:5173'
 
+// A media read answers with a signed address, and a spec that follows it holds
+// an absolute URL, so an address is passed through rather than prefixed twice.
+function address(path: string) {
+  return /^https?:\/\//.test(path) ? path : `${apiURL}${path}`
+}
+
 export async function apiGet(context: APIRequestContext, path: string, options: ApiOptions = {}) {
   const headers = await headersFor(context, options.headers)
-  return context.get(`${apiURL}${path}`, { ...options, headers })
+  return context.get(address(path), { ...options, headers })
 }
 
 export async function apiPost(context: APIRequestContext, path: string, options: ApiOptions = {}) {
   const headers = await headersFor(context, options.headers)
-  return context.post(`${apiURL}${path}`, { ...options, headers })
+  return context.post(address(path), { ...options, headers })
 }
 
 export async function apiPatch(context: APIRequestContext, path: string, options: ApiOptions = {}) {
   const headers = await headersFor(context, options.headers)
-  return context.patch(`${apiURL}${path}`, { ...options, headers })
+  return context.patch(address(path), { ...options, headers })
 }
 
 export async function apiDelete(
@@ -84,7 +90,7 @@ export async function apiDelete(
   options: ApiOptions = {},
 ) {
   const headers = await headersFor(context, options.headers)
-  return context.delete(`${apiURL}${path}`, { ...options, headers })
+  return context.delete(address(path), { ...options, headers })
 }
 
 // A captured session for one actor. The suite needs several signed-in people at

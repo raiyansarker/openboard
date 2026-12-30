@@ -32,13 +32,13 @@ type Mark struct {
 }
 
 type Attributes struct {
-	Start    int    `json:"start,omitempty"`
-	MemberID string `json:"memberId,omitempty"`
-	Name     string `json:"name,omitempty"`
+	Start    int    `json:"start,omitzero"`
+	MemberID string `json:"memberId,omitzero"`
+	Name     string `json:"name,omitzero"`
 	// Photos carry only their stored identifier. The browser builds the
 	// same-origin path, so no client-supplied URL is ever persisted.
-	ID  string `json:"id,omitempty"`
-	Alt string `json:"alt,omitempty"`
+	ID  string `json:"id,omitzero"`
+	Alt string `json:"alt,omitzero"`
 }
 
 func (o object) description(ctx context.Context, org string, card *Card) error {
@@ -144,8 +144,15 @@ func (o object) children(parent string, depth int, dest *[]Node) bool {
 			case "image":
 				var attrs object
 				n.Attrs = &Attributes{}
-				if !row.read("attrs", &attrs) || !attrs.id("id", &n.Attrs.ID) ||
-					!attrs.read("alt", &n.Attrs.Alt) || !validAlt(n.Attrs.Alt) || len(attrs) != 0 {
+				// Alt text is optional and a stored document omits an empty one,
+				// so a document must read back the same way it was written.
+				if !row.read("attrs", &attrs) || !attrs.id("id", &n.Attrs.ID) {
+					return false
+				}
+				if _, present := attrs["alt"]; present && !attrs.read("alt", &n.Attrs.Alt) {
+					return false
+				}
+				if !validAlt(n.Attrs.Alt) || len(attrs) != 0 {
 					return false
 				}
 			default:

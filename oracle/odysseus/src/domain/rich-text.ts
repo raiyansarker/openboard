@@ -1,3 +1,5 @@
+import { apiUrl } from '../client/http'
+
 // The subset of ProseMirror JSON that OpenBoard accepts and renders.
 export const textMarks = ['bold', 'italic', 'strike', 'underline', 'code', 'highlight'] as const
 type TextMark = { type: (typeof textMarks)[number] }
@@ -25,8 +27,11 @@ export const maxPhotoBytes = 512 * 1024
 export const photoTypes = ['image/jpeg', 'image/png', 'image/webp'] as const
 export type PhotoUpload = { id: string; mime: (typeof photoTypes)[number]; data: ArrayBuffer }
 
+// A photo is addressed on the API origin. The dev server serves only the app,
+// so a relative path would ask it for the bytes and answer 404; a deployment
+// that serves the app from Agamemnon has one origin and this stays the same.
 export function photoPath(boardId: string, cardId: string, id: string) {
-  return `/api/boards/${boardId}/cards/${cardId}/photos/${id}`
+  return apiUrl(`/api/boards/${boardId}/cards/${cardId}/photos/${id}`)
 }
 
 export function photosIn(document?: RichDocument | null): Photo[] {

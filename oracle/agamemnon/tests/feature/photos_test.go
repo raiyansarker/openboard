@@ -94,6 +94,12 @@ func TestCardPhotosAreStoredOnlyWhileTheDocumentReferencesThem(t *testing.T) {
 	if saved.DescriptionDoc == nil || len(saved.DescriptionDoc.V.Content) != 1 || saved.DescriptionDoc.V.Content[0].Attrs.ID != id {
 		t.Fatalf("photo missing from the stored document %+v", saved.DescriptionDoc)
 	}
+	// A photo carries only its id and alt text. json/v2 renders a zero int even
+	// with omitempty, and a stray "start":0 on an image comes back to this API
+	// as an unsupported attribute on the next save.
+	if stored, err := json.Marshal(saved.DescriptionDoc.V); err != nil || strings.Contains(string(stored), "start") {
+		t.Fatalf("stored document carries a zero attribute %s (err %v)", stored, err)
+	}
 	// The upload went to the disk, so reading it answers with where it lives.
 	if served := c.Get(path + "/cards/" + saved.ID + "/photos/" + id).AssertStatus(302); served.Header.Get("Location") == "" {
 		t.Fatalf("photo did not redirect to its object")
