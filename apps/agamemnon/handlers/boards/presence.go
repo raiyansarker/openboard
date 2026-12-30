@@ -1,0 +1,75 @@
+package boards
+
+import (
+	"context"
+	"time"
+
+	"app/workspace"
+
+	"go.laravel.com/db"
+)
+
+type liveSession struct {
+	board      string
+	session    string
+	user       int64
+	lifetime   time.Duration
+	connection string
+}
+
+// Only a live session in the selected organization can claim a connection.
+// Each tab gets its own lease so closing one tab cannot remove another.
+func (s *liveSession) join(ctx context.Context) error {
+	_, err := db.Exec(ctx, "DELETE FROM board_connections WHERE expires_at<=now()")
+	if err != nil {
+		return err
+	}
+	s.connection, err = db.SelectOne[string](ctx, `INSERT INTO board_connections(board_id,member_id,session_id,expires_at)
+		SELECT b.id,m.id,?,now()+interval '60 seconds' FROM boards b
+		JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id
+		WHERE b.id=? AND m.last_activity>? RETURNING id`,
+		s.session, s.session, s.user, s.board, time.Now().Add(-s.lifetime))
+	return err
+}
+
+func (s liveSession) renew(ctx context.Context) error {
+	_, err := db.SelectOne[string](ctx, `UPDATE board_connections SET expires_at=now()+interval '60 seconds'
+		WHERE id=? AND expires_at>now() RETURNING id`, s.connection)
+	return err
+}
+
+func (s liveSession) leave(ctx context.Context) {
+	// The WebSocket's read context is normally cancelled by now.
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	// If the database is unavailable, expiry removes the socket from presence.
+	_, _ = db.Exec(cleanup, "DELETE FROM board_connections WHERE id=?", s.connection)
+}
+
+type roomState struct {
+	Revision int64
+	MemberID string
+	Role     string
+	People   string
+}
+
+// Read only names and membership IDs. A user's browser tabs share one person.
+// Both access and attendance are read at the same database snapshot.
+func (s liveSession) room(ctx context.Context) (roomState, error) {
+	cutoff := time.Now().Add(-s.lifetime)
+	return db.SelectOne[roomState](ctx, `SELECT b.revision,viewer.id AS member_id,viewer.role,
+		(SELECT coalesce(json_agg(p ORDER BY p.id),'[]'::json)::text FROM (
+			SELECT DISTINCT m.id,u.name
+			FROM board_connections c
+			JOIN memberships m ON m.id=c.member_id
+			JOIN sessions other ON other.id=c.session_id AND other.user_id=m.user_id
+			JOIN users u ON u.id=m.user_id
+			WHERE c.board_id=b.id AND m.organization_id=b.organization_id
+				AND c.expires_at>now() AND other.last_activity>?
+				AND (other.active_membership_id IS NULL OR other.active_membership_id=m.id)
+		) p) AS people
+		FROM boards b JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
+		JOIN board_connections mine ON mine.board_id=b.id AND mine.member_id=viewer.id
+		WHERE mine.id=? AND mine.expires_at>now() AND viewer.last_activity>?`,
+		cutoff, s.session, s.user, s.connection, cutoff)
+}

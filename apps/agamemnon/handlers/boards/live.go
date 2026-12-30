@@ -1,14 +1,17 @@
 package boards
 
 import (
-	"app/services"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
+	"app/live"
 	"app/models"
-	"app/workspace"
+	"app/services"
+
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"go.laravel.com/config"
@@ -16,8 +19,11 @@ import (
 	"go.laravel.com/web"
 )
 
+const heartbeat = 20 * time.Second
+const liveTimeout = 5 * time.Second
+
 func Live(r *web.Request) *web.Response {
-	id := r.PathValue("board")
+	id := strings.ToLower(r.PathValue("board"))
 	if !validID(id) {
 		return problem(404, "Board not found.")
 	}
@@ -27,57 +33,89 @@ func Live(r *web.Request) *web.Response {
 	if _, err := scoped(r, r, ""); err != nil {
 		return result(nil, err)
 	}
-	user := models.CurrentUser(r).ID
-	sessionID := r.Session().ID()
-	lifetime := config.From(r).Session.Lifetime
+
+	actor := liveSession{board: id, user: models.CurrentUser(r).ID, session: r.Session().ID(), lifetime: config.From(r).Session.Lifetime}
+	hub := services.From(r).Live
 	return web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		// Accept enforces same-origin WebSocket requests by default.
+		// The default policy accepts only a matching browser origin.
 		conn, err := websocket.Accept(w, req, nil)
 		if err != nil {
 			return
 		}
 		defer conn.CloseNow()
 		ctx := conn.CloseRead(req.Context())
-		wake, leave := services.From(req.Context()).Live.Subscribe(id)
-		defer leave()
-		tick := time.NewTicker(20 * time.Second)
-		defer tick.Stop()
-		var last int64 = -1
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-wake:
-			case <-tick.C:
-				ping, cancel := context.WithTimeout(ctx, 5*time.Second)
-				err = conn.Ping(ping)
-				cancel()
-				if err != nil {
-					return
-				}
-			}
-			read, cancel := context.WithTimeout(ctx, 5*time.Second)
-			revision, err := db.SelectOne[int64](read, `SELECT b.revision FROM boards b
- JOIN (`+workspace.Current+`) active ON active.organization_id=b.organization_id
- WHERE b.id=? AND active.last_activity>?`, sessionID, user, id, time.Now().Add(-lifetime))
-			cancel()
-			if err != nil {
-				var missing *db.NotFoundError
-				if errors.As(err, &missing) {
-					conn.Close(websocket.StatusPolicyViolation, "Session or membership expired")
-				}
-				return
-			}
-			if revision == last {
-				continue
-			}
-			send, stop := context.WithTimeout(ctx, 5*time.Second)
-			err = wsjson.Write(send, conn, map[string]any{"type": "revision", "revision": revision})
-			stop()
-			if err != nil {
-				return
-			}
-			last = revision
+		err = actor.stream(ctx, conn, hub)
+		var missing *db.NotFoundError
+		if errors.As(err, &missing) {
+			conn.Close(websocket.StatusPolicyViolation, "Board access ended")
+		} else if err != nil && ctx.Err() == nil {
+			conn.Close(websocket.StatusInternalError, "Reconnect to the board")
 		}
 	}))(r)
+}
+
+func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live.Hub) error {
+	join, cancel := context.WithTimeout(ctx, liveTimeout)
+	err := s.join(join)
+	cancel()
+	if err != nil {
+		return err
+	}
+	wake, unsubscribe := hub.Subscribe(s.board)
+	hub.Notify(s.board)
+	defer func() {
+		unsubscribe()
+		s.leave(ctx)
+		hub.Notify(s.board)
+	}()
+
+	tick := time.NewTicker(heartbeat)
+	defer tick.Stop()
+	previous := roomState{Revision: -1}
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-wake:
+		case <-tick.C:
+			ping, stop := context.WithTimeout(ctx, liveTimeout)
+			err = conn.Ping(ping)
+			if err == nil {
+				err = s.renew(ping)
+			}
+			stop()
+			if err != nil {
+				return err
+			}
+		}
+		read, stop := context.WithTimeout(ctx, liveTimeout)
+		next, err := s.room(read)
+		stop()
+		if err != nil {
+			return err
+		}
+
+		if next.Role != previous.Role {
+			if err := send(ctx, conn, map[string]any{"type": "access", "memberId": next.MemberID, "role": next.Role}); err != nil {
+				return err
+			}
+		}
+		if next.People != previous.People {
+			if err := send(ctx, conn, map[string]any{"type": "presence", "people": json.RawMessage(next.People)}); err != nil {
+				return err
+			}
+		}
+		if next.Revision != previous.Revision {
+			if err := send(ctx, conn, map[string]any{"type": "revision", "revision": next.Revision}); err != nil {
+				return err
+			}
+		}
+		previous = next
+	}
+}
+
+func send(ctx context.Context, conn *websocket.Conn, message any) error {
+	send, stop := context.WithTimeout(ctx, liveTimeout)
+	defer stop()
+	return wsjson.Write(send, conn, message)
 }
