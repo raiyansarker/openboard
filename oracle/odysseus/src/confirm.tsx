@@ -5,6 +5,7 @@ type Props = {
   children: ReactNode
   action: string
   busy: boolean
+  disabled?: boolean
   error: Error | null
   danger?: boolean
   onConfirm: () => void
@@ -16,6 +17,7 @@ export function Confirm({
   children,
   action,
   busy,
+  disabled,
   error,
   danger,
   onConfirm,
@@ -43,7 +45,11 @@ export function Confirm({
         <button disabled={busy} onClick={onCancel}>
           Cancel
         </button>
-        <button className={danger ? 'danger' : 'primary'} disabled={busy} onClick={onConfirm}>
+        <button
+          className={danger ? 'danger' : 'primary'}
+          disabled={busy || disabled}
+          onClick={onConfirm}
+        >
           {action}
         </button>
       </div>
