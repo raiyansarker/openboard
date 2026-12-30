@@ -8,18 +8,15 @@ const (
 	Member Role = "member"
 )
 
-func (role Role) Manager() bool   { return role == Owner || role == Admin }
-func (role Role) Invitable() bool { return role == Member || role == Admin }
+func (role Role) Valid() bool { return role == Owner || role == Admin || role == Member }
 
+// UserID and OrganizationID bind an ability to its scope. They come from
+// the authenticated membership query and are never supplied by a form.
 type Membership struct {
-	ID   string `json:"id"`
-	Role Role   `json:"role"`
+	ID             string `json:"id"`
+	Role           Role   `json:"role"`
+	UserID         string `json:"-"`
+	OrganizationID string `json:"-"`
 }
 
-// Leaving is a separate action. A manager can never edit their own role.
-func (actor Membership) CanManage(target Membership, next Role) bool {
-	if actor.ID == target.ID || !actor.Role.Manager() {
-		return false
-	}
-	return actor.Role == Owner || (target.Role != Owner && next != Owner)
-}
+func (role Role) Manager() bool { return role == Owner || role == Admin }

@@ -5,8 +5,10 @@ import (
 	"net/http"
 
 	"app/models"
+	"app/policies"
 	"app/services"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
@@ -19,6 +21,13 @@ type person struct {
 }
 
 func Members(r *web.Request) *web.Response {
+	actor, err := actorFor(r, r.PathValue("organization"), models.CurrentUser(r).ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Authorize(r, policies.ViewOrganization(actor)); err != nil {
+		return web.Fail(err)
+	}
 	people, err := db.Select[person](r, `SELECT m.id,u.name,u.email,m.role
 		FROM memberships m JOIN users u ON u.id=m.user_id
 		JOIN memberships viewer ON viewer.organization_id=m.organization_id
@@ -34,7 +43,7 @@ func Members(r *web.Request) *web.Response {
 }
 
 func actorFor(ctx context.Context, org string, user string) (models.Membership, error) {
-	return db.SelectOne[models.Membership](ctx, `SELECT id,role FROM memberships
+	return db.SelectOne[models.Membership](ctx, `SELECT id,user_id,organization_id,role FROM memberships
 		WHERE organization_id=? AND user_id=?`, org, user)
 }
 
@@ -65,7 +74,7 @@ func SetRole(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if !form.Role.Invitable() && form.Role != models.Owner {
+	if !form.Role.Valid() {
 		return web.Abort(http.StatusBadRequest)
 	}
 	return editMember(r, form.Role)
@@ -75,16 +84,19 @@ func Remove(r *web.Request) *web.Response { return editMember(r, "") }
 
 func editMember(r *web.Request, next models.Role) *web.Response {
 	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
-		target, err := db.SelectOne[models.Membership](ctx, `SELECT id,role FROM memberships
+		target, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,organization_id,role FROM memberships
 			WHERE organization_id=? AND id=?`, org, r.PathValue("member"))
 		if err != nil {
 			return err
 		}
-		if !actor.CanManage(target, next) {
-			return &web.Error{Status: http.StatusForbidden, Message: "You cannot change this membership."}
-		}
 		if next == "" {
+			if err := auth.Authorize(ctx, policies.RemoveMember(actor, target)); err != nil {
+				return err
+			}
 			return remove(ctx, org, target.ID)
+		}
+		if err := auth.Authorize(ctx, policies.UpdateMember(actor, target, next)); err != nil {
+			return err
 		}
 		_, err = db.Exec(ctx, "UPDATE memberships SET role=? WHERE organization_id=? AND id=?", next, org, target.ID)
 		return err
@@ -98,15 +110,12 @@ func remove(ctx context.Context, org, id string) error {
 
 func Leave(r *web.Request) *web.Response {
 	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
-		if actor.Role == models.Owner {
-			another, err := db.SelectOne[bool](ctx, `SELECT EXISTS(SELECT 1 FROM memberships
-				WHERE organization_id=? AND id<>? AND role='owner')`, org, actor.ID)
-			if err != nil {
-				return err
-			}
-			if !another {
-				return &web.Error{Status: http.StatusConflict, Message: "Make another member an owner before leaving."}
-			}
+		owners, err := db.SelectOne[int](ctx, "SELECT count(*) FROM memberships WHERE organization_id=? AND role='owner'", org)
+		if err != nil {
+			return err
+		}
+		if err := auth.Authorize(ctx, policies.LeaveOrganization(actor, owners)); err != nil {
+			return err
 		}
 		return remove(ctx, org, actor.ID)
 	})

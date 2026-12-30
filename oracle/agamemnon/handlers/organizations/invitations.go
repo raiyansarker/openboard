@@ -2,13 +2,14 @@ package organizations
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"app/models"
+	"app/policies"
 	"app/services"
 	"app/workspace"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
@@ -52,8 +53,8 @@ func Invitations(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if !actor.Role.Manager() {
-		return web.Abort(http.StatusForbidden)
+	if err := auth.Authorize(r, policies.ViewInvitations(actor)); err != nil {
+		return web.Fail(err)
 	}
 	rows, err := db.Select[invitation](r, offers+` AND i.organization_id=? AND EXISTS (
 		SELECT 1 FROM memberships WHERE organization_id=i.organization_id AND user_id=?
@@ -70,8 +71,8 @@ func Invite(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
-		if !actor.Role.Manager() || models.CurrentUser(r).EmailVerifiedAt == nil {
-			return &web.Error{Status: http.StatusForbidden, Message: "Only verified managers can invite people."}
+		if err := auth.Authorize(ctx, policies.InviteMember(actor, input.Role)); err != nil {
+			return err
 		}
 		exists, err := db.SelectOne[bool](ctx, `SELECT EXISTS(
 			SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
@@ -97,8 +98,8 @@ func Invite(r *web.Request) *web.Response {
 
 func Revoke(r *web.Request) *web.Response {
 	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
-		if !actor.Role.Manager() {
-			return &web.Error{Status: http.StatusForbidden}
+		if err := auth.Authorize(ctx, policies.RevokeInvitation(actor)); err != nil {
+			return err
 		}
 		_, err := db.SelectOne[string](ctx, "DELETE FROM invitations WHERE organization_id=? AND id=? RETURNING id", org, r.PathValue("invitation"))
 		return err

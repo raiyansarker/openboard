@@ -6,8 +6,10 @@ import (
 	"unicode/utf8"
 
 	"app/models"
+	"app/policies"
 	"app/services"
 	"app/workspace"
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
@@ -77,6 +79,13 @@ func activate(r *web.Request, id, title string) *web.Response {
 				return err
 			}
 		}
+		actor, err := actorFor(ctx, id, models.CurrentUser(r).ID)
+		if err != nil {
+			return err
+		}
+		if err := auth.Authorize(ctx, policies.ViewOrganization(actor)); err != nil {
+			return err
+		}
 		return workspace.Activate(ctx, r, id)
 	})
 	if err != nil {
@@ -92,8 +101,8 @@ func Rename(r *web.Request) *web.Response {
 		return failure
 	}
 	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
-		if !actor.Role.Manager() {
-			return &web.Error{Status: 403, Message: "Only managers can rename an organization."}
+		if err := auth.Authorize(ctx, policies.UpdateOrganization(actor)); err != nil {
+			return err
 		}
 		_, err := db.Exec(ctx, "UPDATE organizations SET name=? WHERE id=?", title, org)
 		return err
