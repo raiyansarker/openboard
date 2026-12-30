@@ -5,6 +5,8 @@ import { api, type Board, type Snapshot, Unauthorized } from '../api'
 export const Route = createFileRoute('/')({ component: Workspace })
 
 function Workspace() {
+  const [providers, setProviders] = useState<string[]>([])
+  const [name, setName] = useState('')
   const [boards, setBoards] = useState<Board[] | null>()
   const [view, setView] = useState<Snapshot>()
   const [error, setError] = useState('')
@@ -19,6 +21,7 @@ function Workspace() {
       if (cause instanceof Unauthorized) {
         setBoards(null)
         setView(undefined)
+        setName('')
       } else setError(cause instanceof Error ? cause.message : 'Could not reach OpenBoard.')
     } finally {
       setBusy(false)
@@ -30,8 +33,29 @@ function Workspace() {
     setView(undefined)
   }
 
+  async function initialize() {
+    setProviders(await api<string[]>('auth/providers'))
+    const issue = new URLSearchParams(location.search).get('login')
+    if (issue) {
+      history.replaceState(history.state, '', '/')
+      setBoards(null)
+      setError(
+        issue === 'unverified'
+          ? 'Verify your email with your provider first.'
+          : issue === 'existing'
+            ? 'Sign in with the provider you used originally.'
+            : 'Sign-in failed. Please try again.',
+      )
+      return
+    }
+    const session = await api<{ name: string }>('session')
+    setName(session.name)
+    await api('csrf-cookie')
+    await directory()
+  }
+
   useEffect(() => {
-    void run(directory)
+    void run(initialize)
   }, [])
 
   function submit(action: (data: FormData) => Promise<void>) {
@@ -49,6 +73,7 @@ function Workspace() {
     <main>
       <header>
         <strong>OpenBoard</strong>
+        {name && <span>{name}</span>}
         {view && (
           <button onClick={() => run(directory)} disabled={busy}>
             All boards
@@ -60,6 +85,7 @@ function Workspace() {
             onClick={() =>
               run(async () => {
                 await api('logout', {})
+                setName('')
                 setView(undefined)
                 setBoards(null)
               })
@@ -72,38 +98,19 @@ function Workspace() {
       {error && <p role="alert">{error}</p>}
       {boards === undefined ? (
         error ? (
-          <button onClick={() => run(directory)}>Retry</button>
+          <button onClick={() => run(initialize)}>Retry</button>
         ) : (
           'Loading…'
         )
       ) : boards === null ? (
         <section className="login">
           <h1>Sign in</h1>
-          <form
-            onSubmit={submit(async (data) => {
-              await api('csrf-cookie')
-              await api('login', Object.fromEntries(data))
-              await directory()
-            })}
-          >
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              aria-label="Email"
-              placeholder="Email"
-              required
-            />
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              aria-label="Password"
-              placeholder="Password"
-              required
-            />
-            <button disabled={busy}>Sign in</button>
-          </form>
+          {providers.map((provider) => (
+            <a key={provider} href={'/api/auth/' + provider + '/redirect'}>
+              Continue with {provider === 'github' ? 'GitHub' : 'Google'}
+            </a>
+          ))}
+          {!providers.length && <p>Sign-in is unavailable. No provider is configured.</p>}
         </section>
       ) : !view ? (
         <>

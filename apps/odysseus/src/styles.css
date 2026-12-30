@@ -69,9 +69,20 @@ form button {
   margin: 10vh auto;
   max-width: 350px;
 }
-.login form {
-  flex-direction: column;
-  align-items: stretch;
+.login a {
+  display: block;
+  margin: 10px 0;
+  padding: 12px;
+  border: 1px solid #dfdfda;
+  border-radius: 12px;
+  background: white;
+  text-align: center;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: none;
+}
+.login a:hover {
+  border-color: #6850ba;
 }
 .grid {
   display: grid;
