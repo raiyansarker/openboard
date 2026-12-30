@@ -1,111 +1,70 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
-import { api, ApiError, organizationsQuery } from '../api'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BoardTitle, Canvas } from '../board/canvas'
-import { ArrowLeft } from '../board/icons'
-import { Presence } from '../presence'
-import { useBoardLive } from '../use-board-live'
+import { createFileRoute, notFound } from '@tanstack/react-router'
+import { useLayoutEffect } from 'react'
+import { BoardPage } from '../components/board'
+import { BoardSwitch } from '../components/board-access'
+import { linkedCard } from '../domain/board-path'
+import { boardSnapshot } from '../client/queries'
+
+// Cards are visible before the client bundle arrives. The parser runs this
+// in the head on the first load only. Keep the last open request, never a
+// mutation, and stop intercepting as soon as React owns the buttons.
+const captureCardIntent = `
+if (!document.body) {
+  let pending
+  const remember = event => {
+    pending = event.target.closest?.('[data-open-card], [data-open-comments], [data-new-card]')
+    if (pending) event.stopPropagation()
+  }
+  document.addEventListener('click', remember, true)
+  document.addEventListener('openboard:ready', () => {
+    document.removeEventListener('click', remember, true)
+    if (pending?.isConnected) pending.click()
+  }, { once: true })
+}`
 
 export const Route = createFileRoute('/b/$boardId')({
+  validateSearch: (search): { card?: string; chat?: boolean; comments?: boolean } => ({
+    card: linkedCard(search.card),
+    chat: search.chat === true || undefined,
+    comments: search.comments === true || undefined,
+  }),
+  // The mounted board already receives live changes. Browsing its cards
+  // only changes the search string and needs no second board snapshot.
+  shouldReload: ({ cause }) => cause !== 'stay',
+  loader: async ({ params }) => {
+    const state = await boardSnapshot({ data: params.boardId })
+    if (!state) throw notFound()
+    return state
+  },
+  head: ({ loaderData }) => ({
+    scripts: [{ children: captureCardIntent }],
+    meta: [
+      {
+        title:
+          loaderData && 'board' in loaderData
+            ? `${loaderData.board.title} · OpenBoard`
+            : 'OpenBoard',
+      },
+    ],
+  }),
   component: BoardRoute,
-  validateSearch: (search: Record<string, unknown>): { card?: string } =>
-    typeof search.card === 'string' && /^[0-7][0-9a-hjkmnp-tv-z]{25}$/i.test(search.card)
-      ? { card: search.card.toLowerCase() }
-      : {},
 })
 
 function BoardRoute() {
-  const { boardId } = Route.useParams()
-  const id = boardId.toLowerCase()
-  if (!/^[0-7][0-9a-hjkmnp-tv-z]{25}$/.test(id)) {
-    return (
-      <main>
-        <Link to="/">All boards</Link>
-        <h1>Invalid board link</h1>
-      </main>
-    )
-  }
-  return <Board key={id} id={id} />
-}
-
-function Board({ id }: { id: string }) {
-  const { card } = Route.useSearch()
-  const navigate = Route.useNavigate()
-  const { board, view, submit, people, status } = useBoardLive(id)
+  const initial = Route.useLoaderData()
+  const { card, comments, chat } = Route.useSearch()
+  useLayoutEffect(() => {
+    // Let the layout commit the board's rail handlers before replaying an early click.
+    queueMicrotask(() => document.dispatchEvent(new Event('openboard:ready')))
+  }, [])
+  if ('switchTo' in initial) return <BoardSwitch organization={initial.switchTo} />
   return (
-    <main className="board-screen">
-      <Link className="board-back" to="/">
-        <ArrowLeft size={15} /> All boards
-      </Link>
-      {board.error instanceof ApiError && board.error.status === 404 ? (
-        <BoardLink id={id} retry={() => void board.refetch()} />
-      ) : (
-        board.error && (
-          <p role="alert">
-            {view ? 'Couldn’t refresh. Showing the last saved board.' : board.error.message}{' '}
-            <button onClick={() => board.refetch()}>Retry</button>
-          </p>
-        )
-      )}
-      {board.isPending && <p role="status">Opening board…</p>}
-      {view && (
-        <>
-          <div className="toolbar">
-            <BoardTitle title={view.board.title} submit={submit} />
-            <Presence people={people} status={status} self={view.access.id} />
-          </div>
-          <Canvas
-            view={view}
-            submit={submit}
-            editing={card}
-            select={(id) =>
-              void navigate({ search: { card: id }, replace: true, resetScroll: false })
-            }
-          />
-        </>
-      )}
-    </main>
-  )
-}
-
-function BoardLink({ id, retry }: { id: string; retry: () => void }) {
-  const cache = useQueryClient()
-  const team = useQuery({
-    queryKey: ['board-team', id],
-    queryFn: () =>
-      api<{ id: string; name: string }>('boards/' + encodeURIComponent(id) + '/organization'),
-    gcTime: 0,
-  })
-  const change = useMutation({
-    mutationFn: (organizationId: string) =>
-      api('organizations/' + organizationId + '/activate', {}),
-    onSuccess: async () => {
-      await cache.invalidateQueries({ queryKey: organizationsQuery.queryKey })
-      retry()
-    },
-  })
-  if (team.isPending) return <p role="status">Checking access…</p>
-  if (team.error)
-    return (
-      <p role="alert">
-        {team.error instanceof ApiError && team.error.status === 404
-          ? 'This board is unavailable for your account.'
-          : team.error.message}{' '}
-        <button onClick={retry}>Retry</button>
-      </p>
-    )
-  return (
-    <section>
-      <h1>Switch to {team.data.name}?</h1>
-      <p>Opening this board changes the active organization in your other tabs.</p>
-      <button
-        className="primary"
-        disabled={change.isPending}
-        onClick={() => change.mutate(team.data.id)}
-      >
-        Switch and open board
-      </button>
-      {change.error && <p role="alert">{change.error.message}</p>}
-    </section>
+    <BoardPage
+      key={initial.board.id}
+      initial={initial}
+      linkedCard={card}
+      linkedComments={comments}
+      linkedChat={chat}
+    />
   )
 }

@@ -10,13 +10,48 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as WorkRouteImport } from './routes/work'
 import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as InvitationsInvitationIdRouteImport } from './routes/invitations.$invitationId'
-import { Route as OrganizationsOrganizationIdRouteImport } from './routes/organizations.$organizationId'
+import { Route as OrganizationsIndexRouteImport } from './routes/organizations.index'
+import { Route as OrganizationsNewRouteImport } from './routes/organizations.new'
+import { Route as PublicKeyRouteImport } from './routes/public.$key'
+import { Route as SettingsIndexRouteImport } from './routes/settings.index'
+import { Route as SettingsNotificationsRouteImport } from './routes/settings.notifications'
+import { Route as SettingsOrganizationRouteImport } from './routes/settings.organization'
+import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
+import { Route as SharedKeyRouteImport } from './routes/shared.$key'
+import { Route as BBoardIdSettingsRouteImport } from './routes/b.$boardId_.settings'
+import { Route as OrganizationsOrganizationIdSettingsRouteImport } from './routes/organizations.$organizationId.settings'
+import { Route as SettingsOrganizationsIndexRouteImport } from './routes/settings.organizations.index'
+import { Route as SettingsOrganizationsNewRouteImport } from './routes/settings.organizations.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WorkRoute = WorkRouteImport.update({
+  id: '/work',
+  path: '/work',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BBoardIdRoute = BBoardIdRouteImport.update({
@@ -29,58 +64,220 @@ const InvitationsInvitationIdRoute = InvitationsInvitationIdRouteImport.update({
   path: '/invitations/$invitationId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OrganizationsOrganizationIdRoute =
-  OrganizationsOrganizationIdRouteImport.update({
-    id: '/organizations/$organizationId',
-    path: '/organizations/$organizationId',
+const OrganizationsIndexRoute = OrganizationsIndexRouteImport.update({
+  id: '/organizations/',
+  path: '/organizations/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrganizationsNewRoute = OrganizationsNewRouteImport.update({
+  id: '/organizations/new',
+  path: '/organizations/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublicKeyRoute = PublicKeyRouteImport.update({
+  id: '/public/$key',
+  path: '/public/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsIndexRoute = SettingsIndexRouteImport.update({
+  id: '/settings/',
+  path: '/settings/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsNotificationsRoute = SettingsNotificationsRouteImport.update({
+  id: '/settings/notifications',
+  path: '/settings/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsOrganizationRoute = SettingsOrganizationRouteImport.update({
+  id: '/settings/organization',
+  path: '/settings/organization',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsProfileRoute = SettingsProfileRouteImport.update({
+  id: '/settings/profile',
+  path: '/settings/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SharedKeyRoute = SharedKeyRouteImport.update({
+  id: '/shared/$key',
+  path: '/shared/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BBoardIdSettingsRoute = BBoardIdSettingsRouteImport.update({
+  id: '/b/$boardId_/settings',
+  path: '/b/$boardId/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrganizationsOrganizationIdSettingsRoute =
+  OrganizationsOrganizationIdSettingsRouteImport.update({
+    id: '/organizations/$organizationId/settings',
+    path: '/organizations/$organizationId/settings',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SettingsOrganizationsIndexRoute =
+  SettingsOrganizationsIndexRouteImport.update({
+    id: '/settings/organizations/',
+    path: '/settings/organizations/',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const SettingsOrganizationsNewRoute =
+  SettingsOrganizationsNewRouteImport.update({
+    id: '/settings/organizations/new',
+    path: '/settings/organizations/new',
     getParentRoute: () => rootRouteImport,
   } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/onboarding': typeof OnboardingRoute
+  '/profile': typeof ProfileRoute
+  '/work': typeof WorkRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
-  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
+  '/organizations/new': typeof OrganizationsNewRoute
+  '/public/$key': typeof PublicKeyRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/profile': typeof SettingsProfileRoute
+  '/shared/$key': typeof SharedKeyRoute
+  '/organizations/': typeof OrganizationsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
+  '/b/$boardId/settings': typeof BBoardIdSettingsRoute
+  '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
+  '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/onboarding': typeof OnboardingRoute
+  '/profile': typeof ProfileRoute
+  '/work': typeof WorkRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
-  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
+  '/organizations/new': typeof OrganizationsNewRoute
+  '/public/$key': typeof PublicKeyRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/profile': typeof SettingsProfileRoute
+  '/shared/$key': typeof SharedKeyRoute
+  '/organizations': typeof OrganizationsIndexRoute
+  '/settings': typeof SettingsIndexRoute
+  '/b/$boardId/settings': typeof BBoardIdSettingsRoute
+  '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
+  '/settings/organizations': typeof SettingsOrganizationsIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/onboarding': typeof OnboardingRoute
+  '/profile': typeof ProfileRoute
+  '/work': typeof WorkRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
-  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
+  '/organizations/new': typeof OrganizationsNewRoute
+  '/public/$key': typeof PublicKeyRoute
+  '/settings/notifications': typeof SettingsNotificationsRoute
+  '/settings/organization': typeof SettingsOrganizationRoute
+  '/settings/profile': typeof SettingsProfileRoute
+  '/shared/$key': typeof SharedKeyRoute
+  '/organizations/': typeof OrganizationsIndexRoute
+  '/settings/': typeof SettingsIndexRoute
+  '/b/$boardId_/settings': typeof BBoardIdSettingsRoute
+  '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
+  '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
+  '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/login'
+    | '/onboarding'
+    | '/profile'
+    | '/work'
     | '/b/$boardId'
     | '/invitations/$invitationId'
-    | '/organizations/$organizationId'
+    | '/organizations/new'
+    | '/public/$key'
+    | '/settings/notifications'
+    | '/settings/organization'
+    | '/settings/profile'
+    | '/shared/$key'
+    | '/organizations/'
+    | '/settings/'
+    | '/b/$boardId/settings'
+    | '/organizations/$organizationId/settings'
+    | '/settings/organizations/new'
+    | '/settings/organizations/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/login'
+    | '/onboarding'
+    | '/profile'
+    | '/work'
     | '/b/$boardId'
     | '/invitations/$invitationId'
-    | '/organizations/$organizationId'
+    | '/organizations/new'
+    | '/public/$key'
+    | '/settings/notifications'
+    | '/settings/organization'
+    | '/settings/profile'
+    | '/shared/$key'
+    | '/organizations'
+    | '/settings'
+    | '/b/$boardId/settings'
+    | '/organizations/$organizationId/settings'
+    | '/settings/organizations/new'
+    | '/settings/organizations'
   id:
     | '__root__'
     | '/'
+    | '/login'
+    | '/onboarding'
+    | '/profile'
+    | '/work'
     | '/b/$boardId'
     | '/invitations/$invitationId'
-    | '/organizations/$organizationId'
+    | '/organizations/new'
+    | '/public/$key'
+    | '/settings/notifications'
+    | '/settings/organization'
+    | '/settings/profile'
+    | '/shared/$key'
+    | '/organizations/'
+    | '/settings/'
+    | '/b/$boardId_/settings'
+    | '/organizations/$organizationId/settings'
+    | '/settings/organizations/new'
+    | '/settings/organizations/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  LoginRoute: typeof LoginRoute
+  OnboardingRoute: typeof OnboardingRoute
+  ProfileRoute: typeof ProfileRoute
+  WorkRoute: typeof WorkRoute
   BBoardIdRoute: typeof BBoardIdRoute
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute
-  OrganizationsOrganizationIdRoute: typeof OrganizationsOrganizationIdRoute
+  OrganizationsNewRoute: typeof OrganizationsNewRoute
+  PublicKeyRoute: typeof PublicKeyRoute
+  SettingsNotificationsRoute: typeof SettingsNotificationsRoute
+  SettingsOrganizationRoute: typeof SettingsOrganizationRoute
+  SettingsProfileRoute: typeof SettingsProfileRoute
+  SharedKeyRoute: typeof SharedKeyRoute
+  OrganizationsIndexRoute: typeof OrganizationsIndexRoute
+  SettingsIndexRoute: typeof SettingsIndexRoute
+  BBoardIdSettingsRoute: typeof BBoardIdSettingsRoute
+  OrganizationsOrganizationIdSettingsRoute: typeof OrganizationsOrganizationIdSettingsRoute
+  SettingsOrganizationsNewRoute: typeof SettingsOrganizationsNewRoute
+  SettingsOrganizationsIndexRoute: typeof SettingsOrganizationsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -90,6 +287,34 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/work': {
+      id: '/work'
+      path: '/work'
+      fullPath: '/work'
+      preLoaderRoute: typeof WorkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/b/$boardId': {
@@ -106,11 +331,88 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitationsInvitationIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/organizations/$organizationId': {
-      id: '/organizations/$organizationId'
-      path: '/organizations/$organizationId'
-      fullPath: '/organizations/$organizationId'
-      preLoaderRoute: typeof OrganizationsOrganizationIdRouteImport
+    '/organizations/': {
+      id: '/organizations/'
+      path: '/organizations'
+      fullPath: '/organizations/'
+      preLoaderRoute: typeof OrganizationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/organizations/new': {
+      id: '/organizations/new'
+      path: '/organizations/new'
+      fullPath: '/organizations/new'
+      preLoaderRoute: typeof OrganizationsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/public/$key': {
+      id: '/public/$key'
+      path: '/public/$key'
+      fullPath: '/public/$key'
+      preLoaderRoute: typeof PublicKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/': {
+      id: '/settings/'
+      path: '/settings'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof SettingsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/notifications': {
+      id: '/settings/notifications'
+      path: '/settings/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof SettingsNotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/organization': {
+      id: '/settings/organization'
+      path: '/settings/organization'
+      fullPath: '/settings/organization'
+      preLoaderRoute: typeof SettingsOrganizationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/profile': {
+      id: '/settings/profile'
+      path: '/settings/profile'
+      fullPath: '/settings/profile'
+      preLoaderRoute: typeof SettingsProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shared/$key': {
+      id: '/shared/$key'
+      path: '/shared/$key'
+      fullPath: '/shared/$key'
+      preLoaderRoute: typeof SharedKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/b/$boardId_/settings': {
+      id: '/b/$boardId_/settings'
+      path: '/b/$boardId/settings'
+      fullPath: '/b/$boardId/settings'
+      preLoaderRoute: typeof BBoardIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/organizations/$organizationId/settings': {
+      id: '/organizations/$organizationId/settings'
+      path: '/organizations/$organizationId/settings'
+      fullPath: '/organizations/$organizationId/settings'
+      preLoaderRoute: typeof OrganizationsOrganizationIdSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/organizations/': {
+      id: '/settings/organizations/'
+      path: '/settings/organizations'
+      fullPath: '/settings/organizations/'
+      preLoaderRoute: typeof SettingsOrganizationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings/organizations/new': {
+      id: '/settings/organizations/new'
+      path: '/settings/organizations/new'
+      fullPath: '/settings/organizations/new'
+      preLoaderRoute: typeof SettingsOrganizationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -118,9 +420,25 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  LoginRoute: LoginRoute,
+  OnboardingRoute: OnboardingRoute,
+  ProfileRoute: ProfileRoute,
+  WorkRoute: WorkRoute,
   BBoardIdRoute: BBoardIdRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
-  OrganizationsOrganizationIdRoute: OrganizationsOrganizationIdRoute,
+  OrganizationsNewRoute: OrganizationsNewRoute,
+  PublicKeyRoute: PublicKeyRoute,
+  SettingsNotificationsRoute: SettingsNotificationsRoute,
+  SettingsOrganizationRoute: SettingsOrganizationRoute,
+  SettingsProfileRoute: SettingsProfileRoute,
+  SharedKeyRoute: SharedKeyRoute,
+  OrganizationsIndexRoute: OrganizationsIndexRoute,
+  SettingsIndexRoute: SettingsIndexRoute,
+  BBoardIdSettingsRoute: BBoardIdSettingsRoute,
+  OrganizationsOrganizationIdSettingsRoute:
+    OrganizationsOrganizationIdSettingsRoute,
+  SettingsOrganizationsNewRoute: SettingsOrganizationsNewRoute,
+  SettingsOrganizationsIndexRoute: SettingsOrganizationsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,287 @@
+import {
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuSub,
+  MenuSubContent,
+  MenuSubTrigger,
+  MenuTrigger,
+} from '@ui-sdk/react/menu'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { errorText } from '../client/api'
+import { useWorkspace } from '../client/workspace'
+import {
+  type BoardList,
+  type ListColor,
+  type ListIcon,
+  listColors,
+  listIcons,
+  listPalette,
+} from '../domain/model'
+import { can } from '../domain/permissions'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Ban,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Edit,
+  MoreHorizontal,
+  Plus,
+  Shapes,
+  Trash,
+} from './icons'
+import { ListIconGlyph, listIconLabels } from './list-icons'
+import { paletteInk } from './primitives'
+import { buttonStyle } from './ui'
+
+type Appearance = Pick<BoardList, 'color' | 'icon'>
+type Options = Appearance & { change: (patch: Partial<Appearance>) => void }
+
+// The menu handles typeahead, Enter and Escape. Arrow keys follow the visual
+// rows of the palette, leaving Left at the first column to exit the submenu.
+function navigateGrid(event: KeyboardEvent, columns: number) {
+  const items = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('[role=menuitemradio]'),
+  )
+  const index = items.indexOf(event.target as HTMLElement)
+  if (
+    index < 0 ||
+    event.defaultPrevented ||
+    event.nativeEvent.isComposing ||
+    event.nativeEvent.keyCode === 229 ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return
+  const step = { ArrowUp: -columns, ArrowDown: columns, ArrowLeft: -1, ArrowRight: 1 }[event.key]
+  if (!step || (step === -1 && index % columns === 0)) return
+  event.preventDefault()
+  event.stopPropagation()
+  items[index + step]?.focus()
+}
+
+const colorColumns = 8
+const iconColumns = 6
+
+function ColorChoices({ color, change }: Options) {
+  return (
+    <MenuRadioGroup<ListColor>
+      aria-label="List color"
+      value={color}
+      onValueChange={(color) => change({ color })}
+      className="grid gap-[3px]"
+      style={{ gridTemplateColumns: `repeat(${colorColumns}, minmax(0, 1fr))` }}
+      onKeyDownCapture={(event) => navigateGrid(event, colorColumns)}
+    >
+      {listColors.map((value) => (
+        <MenuRadioItem
+          key={value}
+          value={value}
+          label={value}
+          title={value}
+          aria-label={value}
+          closeOnSelect
+          className="grid aspect-square cursor-pointer place-items-center rounded-[3px] ring-1 ring-black/5 ring-inset data-highlighted:outline-2 data-highlighted:outline-offset-1 data-highlighted:outline-ink"
+          style={{ backgroundColor: listPalette[value], color: paletteInk(value) }}
+        >
+          {value === color && <Check size={17} strokeWidth={2} />}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  )
+}
+
+function IconChoices({ icon, change }: Options) {
+  return (
+    <MenuRadioGroup<ListIcon>
+      aria-label="List icon"
+      value={icon}
+      onValueChange={(icon) => change({ icon })}
+      className="grid gap-1"
+      style={{ gridTemplateColumns: `repeat(${iconColumns}, minmax(0, 1fr))` }}
+      onKeyDownCapture={(event) => navigateGrid(event, iconColumns)}
+    >
+      {listIcons.map((value) => (
+        <MenuRadioItem
+          key={value}
+          value={value}
+          label={value}
+          aria-label={listIconLabels[value]}
+          title={listIconLabels[value]}
+          closeOnSelect
+          className="grid aspect-square cursor-pointer place-items-center rounded-lg text-muted data-highlighted:bg-soft data-highlighted:text-ink data-checked:bg-accent/10 data-checked:text-accent data-checked:ring-1 data-checked:ring-accent/40"
+        >
+          {value === 'none' ? <Ban size={16} /> : <ListIconGlyph icon={value} size={20} />}
+        </MenuRadioItem>
+      ))}
+    </MenuRadioGroup>
+  )
+}
+
+function Picker({
+  label,
+  preview,
+  nested,
+  children,
+}: {
+  label: string
+  preview: ReactNode
+  nested: boolean
+  children: ReactNode
+}) {
+  const content = (
+    <>
+      <div className="mb-2 px-0.5 text-xs font-semibold text-muted">{label}</div>
+      {children}
+    </>
+  )
+  if (nested)
+    return (
+      <MenuSub>
+        <MenuSubTrigger className="list-action">
+          {preview}
+          {label}
+          <ChevronRight size={15} className="ml-auto" />
+        </MenuSubTrigger>
+        <MenuSubContent
+          className="list-menu w-68 p-3"
+          aria-label={label}
+          sideOffset={6}
+          collisionPadding={8}
+        >
+          {content}
+        </MenuSubContent>
+      </MenuSub>
+    )
+  return (
+    <Menu>
+      <MenuTrigger className={buttonStyle('secondary', 'flex-1 justify-start px-2.5')}>
+        {preview}
+        {label}
+        <ChevronDown size={15} className="ml-auto text-muted" />
+      </MenuTrigger>
+      <MenuContent
+        className="list-menu w-68 p-3"
+        aria-label={label}
+        sideOffset={6}
+        collisionPadding={8}
+      >
+        {content}
+      </MenuContent>
+    </Menu>
+  )
+}
+
+export function ListAppearance({ nested = false, ...options }: Options & { nested?: boolean }) {
+  const { color, icon } = options
+  return (
+    <>
+      <Picker
+        label="List color"
+        nested={nested}
+        preview={
+          <span
+            aria-hidden="true"
+            className="size-4 shrink-0 rounded-[4px] ring-1 ring-black/5 ring-inset"
+            style={{ backgroundColor: listPalette[color] }}
+          />
+        }
+      >
+        <ColorChoices {...options} />
+      </Picker>
+      <Picker
+        label="List icon"
+        nested={nested}
+        preview={icon === 'none' ? <Shapes size={16} /> : <ListIconGlyph icon={icon} size={16} />}
+      >
+        <IconChoices {...options} />
+      </Picker>
+    </>
+  )
+}
+
+export function ListMenu({
+  list,
+  add,
+  move,
+  disabled,
+}: {
+  list: BoardList
+  add: () => void
+  move: (index: number) => void
+  disabled: boolean
+}) {
+  const { show, lists, submit, notify, viewer } = useWorkspace()
+  const index = lists.findIndex((entry) => entry.id === list.id)
+  function change(patch: Partial<Appearance>) {
+    void submit({ type: 'list.update', id: list.id, ...patch }).catch((error) =>
+      notify(errorText(error)),
+    )
+  }
+
+  return (
+    <Menu modal={false}>
+      <MenuTrigger
+        aria-label={`List actions for ${list.title}`}
+        title="List actions"
+        className={buttonStyle('icon', 'aria-expanded:bg-ink/10 aria-expanded:text-ink')}
+      >
+        <MoreHorizontal size={19} />
+      </MenuTrigger>
+      <MenuContent
+        className="list-menu w-52 p-1.5"
+        align="end"
+        sideOffset={5}
+        collisionPadding={8}
+        aria-label={`List actions for ${list.title}`}
+      >
+        <MenuItem className="list-action" onSelect={add}>
+          <Plus size={16} /> Add card
+        </MenuItem>
+        <MenuItem className="list-action" onSelect={() => show({ kind: 'list', id: list.id })}>
+          <Edit size={16} /> Edit list
+        </MenuItem>
+        <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
+        <ListAppearance nested color={list.color} icon={list.icon} change={change} />
+        {lists.length > 1 && (
+          <>
+            <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
+            <MenuItem
+              className="list-action"
+              disabled={disabled || index === 0}
+              onSelect={() => move(index - 1)}
+            >
+              <ArrowLeft size={16} /> Move left
+            </MenuItem>
+            <MenuItem
+              className="list-action"
+              disabled={disabled || index === lists.length - 1}
+              onSelect={() => move(index + 1)}
+            >
+              <ArrowRight size={16} /> Move right
+            </MenuItem>
+          </>
+        )}
+        {can(viewer.role, 'list.delete') && (
+          <>
+            <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
+            <MenuItem
+              className="list-action text-danger data-highlighted:bg-rose-50"
+              destructive
+              onSelect={() => show({ kind: 'delete-list', id: list.id })}
+            >
+              <Trash size={16} /> Delete list
+            </MenuItem>
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  )
+}
