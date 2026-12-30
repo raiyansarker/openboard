@@ -17,6 +17,10 @@ See the [authorization inventory and agent handoff](authorization.md) for role l
 
 The UI checks the policy to show controls. The server uses the role from the current membership, scopes database queries to the organization and checks each command again in the board room before writing. Better Auth enforces organization changes, including ownership safeguards. A shared link never grants membership.
 
+Public and guest pages read a limited projection from [public-board.ts](../src/server/public-board.ts). Each query, including media and discussion reads, checks the publication key or the verified account’s current grant. These pages refresh on visibility changes and every 30 seconds while visible. They receive no workspace replay, presence or chat. A guest edit passes through the same board room as a member edit. The room rechecks the session, accepted editor grant and [allowed commands](../src/domain/guests.ts) before writing. The guest receives an acknowledgement and reloads the projection.
+
+Better Auth handles organization invitations. The board guest API handles single-board invitations. Both save the invitation before reserving an email attempt in D1. [The mail helper](../src/server/invitation-mail.ts) registers the Loops request and status update with `waitUntil`. The HTTP response can finish while email is in flight. See [invitation email](development.md#invitation-email) for setup and failure handling.
+
 ## Why a Durable Object
 
 A board is a small domain with a strict invariant: every accepted mutation advances the board's `revision` by exactly one, and every connected tab must see those revisions in order. D1 alone cannot give that. Two concurrent requests could each read the same neighbours, compute the same insertion point and both commit.

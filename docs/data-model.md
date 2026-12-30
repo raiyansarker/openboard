@@ -6,19 +6,39 @@ Board and identity tables live in Cloudflare D1. Drizzle defines them in `src/db
 
 ### `boards`
 
-| Column            | Type    | Notes                                                                   |
-| ----------------- | ------- | ----------------------------------------------------------------------- |
-| `id`              | text    | Primary key, UUID                                                       |
-| `organization_id` | text    | References `organization.id`. Unassigned boards are inaccessible.       |
-| `title`           | text    | 1–100 characters                                                        |
-| `revision`        | integer | Logical clock, starts at `0`                                            |
-| `created_at`      | integer | Unix milliseconds                                                       |
-| `updated_at`      | integer | Unix milliseconds, set on every accepted mutation                       |
-| `pattern`         | text    | `dots`, `grid`, `rules`, `cross` or `none`, defaults to `dots`          |
-| `tone`            | text    | `paper`, `sand`, `blush`, `mist`, `sky` or `lilac`, defaults to `paper` |
-| `cover`           | text    | A chosen picture from `covers`; `NULL` derives one from the board id    |
+| Column            | Type    | Notes                                                                          |
+| ----------------- | ------- | ------------------------------------------------------------------------------ |
+| `id`              | text    | Primary key, UUID                                                              |
+| `organization_id` | text    | References `organization.id`. Boards without an organization are inaccessible. |
+| `assignee_id`     | text    | Optional membership ID for the person responsible for this board.              |
+| `public_id`       | text    | Unique random UUID while public viewing is enabled. Otherwise `NULL`.          |
+| `title`           | text    | 1–100 characters                                                               |
+| `revision`        | integer | Logical clock, starts at `0`                                                   |
+| `created_at`      | integer | Unix milliseconds                                                              |
+| `updated_at`      | integer | Unix milliseconds, set on every accepted mutation                              |
+| `pattern`         | text    | `dots`, `grid`, `rules`, `cross` or `none`, defaults to `dots`                 |
+| `tone`            | text    | `paper`, `sand`, `blush`, `mist`, `sky` or `lilac`, defaults to `paper`        |
+| `cover`           | text    | A chosen picture from `covers`; `NULL` derives one from the board id           |
 
 The directory uses `board_organization` on `(organization_id, updated_at)`. Migration 0013 assigns legacy boards when exactly one organization exists. Otherwise, assign those boards explicitly before opening them.
+
+### Personal notifications
+
+Migration 0019 adds a nullable board assignee and two tables.
+
+- `notification_preferences` stores one row per user across organizations. With no row, assignments appear in the app and both email categories are off. In-app mentions are always enabled.
+- `notifications` stores an event ID, recipient membership, actor display name, kind, board and optional card and comment references, creation time and optional read time in Unix milliseconds. The feed shows the latest 50 events for the current membership. There is no automatic expiry. Removing a membership or deleting referenced content cascades to its notifications. Chat notifications point to the board and retain no message body.
+
+Migration 0020 adds `email_consents`. Each confirmed opt-in or withdrawal records the account ID, category, enabled state, consent text version and server time in Unix milliseconds in the same transaction as the preference. Deleting the account removes its history.
+
+### Sharing and invitations
+
+Migration 0016 adds the unique public link. Migration 0017 adds two tables.
+
+- `board_guests` stores one invitation or accepted grant per board and lowercased email. Its UUID identifies the invitation. The inviter is recorded, the role is `viewer` or `editor`, and `expires_at` is in Unix milliseconds. A pending row has a null `user_id`. Acceptance binds the verified account ID, after which access continues until removal. Reinviting an expired address generates a new ID. Deleting the board or either referenced user cascades to the grant.
+- `invitation_mail` records a delivery attempt ID, invitation ID, sender ID, recipient hash, queue time in Unix milliseconds and provider submission status. Indexes support per-invitation status, rate limits and cleanup. The next reservation removes rows older than a day. Invitation addresses remain in their respective invitation tables.
+
+Migration 0018 installs membership triggers. Joining removes existing guest grants in the same organization. A departing or demoted manager’s outstanding invitations are canceled. The final owner cannot be removed or demoted while the organization exists. Keep these triggers when rebuilding membership tables.
 
 ### `board_covers`
 

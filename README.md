@@ -13,6 +13,7 @@ OpenBoard is a multiplayer Kanban board built on Cloudflare Workers, Durable Obj
 ## Features
 
 - **Teams** — switch organizations, invite people, manage roles and review open cards before removing a member.
+- **Board sharing** — invite a viewer or editor to one board, or publish a read-only link. Send [transactional invitations through Loops](docs/development.md#invitation-email).
 - **My work** — assign cards, filter by teammate and see your tasks across the active organization.
 - **Live collaboration** — changes fan out through a hibernating Durable Object WebSocket, and the header shows how many people are viewing.
 - **No lost updates** — the server stamps each board with a monotonic revision, and card edits carry a version, so a stale editor gets a clear conflict instead of silently overwriting a teammate.
@@ -47,7 +48,7 @@ bun run setup   # generate Worker types, apply migrations, seed a demo board
 bun run dev
 ```
 
-Configure [Google or GitHub sign-in](docs/development.md#authentication), then open the printed URL. `bun run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
+Open the printed URL for an interactive sample board. It runs in the browser and resets on reload. Configure [Google or GitHub sign-in](docs/development.md#authentication) to use a workspace. `bun run setup` applies migrations to the local D1 database and seeds a "Studio launch" board with cards and a comment thread. It is safe to run more than once.
 
 For an existing installation, run `bun run db:migrate` locally or `bun run db:migrate:remote` against your configured D1 database before deploying. The photo cache uses the built-in Workers Cache API.
 
@@ -76,7 +77,9 @@ For an existing installation, run `bun run db:migrate` locally or `bun run db:mi
 
 ## Access model
 
-Sign in with Google or GitHub. People without an organization must create one or accept an invitation before entering the workspace. Members can read and edit their active organization’s boards. Owners and admins manage invitations in organization settings. Share the invitation link or open an email draft. Invitations also appear in the recipient’s account.
+Members can read and edit all boards in their active organization. Owners and admins can invite teammates from organization settings or invite a guest from **Share board**. A guest can accept with a matching verified Google or GitHub account without creating an organization. Invitations appear in the recipient’s account even when email is disabled.
+
+Public viewing is off by default. Anyone with a published link can read the board, photos and discussions. Turning it off invalidates the link. See the [access rules](docs/authorization.md) before sharing.
 
 ## License
 

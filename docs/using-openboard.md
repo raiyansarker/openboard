@@ -1,5 +1,7 @@
 # Using OpenBoard
 
+When signed out, select **Try the board** to explore Field Notes. Drag a sample card or open it and choose another list. **Reset board** and reloading both restore the example. Choose **Get started** to sign in.
+
 ## Manage your workspace
 
 Sign in with Google or GitHub. If you have no memberships, accept a pending invitation or create an organization. Select the organization name at the top of Home to switch teams. Use **Organization settings** beside the boards list to edit the active organization, or choose the gear beside another team in the switcher.
@@ -10,11 +12,24 @@ Choose **Members** on Home to search by name, email or role. Owners and admins c
 - **Admins** can also delete lists and boards, edit organization settings, invite people and manage members and admins.
 - **Owners** can also grant or remove ownership. Promote another owner before leaving if you are the only one.
 
-Under **Invitations**, enter an email and choose a role. The recipient can review the invitation in OpenBoard with the matching verified account. To contact them directly, copy the link or send the prepared email from your email app. You can revoke pending invitations here.
+Under **Invitations**, enter an email and choose **Member** or **Admin**. Accepting gives the person access to every board in the organization. An owner can promote them later. Pending invitations can be copied or revoked. When email is configured, OpenBoard sends the invitation and offers **Resend email**. Otherwise you can use **Email draft**.
 
 The left navigation stays available across boards, My work, organizations and settings. Hover over an icon or use `Tab` to see its name. On a phone, open the menu at the top left. Home and individual boards include extra tools below the shared links.
 
 On Home, open your account menu and choose **Settings**. **My profile** lets you change your name or photo. **Organizations** lists your teams and links to their settings.
+
+## Share one board
+
+Open **Share board**. Owners and admins have two ways to share outside the organization.
+
+- **Board guests** lets you enter an email and choose **Viewer** or **Editor**. Select **+** to invite. Viewers can read cards, photos and comments. Editors can also add and rename lists, create and move cards, change titles and due dates, and mark cards and checklist items complete. Change a role from the guest list. Select **×** and confirm **Remove** to revoke a pending invitation or end access.
+- **Public viewing** lets anyone with the link read the board, including photos and discussions. Review the content first. Turn it on, use **Preview public board** to check what readers see, then choose **Copy link**. Turning it off invalidates that link. Publishing again creates a new one. People may already have saved copies of what they saw.
+
+Guest roles are independent for each board. For example, a client can be a viewer on your roadmap and an editor on your feedback board. Removing access to one leaves the other unchanged. Accepting keeps the guest’s own team active and grants no organization membership.
+
+Use **Copy guest link** for one person. The footer’s **Copy link** button copies the public link when public viewing is on and the organization link otherwise.
+
+To accept an invitation, open the email or the **Review** link in OpenBoard. Sign in with the matching verified email address. Invitations expire after 48 hours. A board guest can open an accepted board from **Shared with you** without creating an organization. Joining the organization replaces the guest grant, so leaving later also ends that access.
 
 ## Find and switch boards
 
@@ -32,7 +47,15 @@ To go straight to a discussion, select the speech bubble on a card. Its count in
 
 Only you can delete your own comments and replies. Deleting a comment keeps its replies as separate comments.
 
-**Chat** in the board header opens a panel beside the lists for the people who are on this board right now. It keeps the last 60 messages, so a reload keeps the thread, but it is meant for a quick exchange rather than a record. The unread count sits on the chat button while the panel is closed.
+**Chat** opens a full-height sidebar on the right. The background stays in place, and **Share** moves beside chat. Lists and cards keep their width. Scroll horizontally to reach the rest of the board. On narrow screens, chat fills the screen until you close it. Your browser remembers whether you left chat open for each board. Press Enter to send or Shift+Enter for a new line. Closing chat keeps your draft until you leave or reload the board. The button counts incoming messages while chat is closed.
+
+In chat, card descriptions, comments and replies, type **@** or press the **@** button to mention someone. Search by name or email, then choose a member with a click or the arrow keys and Enter. Escape dismisses suggestions. Only a selected name creates a mention. If someone mentions you while you’re on the board with chat closed, an **@** appears beside the unread count. Your mentions appear in gold and other mentions in violet. Public readers and guests see the names in card content as plain text.
+
+Open the bell to see the latest 50 notifications for your current organization. Select one to open the board, card, discussion or chat and mark it as read. **Mark all as read** includes older notifications. Your own actions don’t notify you.
+
+In **Settings → Notifications**, choose whether to see board and card assignments in the app. Mentions always appear in the app. Email starts off for both categories. Select an email switch and confirm **Turn on emails** for that category. **Keep off** cancels. Turn the switch off to withdraw consent immediately. Delivery requires a verified address and a configured email service. Changes apply across all your organizations and affect future activity.
+
+Board members can read the latest 60 messages, including messages sent before they joined. There’s no time limit. Each new message beyond 60 removes the oldest from the board’s chat history. Guests and public viewers can’t access chat.
 
 Comments form a continuous feed. A thin line groups replies beneath their parent. The comment box stays at the top while you scroll the conversation. **Post** sends the message and brings the newest comment into view. Use **Reply** under a comment to keep a response in its thread. Select the reply count to fold or expand the thread. The smile button opens reactions, and each person keeps one: picking another emoji moves yours. Select a reaction again to remove it.
 
@@ -42,7 +65,7 @@ Posting a message and saving card details are separate actions. A draft message 
 
 Choose **Assignee** on a new or existing card. Search by name or email, select a teammate or choose **Unassigned**, then save. Use the board filters to see one person’s cards or find unassigned work.
 
-**My work** shows your cards across boards in the current organization. Search by title, change completion status or open a card for details. Use **Copy card link** to send someone straight to a card. They need access to its organization.
+Choose a **Board assignee** in board settings to give a team member responsibility for a board. **My work** shows your assigned boards and cards in the current organization even if you mute notifications. Board assignments appear under Open. Search by title, change completion status or open a card for details. Use **Copy card link** to send someone straight to a card. They need access to its organization.
 
 In **Members**, select a person’s open card count to review their work before removing them. Cards keep their history when someone leaves. Use **Review cards** to find work marked **Former member** and reassign it.
 

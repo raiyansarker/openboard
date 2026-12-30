@@ -2,7 +2,7 @@
 
 The API is served by the same Worker as the UI. JSON responses carry `Cache-Control: no-store`. Photo responses use private browser caching with revalidation.
 
-Board requests and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Guests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used. Only owners and admins can issue `board.delete` and `list.delete`. All members can issue `card.delete`, which also removes the discussion. Denied commands return `403` without advancing the revision.
+Requests under `/api/boards` and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Signed-out requests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used. Only owners and admins can publish, manage guests or delete boards and lists. All members can issue `card.delete`, which also removes the discussion. Denied commands return `403` without advancing the revision.
 
 ## Conventions
 
@@ -14,16 +14,37 @@ Board requests and WebSocket upgrades require a Better Auth session cookie and a
 
 ## Endpoints
 
-| Method | Path                                                 | Purpose                                      |
-| ------ | ---------------------------------------------------- | -------------------------------------------- |
-| `GET`  | `/api/boards`                                        | Board directory, most recently updated first |
-| `POST` | `/api/boards`                                        | Create a board                               |
-| `GET`  | `/api/boards/:boardId`                               | Board snapshot                               |
-| `POST` | `/api/boards/:boardId`                               | Apply one command                            |
-| `GET`  | `/api/boards/:boardId/live`                          | WebSocket upgrade                            |
-| `GET`  | `/api/boards/:boardId/cards/:cardId/comments`        | Paginated discussion                         |
-| `GET`  | `/api/boards/:boardId/cards/:cardId/photos/:photoId` | Inline photo                                 |
-| `GET`  | `/api/boards/:boardId/cover`                         | The board's uploaded picture                 |
+| Method         | Path                                                 | Purpose                                      |
+| -------------- | ---------------------------------------------------- | -------------------------------------------- |
+| `GET`          | `/api/boards`                                        | Board directory, most recently updated first |
+| `POST`         | `/api/boards`                                        | Create a board                               |
+| `GET`          | `/api/boards/:boardId`                               | Board snapshot                               |
+| `POST`         | `/api/boards/:boardId`                               | Apply one command                            |
+| `GET`          | `/api/boards/:boardId/live`                          | WebSocket upgrade                            |
+| `GET`          | `/api/boards/:boardId/cards/:cardId/comments`        | Paginated discussion                         |
+| `GET`          | `/api/boards/:boardId/cards/:cardId/photos/:photoId` | Inline photo                                 |
+| `GET`          | `/api/boards/:boardId/cover`                         | The board's uploaded picture                 |
+| `GET` / `POST` | `/api/boards/:boardId/guests`                        | List or manage board guests                  |
+| `GET`          | `/public/:key` and `/public-media/:key/:file`        | Published board page and pictures            |
+| `GET`          | `/shared/:key` and `/shared-media/:key/:file`        | Recipient page and authorized pictures       |
+| `POST`         | `/shared/:key`                                       | Accept, decline or submit an editor command  |
+
+### Sharing
+
+The manager endpoint returns `{ guests, mailEnabled }`. A guest row includes `id`, `email`, `role`, `accepted`, `expiresAt` in Unix milliseconds and `delivery` (`queued`, `sent`, `failed`, `unknown` or `null`). The four same-origin JSON actions have a 2 KiB limit.
+
+| Action   | Fields                                      | Result                                                                                   |
+| -------- | ------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `invite` | `email`, `role` set to `viewer` or `editor` | `201` with `{ id, mail }`. Existing members and guests return `409`.                     |
+| `resend` | `id`                                        | Refreshes a pending invitation and returns `{ id, mail }`. Disabled email returns `503`. |
+| `role`   | `id`, `role`                                | Updates a pending or accepted role.                                                      |
+| `revoke` | `id`                                        | Removes a pending or accepted grant.                                                     |
+
+Use `type` for the action, for example `{ "type": "invite", "email": "reader@example.com", "role": "viewer" }`. The return value `mail` is `queued`, `limited`, `disabled` or `failed`. The link remains usable when email is unavailable. Only the matching verified account can review and accept an unexpired invitation.
+
+`POST /shared/:key` accepts `{ "type": "accept", "role": "viewer" }` with the offered role, `{ "type": "decline" }`, or `{ "type": "edit", "command": … }`. Success returns `{ "ok": true }`. Guest editors can issue `list.create`, `list.update`, `card.create` without an assignee, `card.move` and `card.update` limited to `title`, `completed`, `dueDate` and `checklist`. The room rejects disallowed commands and rechecks the grant. Guest responses omit the workspace event.
+
+Published links and guest links use separate UUIDs. For either media route, `:file` is `cover` or a photo UUID. Each read checks the link and, for guest media, the accepted account. Missing or revoked links and unavailable media return `404`. The page and media responses use `no-store`.
 
 ### `GET /api/boards`
 
@@ -143,10 +164,12 @@ All commands are discriminated on `type` and validated with strict Zod objects, 
 
 | Command              | Fields                                                                                 |
 | -------------------- | -------------------------------------------------------------------------------------- |
+| `board.assign`       | `assigneeId` (organization member ID or `null` to clear)                               |
 | `board.rename`       | `title`                                                                                |
 | `board.design`       | at least one of `pattern`, `tone`, `cover`                                             |
 | `board.cover`        | one uploaded image in a multipart body                                                 |
 | `board.cover.remove` | —                                                                                      |
+| `board.publish`      | `enabled` boolean. Publishing assigns a public UUID. Disabling clears it.              |
 | `board.delete`       | —                                                                                      |
 | `list.create`        | `title`, `color`, optional `icon`                                                      |
 | `list.update`        | `id` and at least one of `title`, `color`, `icon`                                      |
@@ -172,6 +195,7 @@ Notes:
 - `assigneeId` is an organization membership ID of up to 128 characters. New assignments outside the team return `409`. Send `null` to clear an assignment.
 - To replace a cover, send a fresh UUID in `fields.photoCover` and upload the image under that UUID. Send `null` to remove the upload. Omitting the field preserves it.
 - `comment.create.author` is a display signature of 1–80 characters and defaults to the signed-in name. The server ignores any `author` supplied with a reaction and uses the authenticated membership ID for ownership.
+- Descriptions, comments and replies accept an inline node such as `{"type":"mention","attrs":{"memberId":"m1","name":"Sam"}}` inside a paragraph. The server checks the membership and display name against the board roster. Stale selections are stored as visible text. Search, public links and guest views use the text `@Sam` without a membership ID.
 - `comment.create.body` must contain visible text or an image.
 - `comment.create.parentId` must name a comment on the same card; anything else is `404`.
 - `comment.delete` requires the current membership to match the stored author ID. A mismatch or missing author ID returns `403`. The batch removes only that comment, clears its replies’ `parentId` and lowers `commentCount` by one.
@@ -213,6 +237,8 @@ wss://<host>/api/boards/<boardId>/live?since=<revision>
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `ping`                            | Heartbeat. Answered with `pong` by the runtime's auto-response, without waking the room.                    |
 | `{ "type": "chat", "text": "…" }` | A chat message of 1–500 characters. Fields fetched from the socket: the author is the authenticated member. |
+
+A chat frame can include `mentions`, an array of member IDs and zero-based UTF-16 ranges in the submitted text. For example, `{"type":"chat","text":"Hi @Sam","mentions":[{"memberId":"m1","start":3,"end":7}]}` selects the four characters from index 3 up to, but excluding, index 7. Ranges must be ordered and non-overlapping. The room verifies each selected name against current members with board access. Invalid mentions remain plain text. Delivered messages and history include the verified ranges adjusted for trimming.
 
 Any other inbound frame closes the socket with code `1008`. Board writes always go through the HTTP API, so the socket stays a broadcast channel and can hibernate. Chat is the one exception: the room rechecks the sender's membership, stamps the author from it, keeps the last 60 messages in its own storage and relays them. Messages are delivered to whoever is connected, so chat is a side channel rather than an audit log.
 
