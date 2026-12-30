@@ -1,0 +1,54 @@
+# Connecting a desktop agent to OpenBoard
+
+Start Agamemnon with the migrations applied. On a fresh checkout, run
+`go run . migrate` and then `go run . serve` from `oracle/agamemnon`.
+Start Odysseus with `bun run dev` from `oracle/odysseus`. The default development
+origins are http://localhost:8000 for the API and http://localhost:5173 for the UI.
+
+In **Settings → Connected agents**, copy the server URL into a desktop MCP
+client that supports Streamable HTTP, dynamic registration and OAuth with S256
+PKCE. The default endpoint is `http://localhost:8000/mcp`. Check that you
+started the connection and recognize the local callback. The app name is
+provided by the client. Choose a board and optionally allow edits. A second
+board requires a separate authorization.
+
+## Scope and activity
+
+- `board:read` offers `read_board`, `search_cards` and `read_card`.
+  Board and search pages have up to 50 cards. Use the returned nextOffset
+  as the next call's offset.
+- Request `board:read board:write` to offer edits. The user can still grant
+  read-only access. `create_card` and `move_card` require the current board
+  revision. `update_card` and `claim_card` require the current card version.
+  A claim assigns unclaimed work to the approving member. Review conflicts
+  before retrying. There are no tools to delete, share, comment or manage users.
+- A successful board tool call shows the latest activity for that connection
+  for 12 seconds. Human avatar counts stay independent. Repeated calls on one
+  grant share one indicator. Discovery, tool listing and ping do not access
+  board content or create presence.
+- Disconnecting in settings revokes both tokens and clears activity.
+  The approving user can review the last 20 changes across their current
+  memberships, including edits made before disconnection. Card names reflect
+  the current title. Attribution is stored until the board is deleted.
+
+## Server configuration
+
+Set `MCP_ORIGIN` to the API origin without a path. In production an empty
+value disables MCP. Use HTTPS outside local development. Set `FRONTEND_URL`
+to the browser origin if it differs. Route `/agents/authorize` and
+`/settings/agents` to the SPA. Route `/mcp`, `/oauth/*`, `/.well-known/oauth-*`
+and `/api/*` to Agamemnon. Keep authorization headers, OAuth request bodies
+and callback queries out of logs.
+
+The server accepts one exact HTTP loopback redirect URI with an explicit
+port per public client. Hosted callbacks and client secrets are unsupported.
+Include the complete MCP resource URL in authorization, token exchange
+and refresh requests. Authorization codes expire after 60 seconds, access
+tokens after 15 minutes and rotating refresh tokens after 30 days of
+inactivity. Reusing a spent refresh token revokes that connection.
+
+## Verification
+
+Run `go test ./...` in Agamemnon. With a dedicated test database and both
+origins configured, run `bun run test:e2e tests/e2e/agent-presence.spec.ts`
+in Odysseus. See [browser test setup](../tests/e2e/README.md).
