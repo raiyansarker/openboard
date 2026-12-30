@@ -10,6 +10,7 @@ import (
 	"app/workspace"
 
 	"go.laravel.com/db"
+	"go.laravel.com/str"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -41,7 +42,7 @@ const offers = `SELECT i.id,i.email,i.role,i.expires_at,o.name AS organization_n
 	JOIN organizations o ON o.id=i.organization_id
 	JOIN memberships issuer ON issuer.id=i.inviter_id AND issuer.role IN ('admin','owner')
 	JOIN users u ON u.id=issuer.user_id
-	WHERE i.expires_at>now()`
+	WHERE i.expires_at>CURRENT_TIMESTAMP`
 
 func Invitations(r *web.Request) *web.Response {
 	org := r.PathValue("organization")
@@ -80,11 +81,11 @@ func Invite(r *web.Request) *web.Response {
 		if exists {
 			return &web.Error{Status: 409, Message: "This person is already a member."}
 		}
-		if _, err = db.Exec(ctx, "DELETE FROM invitations WHERE organization_id=? AND expires_at<=now()", org); err != nil {
+		if _, err = db.Exec(ctx, "DELETE FROM invitations WHERE organization_id=? AND expires_at<=CURRENT_TIMESTAMP", org); err != nil {
 			return err
 		}
-		_, err = db.Exec(ctx, `INSERT INTO invitations(organization_id,inviter_id,email,role)
-			VALUES (?,?,?,?)`, org, actor.ID, input.Email, input.Role)
+		_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role)
+			VALUES (?,?,?,?,?)`, str.ULID(), org, actor.ID, input.Email, input.Role)
 		if db.IsUniqueViolation(err) {
 			return &web.Error{Status: 409, Message: "An invitation is already pending for this email."}
 		}
@@ -119,32 +120,29 @@ func respond(r *web.Request, accept bool) *web.Response {
 	user := models.CurrentUser(r).ID
 	id := r.PathValue("invitation")
 	err := db.Transaction(r, func(ctx context.Context) error {
-		// Acquire the same organization lock as revocations and role changes.
-		// A forwarded link must not identify the team to a different account.
-		org, err := db.SelectOne[string](ctx, `SELECT o.id FROM organizations o
-			JOIN invitations i ON i.organization_id=o.id
-			JOIN users u ON lower(u.email)=i.email
-			WHERE i.id=? AND u.id=? AND u.email_verified_at IS NOT NULL
-			FOR UPDATE OF o`, id, user)
-		if err != nil {
-			return err
+		// Claim the invitation once, only for the verified recipient
+		// while the inviter is still a manager. A failed join rolls back.
+		type grant struct {
+			OrganizationID string
+			Role           models.Role
 		}
-
-		// Consume once, rechecking both parties after the lock. A failed join rolls back the deletion.
-		role, err := db.SelectOne[models.Role](ctx, `DELETE FROM invitations i USING memberships issuer, users recipient
-			WHERE i.id=? AND i.organization_id=? AND i.expires_at>clock_timestamp()
-			AND issuer.id=i.inviter_id AND issuer.role IN ('admin','owner')
-			AND recipient.id=? AND lower(recipient.email)=i.email AND recipient.email_verified_at IS NOT NULL
-			RETURNING i.role`, id, org, user)
+		offer, err := db.SelectOne[grant](ctx, `DELETE FROM invitations
+            WHERE id=? AND expires_at>CURRENT_TIMESTAMP
+            AND email=(SELECT lower(email) FROM users WHERE id=? AND email_verified_at IS NOT NULL)
+            AND EXISTS (
+                SELECT 1 FROM memberships WHERE id=invitations.inviter_id
+                AND organization_id=invitations.organization_id AND role IN ('admin','owner')
+            )
+            RETURNING organization_id,role`, id, user)
 		if err != nil || !accept {
 			return err
 		}
 		// A stale offer must never promote or demote an existing member.
-		if _, err = db.Exec(ctx, `INSERT INTO memberships(organization_id,user_id,role)
-			VALUES (?,?,?) ON CONFLICT (user_id,organization_id) DO NOTHING`, org, user, role); err != nil {
+		if _, err = db.Exec(ctx, `INSERT INTO memberships(id,organization_id,user_id,role)
+            VALUES (?,?,?,?) ON CONFLICT(user_id,organization_id) DO NOTHING`, str.ULID(), offer.OrganizationID, user, offer.Role); err != nil {
 			return err
 		}
-		return workspace.Activate(ctx, r, org)
+		return workspace.Activate(ctx, r, offer.OrganizationID)
 	})
 	if err != nil {
 		return web.Fail(err)

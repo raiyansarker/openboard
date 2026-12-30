@@ -9,6 +9,7 @@ import (
 	"app/services"
 	"app/workspace"
 	"go.laravel.com/db"
+	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
 
@@ -66,10 +67,12 @@ func Switch(r *web.Request) *web.Response {
 func activate(r *web.Request, id, title string) *web.Response {
 	err := db.Transaction(r, func(ctx context.Context) error {
 		if id == "" {
-			var err error
-			id, err = db.SelectOne[string](ctx, `WITH team AS (INSERT INTO organizations(name) VALUES (?) RETURNING id)
-			INSERT INTO memberships (user_id,organization_id,role)
-			SELECT ?,id,'owner' FROM team RETURNING organization_id`, title, models.CurrentUser(r).ID)
+			id = str.ULID()
+			if _, err := db.Exec(ctx, "INSERT INTO organizations(id,name) VALUES (?,?)", id, title); err != nil {
+				return err
+			}
+			_, err := db.Exec(ctx, `INSERT INTO memberships(id,user_id,organization_id,role)
+                VALUES (?,?,?,'owner')`, str.ULID(), models.CurrentUser(r).ID, id)
 			if err != nil {
 				return err
 			}

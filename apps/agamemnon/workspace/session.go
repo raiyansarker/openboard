@@ -16,14 +16,14 @@ import (
 const Current = `SELECT m.id, m.organization_id, m.role, m.user_id, s.last_activity
   FROM sessions s JOIN memberships m ON m.user_id=s.user_id
   WHERE s.id=? AND s.user_id=?
-  ORDER BY (m.id=s.active_membership_id) DESC NULLS LAST, m.joined_at, m.id
+  ORDER BY (m.id=s.active_membership_id) DESC, m.joined_at, m.id
   LIMIT 1`
 
 // Activate must run in the transaction that grants or checks the membership.
 func Activate(ctx context.Context, r *web.Request, orgID string) error {
-	_, err := db.SelectOne[string](ctx, `UPDATE sessions s SET active_membership_id=m.id
-		FROM memberships m
+	_, err := db.SelectOne[string](ctx, `UPDATE sessions AS s SET active_membership_id=m.id
+		FROM memberships AS m
 		WHERE s.id=? AND s.user_id=? AND m.user_id=s.user_id AND m.organization_id=?
-		RETURNING m.id`, r.Session().ID(), models.CurrentUser(r).ID, orgID)
+		RETURNING active_membership_id`, r.Session().ID(), models.CurrentUser(r).ID, orgID)
 	return err
 }
