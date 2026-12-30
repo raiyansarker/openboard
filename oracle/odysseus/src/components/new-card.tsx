@@ -66,7 +66,13 @@ export default function NewCard({ listId }: { listId?: string }) {
     void run(async () => {
       const file = photo && { id: newId(), file: await preparePhoto(photo) }
       const { change } = await submit(
-        { type: 'card.create', listId: list.id, title, ...options },
+        {
+          type: 'card.create',
+          listId: list.id,
+          title,
+          ...options,
+          ...(file ? { photoCover: file.id } : {}),
+        },
         file ? [file] : undefined,
       )
       setFilter(noFilter)

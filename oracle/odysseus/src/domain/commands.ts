@@ -94,6 +94,8 @@ export const boardCommand = z.discriminatedUnion('type', [
     title: cardTitle,
     labels: cardFields.shape.labels.optional(),
     cover: cardFields.shape.cover.optional(),
+    // The cover photo arrives as a file beside the command, and this names it.
+    photoCover: cardFields.shape.photoCover.optional(),
     dueDate: cardFields.shape.dueDate.optional(),
     assigneeId: cardFields.shape.assigneeId.optional(),
   }),

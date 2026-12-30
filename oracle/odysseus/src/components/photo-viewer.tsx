@@ -179,7 +179,6 @@ function PhotoViewer({
             onClick={(event) => (event.detail ? zoom(event.clientX, event.clientY) : zoom())}
           >
             <img
-              crossOrigin="use-credentials"
               ref={image}
               key={picture.src}
               className="m-auto shrink-0 rounded-lg select-none"

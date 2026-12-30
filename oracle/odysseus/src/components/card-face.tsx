@@ -116,7 +116,6 @@ export function CardFace({
     <>
       {photoCover ? (
         <img
-          crossOrigin="use-credentials"
           className="pointer-events-none mx-1.5 mt-1.5 aspect-[2.55] w-[calc(100%-0.75rem)] rounded-[10px] object-cover"
           draggable={false}
           src={

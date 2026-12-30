@@ -272,7 +272,6 @@ export function SharedBoard({
             <div className="space-y-4 text-sm wrap-anywhere">
               {(current.photoCover || current.cover) && (
                 <img
-                  crossOrigin="use-credentials"
                   className="max-h-64 w-full rounded-xl object-contain"
                   alt=""
                   src={

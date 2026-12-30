@@ -1,5 +1,5 @@
 import { fromPlainText } from '../../src/domain/rich-text'
-import { apiGet, apiPost, expect, required, test } from './fixtures'
+import { apiGet, apiPost, expect, memberId, required, test } from './fixtures'
 
 test('profile photos identify comment authors even without assignments, then follow assignment', async ({
   change,
@@ -15,18 +15,21 @@ test('profile photos identify comment authors even without assignments, then fol
   })
   if (result.kind !== 'card.put') throw new Error('Expected a new card')
   const cardId = result.card.id
+  // The author is the person signed in, and the server reads it from the
+  // session rather than the command.
   const comment = {
     type: 'comment.create',
     cardId,
-    author: 'Design desk',
     body: fromPlainText('Looks good.'),
-  } as const
-  const forged = await apiPost(request, url, { data: { ...comment, memberId: 'peer' } })
+  }
+  const forged = await apiPost(request, url, {
+    data: { ...comment, memberId: memberId('peer') },
+  })
   expect(forged.status()).toBe(400)
   await change(comment)
   const response = await apiGet(request, `${url}/cards/${cardId}/comments`)
   expect(await response.json()).toMatchObject({
-    items: [{ author: 'Design desk', memberId: 'member' }],
+    items: [{ author: 'Robin', memberId: memberId('member') }],
   })
 
   await page.goto(`/b/${initial.board.id}`)
