@@ -7,17 +7,16 @@ import (
 
 	"app/models"
 	"app/workspace"
-	"github.com/google/uuid"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
 
 type Organization struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Role     string `json:"role"`
-	MemberID string `json:"memberId"`
-	Active   bool   `json:"active"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Role     models.Role `json:"role"`
+	MemberID string      `json:"memberId"`
+	Active   bool        `json:"active"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -60,9 +59,6 @@ func Store(r *web.Request) *web.Response {
 
 func Switch(r *web.Request) *web.Response {
 	id := r.PathValue("organization")
-	if uuid.Validate(id) != nil {
-		return web.Abort(404)
-	}
 	return activate(r, id, "")
 }
 
@@ -86,18 +82,15 @@ func activate(r *web.Request, id, title string) *web.Response {
 }
 
 func Rename(r *web.Request) *web.Response {
-	id := r.PathValue("organization")
-	if uuid.Validate(id) != nil {
-		return web.Abort(404)
-	}
 	title, failure := name(r)
 	if failure != nil {
 		return failure
 	}
-	_, err := db.SelectOne[string](r, `UPDATE organizations SET name=? WHERE id=? AND EXISTS (
- SELECT 1 FROM memberships WHERE organization_id=organizations.id AND user_id=? AND role IN ('owner','admin')) RETURNING name`, title, id, models.CurrentUser(r).ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	return web.NoContent()
+	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
+		if !actor.Role.Manager() {
+			return &web.Error{Status: 403, Message: "Only managers can rename an organization."}
+		}
+		_, err := db.Exec(ctx, "UPDATE organizations SET name=? WHERE id=?", title, org)
+		return err
+	})
 }
