@@ -131,7 +131,11 @@ func sharedComments(ctx context.Context, r *web.Request, board Board) (sharedPag
 	items := make([]sharedComment, len(page.Items))
 	for i, c := range page.Items {
 		c.Body.V.retainMentions(nil)
-		items[i] = sharedComment{ID: c.ID, ParentID: c.ParentID, Author: c.Author, Body: c.Body, Revision: c.Revision, CreatedAt: c.CreatedAt}
+		author := c.Author
+		if c.Agent != nil {
+			author += " (via AI)"
+		}
+		items[i] = sharedComment{ID: c.ID, ParentID: c.ParentID, Author: author, Body: c.Body, Revision: c.Revision, CreatedAt: c.CreatedAt}
 	}
 	return sharedPage{Items: items, More: page.More}, nil
 }

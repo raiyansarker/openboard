@@ -34,7 +34,10 @@ func TestMCPDelegation(t *testing.T) {
 	owner.GetJSON(path).AssertOK()
 	decision := payload{"approve": true, "boardId": board.Board.ID, "scope": "board:read board:write"}
 	owner.PostJSON(path, decision).AssertStatus(400)
-	params.Set("scope", "board:read board:write")
+	decision["scope"] = "board:read board:comment"
+	owner.PostJSON(path, decision).AssertStatus(400)
+	decision["scope"] = "board:read board:write board:comment"
+	params.Set("scope", "board:comment board:read board:write")
 	path = "/api/agents/authorize?" + params.Encode()
 	denied := owner.PostJSON(path, payload{"approve": false}).AssertOK().JSON[map[string]string]()
 	if !strings.Contains(denied["redirect"], "error=access_denied") {
@@ -49,10 +52,14 @@ func TestMCPDelegation(t *testing.T) {
 	agent.Post("/oauth/token", form).AssertStatus(400)
 	form.Set("code_verifier", verifier)
 	type tokens struct {
+		Scope   string `json:"scope"`
 		Access  string `json:"access_token"`
 		Refresh string `json:"refresh_token"`
 	}
 	token := agent.Post("/oauth/token", form).AssertOK().JSON[tokens]()
+	if token.Scope != decision["scope"] {
+		t.Fatal("missing authorized scope")
+	}
 	agent.Post("/oauth/token", form).AssertStatus(400)
 	grants := owner.GetJSON("/api/agents").AssertOK().JSON[struct {
 		Grants []struct {
@@ -82,8 +89,14 @@ func TestMCPDelegation(t *testing.T) {
 		t.Fatalf("missing attribution %v", err)
 	}
 	refresh := url.Values{"client_id": {id}, "resource": {base + "/mcp"}, "grant_type": {"refresh_token"}, "refresh_token": {token.Refresh}}
+	refresh.Set("scope", "board:read board:admin")
+	agent.Post("/oauth/token", refresh).AssertStatus(400)
+	refresh.Set("scope", "board:write board:comment board:read")
 	fresh := agent.Post("/oauth/token", refresh).AssertOK().JSON[tokens]()
 	client.PostJSON("/mcp", msg).AssertStatus(401)
+	if fresh.Scope != token.Scope {
+		t.Fatal("refresh changed permissions")
+	}
 	newer := agent.WithToken(fresh.Access).WithHeader("Mcp-Session-Id", key)
 	msg["method"] = "ping"
 	newer.PostJSON("/mcp", msg).AssertOK()

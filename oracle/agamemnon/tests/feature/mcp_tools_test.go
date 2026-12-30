@@ -34,7 +34,7 @@ func TestMCPBoardTools(t *testing.T) {
 		var res boards.AgentResult
 		err = db.Transaction(client.Context(), func(ctx context.Context) error {
 			var e error
-			res, e = boards.RunAgentTool(ctx, member, view.Board.ID, name, args, write)
+			res, e = boards.RunAgentTool(ctx, member, view.Board.ID, name, args, boards.AgentPermissions{Edit: write})
 			return e
 		})
 		if (err == nil) != wantOK {
@@ -43,7 +43,7 @@ func TestMCPBoardTools(t *testing.T) {
 		return res
 	}
 
-	if len(boards.AgentTools(false)) != 4 || len(boards.AgentTools(true)) != 8 {
+	if len(boards.AgentTools(boards.AgentPermissions{})) != 4 || len(boards.AgentTools(boards.AgentPermissions{Edit: true})) != 8 {
 		t.Fatal("unexpected tools for grant")
 	}
 	call(other.MemberID, "read_board", payload{}, false, false)
@@ -118,7 +118,7 @@ func TestMCPAvailableWork(t *testing.T) {
 	read := func(offset int) []boards.Card {
 		t.Helper()
 		data, _ := json.Marshal(payload{"offset": offset})
-		result, err := boards.RunAgentTool(c.Context(), team.MemberID, board.Board.ID, "find_available_work", data, false)
+		result, err := boards.RunAgentTool(c.Context(), team.MemberID, board.Board.ID, "find_available_work", data, boards.AgentPermissions{})
 		if err != nil || result.Action != "viewing" {
 			t.Fatalf("discovery failed %v", err)
 		}
@@ -138,7 +138,7 @@ func TestMCPAvailableWork(t *testing.T) {
 	claim := func(id string, version int) error {
 		data, _ := json.Marshal(payload{"id": id, "version": version})
 		return db.Transaction(c.Context(), func(ctx context.Context) error {
-			_, err := boards.RunAgentTool(ctx, team.MemberID, board.Board.ID, "claim_card", data, true)
+			_, err := boards.RunAgentTool(ctx, team.MemberID, board.Board.ID, "claim_card", data, boards.AgentPermissions{Edit: true})
 			return err
 		})
 	}

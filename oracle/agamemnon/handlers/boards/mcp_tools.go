@@ -22,6 +22,8 @@ type AgentResult struct {
 	CardID string
 }
 
+type AgentPermissions struct{ Edit, Comment bool }
+
 type schema = map[string]any
 
 func toolObject(fields schema, required ...string) schema {
@@ -34,7 +36,7 @@ func toolObject(fields schema, required ...string) schema {
 
 // AgentTools only advertises actions covered by this grant. Tool arguments
 // never include an actor or board selector.
-func AgentTools(write bool) []map[string]any {
+func AgentTools(permissions AgentPermissions) []map[string]any {
 	var tools []schema
 	add := func(name, description string, input schema, read bool) {
 		tools = append(tools, schema{
@@ -55,7 +57,12 @@ func AgentTools(write bool) []map[string]any {
 		toolObject(schema{"query": text, "offset": nonnegative}, "query"), true)
 	add("read_card", "Read a card including its version, description, assignee and checklist.",
 		toolObject(schema{"id": id}, "id"), true)
-	if !write {
+	if permissions.Comment {
+		message := schema{"type": "string", "minLength": 1, "maxLength": 4000}
+		add("post_comment", "Post a plain text comment visible to board readers. Use the current board revision and check the discussion before retrying.", toolObject(schema{"id": id, "revision": nonnegative, "text": message}, "id", "revision", "text"), false)
+		add("post_handoff", "Post a structured handoff as a comment. Naming the next owner does not assign or notify them.", toolObject(schema{"id": id, "revision": nonnegative, "completed": text, "verification": text, "risks": text, "nextOwner": text, "nextStep": text}, "id", "revision", "completed", "verification", "risks", "nextOwner", "nextStep"), false)
+	}
+	if !permissions.Edit {
 		return tools
 	}
 
@@ -86,7 +93,7 @@ func AgentTools(write bool) []map[string]any {
 
 // RunAgentTool runs in the transaction that verified the grant. The member
 // supplied by that grant is independent of any browser cookies on the request.
-func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json.RawMessage, write bool) (AgentResult, error) {
+func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json.RawMessage, permissions AgentPermissions) (AgentResult, error) {
 	board, err := db.SelectOne[Board](ctx, `SELECT b.*,m.id AS member_id,m.user_id AS viewer_id,m.role
         FROM boards b JOIN memberships m ON m.organization_id=b.organization_id WHERE m.id=? AND b.id=?`, memberID, boardID)
 	if err != nil {
@@ -124,8 +131,14 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 		card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", board.ID, id)
 		return AgentResult{Value: card, Action: "viewing", CardID: id}, err
 	}
-	if !write {
-		return AgentResult{}, web.Errorf(403, "This connection has read-only access.")
+	if name == "post_comment" || name == "post_handoff" {
+		if !permissions.Comment {
+			return AgentResult{}, web.Errorf(403, "Comment access is required.")
+		}
+		return postAgentComment(ctx, board, name, input)
+	}
+	if !permissions.Edit {
+		return AgentResult{}, web.Errorf(403, "Card edit access is required.")
 	}
 	cmd, err := agentCommand(ctx, board, name, input)
 	if err != nil {

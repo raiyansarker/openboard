@@ -20,6 +20,7 @@ type grant struct {
 	Client     string `json:"client"`
 	BoardID    string `json:"boardId"`
 	Title      string `json:"title"`
+	CanComment bool   `json:"-"`
 	Scope      string `json:"scope"`
 	LastUsedAt *int64 `json:"lastUsedAt"`
 	ExpiresAt  int64  `json:"expiresAt"`
@@ -35,9 +36,14 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.expires_at,g.last_used_at FROM mcp_grants g JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
+	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.can_comment,g.expires_at,g.last_used_at FROM mcp_grants g JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
 	if err != nil {
 		return web.Fail(err)
+	}
+	for i := range grants {
+		if grants[i].CanComment {
+			grants[i].Scope += " " + commentScope
+		}
 	}
 	if boards == nil {
 		boards = []choice{}
@@ -86,6 +92,9 @@ func Revoke(r *web.Request) *web.Response {
 	return web.NoContent()
 }
 
+// The original scope column is constrained to the two initial access levels.
+const grantedScope = `scope || CASE WHEN can_comment=1 THEN ' board:comment' ELSE '' END`
+
 var verifier = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
 // Both redemption and rotation replace credentials atomically. A spent
@@ -132,8 +141,8 @@ func Token(r *web.Request) *web.Response {
 			if !db.IsNotFound(err) {
 				return err
 			}
-			condition = "refresh_hash=? AND (?='' OR scope=?)"
-			args = append(args, hash, p.Get("scope"), p.Get("scope"))
+			condition = "refresh_hash=? AND (?='' OR (" + grantedScope + ")=?)"
+			args = append(args, hash, p.Get("scope"), normalizeScope(p.Get("scope")))
 			if _, err = db.Exec(ctx, `INSERT INTO mcp_used_refresh(hash,grant_id) SELECT refresh_hash,id FROM mcp_grants WHERE refresh_hash=?`, hash); err != nil {
 				return err
 			}
@@ -146,7 +155,7 @@ func Token(r *web.Request) *web.Response {
  WHERE client_id=? AND resource=? AND expires_at>unixepoch() AND EXISTS(
  SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN boards b ON b.organization_id=m.organization_id
  WHERE m.id=mcp_grants.member_id AND b.id=mcp_grants.board_id AND u.email=mcp_grants.email)
- AND `+condition+" RETURNING scope", args...)
+ AND `+condition+" RETURNING "+grantedScope, args...)
 		return err
 	})
 	if reused != "" && err == nil {

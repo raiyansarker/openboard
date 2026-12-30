@@ -81,7 +81,7 @@ func Call(r *web.Request) *web.Response {
 	var updated bool
 	err := db.Transaction(r, func(ctx context.Context) error {
 		var err error
-		g, err = db.SelectOne[grant](ctx, `SELECT g.id,g.client,g.member_id,g.board_id,g.scope FROM mcp_grants g
+		g, err = db.SelectOne[grant](ctx, `SELECT g.id,g.client,g.member_id,g.board_id,g.scope,g.can_comment FROM mcp_grants g
  JOIN memberships m ON m.id=g.member_id JOIN users u ON u.id=m.user_id AND u.email=g.email
  JOIN boards b ON b.id=g.board_id AND b.organization_id=m.organization_id
  WHERE g.access_hash=? AND g.access_until>unixepoch() AND g.expires_at>unixepoch() AND g.resource=?`, digest(parts[1]), base+"/mcp")
@@ -126,7 +126,7 @@ func Call(r *web.Request) *web.Response {
 			response = rpc{}.fail(-32600, "Invalid request id")
 			return nil
 		}
-		write := g.Scope == edit
+		permissions := boards.AgentPermissions{Edit: g.Scope == edit, Comment: g.CanComment}
 		switch q.Method {
 		case "initialize":
 			if session != "" {
@@ -148,9 +148,9 @@ func Call(r *web.Request) *web.Response {
 		case "ping":
 			response = q.result(object{})
 		case "tools/list":
-			response = q.result(object{"tools": boards.AgentTools(write)})
+			response = q.result(object{"tools": boards.AgentTools(permissions)})
 		case "tools/call":
-			result, err := boards.RunAgentTool(ctx, g.MemberID, g.BoardID, q.Params.Name, q.Params.Arguments, write)
+			result, err := boards.RunAgentTool(ctx, g.MemberID, g.BoardID, q.Params.Name, q.Params.Arguments, permissions)
 			if err != nil {
 				return err
 			}

@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"app/models"
@@ -21,7 +22,33 @@ import (
 type object = map[string]any
 
 const read = "board:read"
-const edit = read + " board:write"
+const writeScope = "board:write"
+const commentScope = "board:comment"
+const edit = read + " " + writeScope
+
+var supportedScopes = []string{read, writeScope, commentScope}
+
+// Canonical order keeps consent, token responses and refresh requests consistent.
+func normalizeScope(raw string) string {
+	fields := strings.Fields(raw)
+	if !slices.Contains(fields, read) {
+		return ""
+	}
+	var result []string
+	for _, permission := range supportedScopes {
+		if slices.Contains(fields, permission) {
+			result = append(result, permission)
+		}
+	}
+	if len(result) != len(fields) {
+		return ""
+	}
+	return strings.Join(result, " ")
+}
+
+func permits(scope, permission string) bool {
+	return slices.Contains(strings.Fields(scope), permission)
+}
 
 func origin(r *web.Request) string {
 	raw := services.From(r).MCPOrigin
@@ -45,7 +72,7 @@ func Resource(r *web.Request) *web.Response {
 	if base == "" {
 		return failure(404, "disabled")
 	}
-	return web.JSON(object{"resource": base + "/mcp", "authorization_servers": []string{base}, "scopes_supported": strings.Fields(edit), "bearer_methods_supported": []string{"header"}})
+	return web.JSON(object{"resource": base + "/mcp", "authorization_servers": []string{base}, "scopes_supported": supportedScopes, "bearer_methods_supported": []string{"header"}})
 }
 
 func Metadata(r *web.Request) *web.Response {
@@ -66,7 +93,7 @@ func Metadata(r *web.Request) *web.Response {
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
 		"token_endpoint_auth_methods_supported": []string{"none"},
-		"scopes_supported":                      strings.Fields(edit),
+		"scopes_supported":                      supportedScopes,
 	})
 }
 
@@ -135,11 +162,9 @@ func parse(r *web.Request) (request, bool) {
 	if a.Scope == "" {
 		a.Scope = read
 	}
-	if a.Scope == "board:write board:read" {
-		a.Scope = edit
-	}
+	a.Scope = normalizeScope(a.Scope)
 	b, err := base64.RawURLEncoding.Strict().DecodeString(a.challenge)
-	if err != nil || len(b) != 32 || len(a.challenge) != 43 || q.Get("code_challenge_method") != "S256" || q.Get("response_type") != "code" || a.resource != origin(r)+"/mcp" || (a.Scope != read && a.Scope != edit) {
+	if err != nil || len(b) != 32 || len(a.challenge) != 43 || q.Get("code_challenge_method") != "S256" || q.Get("response_type") != "code" || a.resource != origin(r)+"/mcp" || a.Scope == "" {
 		return request{}, false
 	}
 	a.Client, err = db.SelectOne[string](r, "SELECT name FROM mcp_clients WHERE id=? AND redirect_uri=?", a.id, a.Redirect)
@@ -174,8 +199,13 @@ func Authorize(r *web.Request) *web.Response {
 	if !in.Approve {
 		params.Set("error", "access_denied")
 	} else {
-		if in.Scope != read && in.Scope != a.Scope {
+		in.Scope = normalizeScope(in.Scope)
+		if in.Scope == "" || (permits(in.Scope, writeScope) && !permits(a.Scope, writeScope)) || (permits(in.Scope, commentScope) && !permits(a.Scope, commentScope)) {
 			return failure(400, "invalid_scope")
+		}
+		baseScope := read
+		if permits(in.Scope, writeScope) {
+			baseScope = edit
 		}
 		code := secret()
 		user := models.CurrentUser(r)
@@ -183,9 +213,9 @@ func Authorize(r *web.Request) *web.Response {
 			if _, err := db.Exec(ctx, "DELETE FROM mcp_grants WHERE expires_at<=unixepoch()"); err != nil {
 				return err
 			}
-			_, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grants(id,member_id,board_id,client_id,client,email,scope,expires_at,resource,code_hash,challenge,redirect_uri)
- SELECT ?,m.id,b.id,?,?,?,?,unixepoch()+60,?,?,?,? FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id WHERE b.id=? RETURNING id`,
-				str.ULID(), a.id, a.Client, user.Email, in.Scope, a.resource, digest(code), a.challenge, a.Redirect, user.ID, workspace.Active(r), in.BoardID)
+			_, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grants(id,member_id,board_id,client_id,client,email,scope,can_comment,expires_at,resource,code_hash,challenge,redirect_uri)
+ SELECT ?,m.id,b.id,?,?,?,?,?,unixepoch()+60,?,?,?,? FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id WHERE b.id=? RETURNING id`,
+				str.ULID(), a.id, a.Client, user.Email, baseScope, permits(in.Scope, commentScope), a.resource, digest(code), a.challenge, a.Redirect, user.ID, workspace.Active(r), in.BoardID)
 			return err
 		})
 		if db.IsNotFound(err) {

@@ -25,6 +25,7 @@ type Reaction struct {
 }
 
 type Comment struct {
+	Agent     *string              `json:"agent,omitempty"`
 	ID        string               `json:"id"`
 	CardID    string               `json:"cardId"`
 	Author    string               `json:"author"`
@@ -97,10 +98,12 @@ func readComments(ctx context.Context, board Board, cardID string, before *int64
 	if before != nil {
 		cursor = *before
 	}
-	comments, err := db.Select[Comment](ctx, `SELECT c.*,
+	comments, err := db.Select[Comment](ctx, `SELECT c.*,a.client AS agent,
         (SELECT json_group_array(json_object('memberId',r.member_id,'author',r.author,'emoji',r.emoji) ORDER BY r.id)
         FROM comment_reactions r WHERE r.comment_id=c.id) AS reactions
-        FROM comments c WHERE c.card_id=? AND c.revision<? ORDER BY c.revision DESC LIMIT ?`, cardID, cursor, size+1)
+        FROM comments c LEFT JOIN mcp_changes a ON a.board_id=? AND a.revision=c.revision
+          AND a.card_id=c.card_id AND a.tool IN ('post_comment','post_handoff')
+        WHERE c.card_id=? AND c.revision<? ORDER BY c.revision DESC LIMIT ?`, board.ID, cardID, cursor, size+1)
 	if err != nil {
 		return CommentPage{}, err
 	}
