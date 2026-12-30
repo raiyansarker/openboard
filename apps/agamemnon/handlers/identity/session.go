@@ -1,0 +1,93 @@
+package identity
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"strings"
+
+	"app/models"
+	"go.laravel.com/auth"
+	"go.laravel.com/auth/social"
+	"go.laravel.com/config"
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+)
+
+func Providers(r *web.Request) *web.Response {
+	cfg := config.From(r).Social
+	names := []string{}
+	for _, p := range []struct {
+		name   string
+		client *config.OAuthClient
+	}{{"google", cfg.Google}, {"github", cfg.GitHub}} {
+		if p.client != nil && p.client.ClientID != "" && p.client.ClientSecret != "" {
+			names = append(names, p.name)
+		}
+	}
+	return web.JSON(names)
+}
+
+func Redirect(r *web.Request) *web.Response {
+	provider := social.Provider(r.PathValue("provider"))
+	if provider != social.Google && provider != social.GitHub {
+		return web.Abort(404)
+	}
+	return social.Redirect(r, provider)
+}
+
+func Callback(r *web.Request) *web.Response {
+	provider := social.Provider(r.PathValue("provider"))
+	if provider != social.Google && provider != social.GitHub {
+		return web.Abort(404)
+	}
+	profile, err := social.User(r, provider)
+	if err != nil || profile.ID == "" {
+		return web.Redirect("/?login=failed")
+	}
+	email := strings.ToLower(strings.TrimSpace(profile.VerifiedEmail()))
+	if email == "" {
+		return web.Redirect("/?login=unverified")
+	}
+	var user models.User
+	err = db.Transaction(r, func(ctx context.Context) error {
+		var err error
+		user, err = db.SelectOne[models.User](ctx, `SELECT u.* FROM users u JOIN accounts a ON a.user_id=u.id
+ WHERE a.provider=? AND a.subject=?`, string(provider), profile.ID)
+		var missing *db.NotFoundError
+		if !errors.As(err, &missing) {
+			return err
+		}
+		// An email match alone must never grant access to an existing account.
+		user, err = db.SelectOne[models.User](ctx, `INSERT INTO users(name,email,password,email_verified_at,created_at,updated_at)
+ VALUES (?,?,'',now(),now(),now()) ON CONFLICT(email) DO NOTHING RETURNING *`, cmp.Or(profile.Name, profile.Nickname, email), email)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, "INSERT INTO accounts(provider,subject,user_id) VALUES (?,?,?)", string(provider), profile.ID, user.ID)
+		return err
+	})
+	var missing *db.NotFoundError
+	if errors.As(err, &missing) {
+		return web.Redirect("/?login=existing")
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Login(r, &user, false); err != nil {
+		return web.Fail(err)
+	}
+	return web.Redirect("/")
+}
+
+func Show(r *web.Request) *web.Response {
+	user := models.CurrentUser(r)
+	return web.JSON(map[string]any{"id": user.AuthIdentifier(), "name": user.Name, "email": user.Email}).WithHeader("Cache-Control", "no-store")
+}
+
+func Logout(r *web.Request) *web.Response {
+	if err := auth.LogoutCurrentDevice(r); err != nil {
+		return web.Fail(err)
+	}
+	return web.NoContent()
+}
