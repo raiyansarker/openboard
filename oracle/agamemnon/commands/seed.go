@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"go.laravel.com/config"
 	"go.laravel.com/console"
@@ -92,6 +93,7 @@ func (*Seed) Run(ctx context.Context, c *console.Console) error {
 		// keep an owner, so a wipe would trip that guard on its own fixture data.
 		// Re-running therefore refreshes the fixtures instead of rebuilding them.
 		teams := map[string]string{}
+		slugOf := map[string]string{}
 		for _, team := range seedTeams {
 			stored, err := db.SelectOne[string](ctx, `INSERT INTO organizations(id,name,slug) VALUES (?,?,?)
                 ON CONFLICT(slug) DO UPDATE SET name=excluded.name RETURNING id`,
@@ -100,6 +102,37 @@ func (*Seed) Run(ctx context.Context, c *console.Console) error {
 				return err
 			}
 			teams[team.slug] = stored
+			slugOf[stored] = team.slug
+		}
+		// Specs act on the fixture world and expect to find it as they left it,
+		// so each run puts back what they change: a membership a spec added, an
+		// invitation still waiting, a guest grant on a fixture board.
+		seedIDs := make([]any, 0, len(slugOf))
+		for id := range slugOf {
+			seedIDs = append(seedIDs, id)
+		}
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(seedIDs)), ",")
+		reset := func(user, email string, allowed map[string]string) error {
+			held, err := db.Select[string](ctx, "SELECT organization_id FROM memberships WHERE user_id=?", user)
+			if err != nil {
+				return err
+			}
+			for _, org := range held {
+				if slug, ok := slugOf[org]; ok {
+					if _, keep := allowed[slug]; !keep {
+						if _, err := db.Exec(ctx, "DELETE FROM memberships WHERE user_id=? AND organization_id=?", user, org); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			args := append([]any{email}, seedIDs...)
+			if _, err := db.Exec(ctx, "DELETE FROM invitations WHERE email=? AND organization_id IN ("+marks+")", args...); err != nil {
+				return err
+			}
+			_, err = db.Exec(ctx, `DELETE FROM board_guests WHERE email=? AND board_id IN (
+                SELECT id FROM boards WHERE organization_id IN (`+marks+`))`, args...)
+			return err
 		}
 		for key, person := range seedPeople {
 			email := key + "@example.com"
@@ -117,6 +150,9 @@ func (*Seed) Run(ctx context.Context, c *console.Console) error {
                     email_verified_at=excluded.email_verified_at RETURNING id`,
 				str.ULID(), person.name, email, "/covers/"+picture+".svg")
 			if err != nil {
+				return err
+			}
+			if err := reset(user, email, person.teams); err != nil {
 				return err
 			}
 			for slug, role := range person.teams {

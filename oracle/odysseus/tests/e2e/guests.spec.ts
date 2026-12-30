@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { apiGet, apiPost, create, expect, required, state, test } from './fixtures'
+import { apiGet, apiPost, create, expect, required, state, teamId, test } from './fixtures'
 
 async function invite(request: APIRequestContext, url: string, email: string, role = 'viewer') {
   const result = await apiPost(request, url + '/guests', {
@@ -61,23 +61,25 @@ test('only the verified recipient can review and accept a private board invitati
     ).toBe(200)
     const id = await invite(request, url, ' Visitor@Example.com ')
     const path = '/shared/' + id
-    const media = '/shared-media/' + id + '/cover'
+    // The page route and the API differ by the prefix: the dev server serves
+    // only the app, and every API call names its origin and its path.
+    const apiPath = '/api/shared/' + id
+    const media = '/api/shared/' + id + '/media/cover'
     const accept = { type: 'accept', role: 'viewer' }
     const anon = await signedOut.newPage()
     await anon.goto(path)
     expect(new URL(anon.url()).searchParams.get('next')).toBe(path)
     await expect(anon.getByText('Sign in with the email address on your invitation.')).toBeVisible()
-    expect((await apiPost(signedOut.request, path, { data: accept })).status()).toBe(401)
-    expect((await apiGet(request, path)).status()).toBe(404)
-    expect((await apiPost(request, path, { data: accept })).status()).toBe(404)
+    expect((await apiPost(signedOut.request, apiPath, { data: accept })).status()).toBe(401)
+    expect((await apiGet(request, apiPath)).status()).toBe(404)
+    expect((await apiPost(request, apiPath, { data: accept })).status()).toBe(404)
     const unverifiedId = await invite(request, url, 'unverified@example.com')
-    expect((await apiGet(unverified.request, '/shared/' + unverifiedId)).status()).toBe(404)
-    expect(
-      (await apiPost(unverified.request, '/shared/' + unverifiedId, { data: accept })).status(),
-    ).toBe(403)
+    const unverifiedApi = '/api/shared/' + unverifiedId
+    expect((await apiGet(unverified.request, unverifiedApi)).status()).toBe(404)
+    expect((await apiPost(unverified.request, unverifiedApi, { data: accept })).status()).toBe(403)
     expect((await apiGet(visitor.request, media)).status()).toBe(404)
     expect(
-      (await apiPost(visitor.request, path, { data: { ...accept, role: 'editor' } })).status(),
+      (await apiPost(visitor.request, apiPath, { data: { ...accept, role: 'editor' } })).status(),
     ).toBe(404)
     const page = await visitor.newPage()
     await page.goto('/onboarding')
@@ -113,7 +115,7 @@ test('only the verified recipient can review and accept a private board invitati
         })
       ).status(),
     ).toBe(403)
-    expect((await apiGet(visitor.request, '/public/' + id)).status()).toBe(404)
+    expect((await apiGet(visitor.request, '/api/public/' + id)).status()).toBe(404)
     expect((await apiGet(signedOut.request, media)).status()).toBe(404)
     expect((await apiGet(request, media)).status()).toBe(404)
     const picture = await apiGet(visitor.request, media)
@@ -149,8 +151,9 @@ test('guest edits are scoped to the accepted board and current role', async ({
   try {
     const id = await invite(request, url, 'contributor@example.com', 'editor')
     const path = '/shared/' + id
+    const apiPath = '/api/shared/' + id
     const edit = (command: object) =>
-      apiPost(guest.request, path, { data: { type: 'edit', command } })
+      apiPost(guest.request, apiPath, { data: { type: 'edit', command } })
     const list = required(initial.lists[0])
     const createCard = { type: 'card.create', title: 'New idea', listId: list.id }
     expect((await edit(createCard)).status()).toBe(404)
@@ -158,7 +161,7 @@ test('guest edits are scoped to the accepted board and current role', async ({
       (await apiPost(request, otherUrl + '/guests', { data: { type: 'revoke', id } })).status(),
     ).toBe(404)
     expect(
-      (await apiPost(guest.request, path, { data: { type: 'accept', role: 'editor' } })).ok(),
+      (await apiPost(guest.request, apiPath, { data: { type: 'accept', role: 'editor' } })).ok(),
     ).toBe(true)
     const page = await guest.newPage()
     await page.goto(path)
@@ -225,25 +228,26 @@ test('a guest keeps their own team and gets independent roles on two outside boa
   const otherUrl = '/api/boards/' + other.board.id
   const headers = { origin: new URL(required(baseURL)).origin }
   const teams = async () => {
-    const response = await apiGet(guest.request, '/api/auth/organization/list')
+    const response = await apiGet(guest.request, '/api/organizations')
     expect(response.ok()).toBe(true)
-    return (await response.json()).map((team: { id: string }) => team.id)
+    return (await response.json()).map((team: { slug: string }) => team.slug)
   }
   const edit = (path: string, listId: string) =>
     apiPost(guest.request, path, {
       data: { type: 'edit', command: { type: 'card.create', title: 'Guest note', listId } },
     })
   try {
-    const active = await apiPost(guest.request, '/api/auth/organization/set-active', {
-      headers,
-      data: { organizationId: 'sharing' },
-    })
+    const active = await apiPost(
+      guest.request,
+      `/api/organizations/${teamId('sharing')}/activate`,
+      { headers },
+    )
     expect(active.ok()).toBe(true)
     expect(await teams()).toEqual(['sharing'])
     const viewer = await invite(request, url, 'outside@example.com', 'viewer')
     const editor = await invite(request, otherUrl, 'outside@example.com', 'editor')
-    const viewPath = '/shared/' + viewer
-    const editPath = '/shared/' + editor
+    const viewPath = '/api/shared/' + viewer
+    const editPath = '/api/shared/' + editor
     for (const [path, role] of [
       [viewPath, 'viewer'],
       [editPath, 'editor'],
@@ -252,8 +256,9 @@ test('a guest keeps their own team and gets independent roles on two outside boa
       expect(accepted.status()).toBe(200)
     }
     expect(await teams()).toEqual(['sharing'])
-    const session = await apiGet(guest.request, '/api/auth/get-session')
-    expect((await session.json()).session.activeOrganizationId).toBe('sharing')
+    const teamsNow = await (await apiGet(guest.request, '/api/organizations')).json()
+    expect(teamsNow.filter((team: { active: boolean }) => team.active)).toHaveLength(1)
+    expect(teamsNow.find((team: { active: boolean }) => team.active).slug).toBe('sharing')
     for (const resource of [url, otherUrl, url + '/guests', otherUrl + '/guests']) {
       expect((await apiGet(guest.request, resource)).status()).toBe(404)
     }
@@ -319,9 +324,10 @@ test('guest validation, team scope, duplicate addresses and decline', async ({
     ).toBe(409)
     expect((await apiPost(request, guests, { data: { type: 'resend', id } })).status()).toBe(503)
     const path = '/shared/' + id
+    const apiPath = '/api/shared/' + id
     expect(
       (
-        await apiPost(guest.request, path, {
+        await apiPost(guest.request, apiPath, {
           data: { type: 'decline' },
           headers: { origin: 'https://example.org' },
         })
@@ -331,7 +337,7 @@ test('guest validation, team scope, duplicate addresses and decline', async ({
     await page.goto(path)
     await page.getByRole('button', { name: 'Decline' }).click()
     await expect(page).toHaveURL('/onboarding')
-    expect((await apiGet(guest.request, path)).status()).toBe(404)
+    expect((await apiGet(guest.request, apiPath)).status()).toBe(404)
     expect(await (await apiGet(request, guests)).json()).toEqual({ guests: [], mailEnabled: false })
   } finally {
     await guest.close()

@@ -81,7 +81,10 @@ export async function request<T = void>(
   // Content-Type header goes with it.
   const form = files?.length ? new FormData() : undefined
   if (form && body !== undefined) form.set('command', JSON.stringify(body))
-  for (const photo of files ?? []) form?.set(photo.id, photo.file)
+  // The API reads a photo's id from the file name, and takes every upload
+  // under one field, which is how it pairs bytes with the document that
+  // references them.
+  for (const photo of files ?? []) form?.append('photos[]', photo.file, photo.id)
   if (!form && body && !(body instanceof FormData)) headers.set('Content-Type', 'application/json')
   const init: RequestInit = {
     method,

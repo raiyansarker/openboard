@@ -272,7 +272,7 @@ func TestOrganizationInvitationEmailsTheInviterAndReportsDelivery(t *testing.T) 
 	team := createTeam(t, c, "Olympus")
 	path := "/api/organizations/" + team.ID + "/invitations"
 
-	c.PostJSON(path, payload{"email": "hermes@example.org", "role": "member"}).AssertNoContent()
+	c.PostJSON(path, payload{"email": "hermes@example.org", "role": "member"}).AssertOK()
 	emails.AssertSent(func(m mails.OrganizationInvitation, email *mail.Email) bool {
 		sent := design(t, email)
 		expires, ok := sent.Variables["expiresAt"].(string)

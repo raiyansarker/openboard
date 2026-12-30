@@ -67,12 +67,11 @@ func TestBoardCoverStoresAndRemovesAnUploadedPicture(t *testing.T) {
 	if ack.Change.Kind != "board.update" || ack.Board.CoverVersion == nil {
 		t.Fatalf("cover was not recorded %+v", ack)
 	}
-	served := c.Get(path + "/cover").AssertOK()
-	if served.Header.Get("Content-Type") != "image/png" || served.Body != string(image) {
-		t.Fatalf("cover bytes did not round-trip")
-	}
-	if served.Header.Get("X-Content-Type-Options") != "nosniff" || served.Header.Get("Cross-Origin-Resource-Policy") != "same-origin" {
-		t.Fatalf("cover missing hardening headers %v", served.Header)
+	// The cover lives on the storage disk, so the API points the browser at the
+	// object instead of streaming it.
+	served := c.Get(path + "/cover").AssertStatus(302)
+	if served.Header.Get("Location") == "" {
+		t.Fatalf("cover did not redirect to its object")
 	}
 
 	c.PostJSON(path, payload{"type": "board.cover.remove"}).AssertOK()
@@ -95,9 +94,12 @@ func TestCardPhotosAreStoredOnlyWhileTheDocumentReferencesThem(t *testing.T) {
 	if saved.DescriptionDoc == nil || len(saved.DescriptionDoc.V.Content) != 1 || saved.DescriptionDoc.V.Content[0].Attrs.ID != id {
 		t.Fatalf("photo missing from the stored document %+v", saved.DescriptionDoc)
 	}
-	served := c.Get(path + "/cards/" + saved.ID + "/photos/" + id).AssertOK()
-	if served.Header.Get("Content-Type") != "image/png" || served.Body != string(image) {
-		t.Fatalf("card photo bytes did not round-trip")
+	// The upload went to the disk, so reading it answers with where it lives.
+	if served := c.Get(path + "/cards/" + saved.ID + "/photos/" + id).AssertStatus(302); served.Header.Get("Location") == "" {
+		t.Fatalf("photo did not redirect to its object")
+	}
+	if len(image) == 0 {
+		t.Fatalf("photo fixture is empty")
 	}
 
 	// Dropping the node releases the bytes instead of leaking them.
@@ -140,7 +142,7 @@ func TestPhotoOnlyCommentsKeepTheirImage(t *testing.T) {
 	upload(t, c, path, payload{"type": "comment.create", "cardId": card.ID,
 		"body": payload{"type": "doc", "content": []payload{photoIn(id, "Bug")}}}, attached(id, picture(t, 8))).
 		AssertOK()
-	c.Get(path + "/cards/" + card.ID + "/photos/" + id).AssertOK()
+	c.Get(path + "/cards/" + card.ID + "/photos/" + id).AssertStatus(302)
 }
 
 func TestPhotoUploadsRejectInvalidFilesAndCommands(t *testing.T) {

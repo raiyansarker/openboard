@@ -8,6 +8,7 @@ import {
   photoTypes,
   type RichDocument,
 } from '../domain/rich-text'
+import { newId } from './id'
 import { errorText, type PhotoFiles } from './api'
 
 // Preserve small originals. Larger camera images are reduced in the browser
@@ -86,7 +87,7 @@ export function usePhotos(boardId: string, cardId: string) {
       for (const file of files) ready.push(await preparePhoto(file))
       if (editor.isDestroyed) return
       const nodes = ready.map((file) => {
-        const id = crypto.randomUUID()
+        const id = newId()
         local.current.set(id, { file, url: URL.createObjectURL(file) })
         return { type: 'image', attrs: { id, alt: '' } }
       })

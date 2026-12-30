@@ -120,6 +120,27 @@ func changeTeam(r *web.Request, change func(context.Context, string, models.Memb
 	return web.NoContent()
 }
 
+// changeTeamResult is changeTeam for a handler that answers with what it
+// changed, so a caller learns the id it just created.
+func changeTeamResult[T any](r *web.Request, change func(context.Context, string, models.Membership) (T, error)) *web.Response {
+	org := r.PathValue("organization")
+	user := models.CurrentUser(r).ID
+	var value T
+	err := db.Transaction(r, func(ctx context.Context) error {
+		actor, err := actorFor(ctx, org, user)
+		if err != nil {
+			return err
+		}
+		value, err = change(ctx, org, actor)
+		return err
+	})
+	if err != nil {
+		return web.Fail(err)
+	}
+	services.From(r).Live.Reauthorize()
+	return web.JSON(value)
+}
+
 func SetRole(r *web.Request) *web.Response {
 	type input struct {
 		Role models.Role `json:"role"`

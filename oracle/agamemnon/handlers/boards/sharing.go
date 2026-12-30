@@ -54,10 +54,11 @@ func sharedRead[T any](r *web.Request, lookup shareLookup, read func(context.Con
 // Deliberately separate response types so adding a private workspace
 // field cannot silently expose it through a shared link.
 type sharedBoard struct {
-	Title   string  `json:"title"`
-	Pattern string  `json:"pattern"`
-	Tone    string  `json:"tone"`
-	Cover   *string `json:"cover"`
+	CoverVersion *int64  `json:"coverVersion"`
+	Title        string  `json:"title"`
+	Pattern      string  `json:"pattern"`
+	Tone         string  `json:"tone"`
+	Cover        *string `json:"cover"`
 }
 type sharedList struct {
 	ID    string `json:"id"`
@@ -66,6 +67,7 @@ type sharedList struct {
 	Icon  string `json:"icon"`
 }
 type sharedCard struct {
+	PhotoCover     *string              `json:"photoCover"`
 	ID             string               `json:"id"`
 	ListID         string               `json:"listId"`
 	Title          string               `json:"title"`
@@ -91,7 +93,7 @@ func sharedSnapshot(ctx context.Context, _ *web.Request, b Board) (projection, e
 	if err != nil {
 		return projection{}, err
 	}
-	cards, err := db.Select[sharedCard](ctx, `SELECT id,list_id,title,version,description,description_doc,comment_count,labels,cover,due_date,completed,checklist
+	cards, err := db.Select[sharedCard](ctx, `SELECT id,list_id,title,version,description,description_doc,comment_count,labels,cover,photo_cover,due_date,completed,checklist
         FROM cards WHERE board_id=? ORDER BY list_id,position`, b.ID)
 	if err != nil {
 		return projection{}, err
@@ -101,7 +103,7 @@ func sharedSnapshot(ctx context.Context, _ *web.Request, b Board) (projection, e
 			card.DescriptionDoc.V.retainMentions(nil)
 		}
 	}
-	return projection{Board: sharedBoard{Title: b.Title, Pattern: b.Pattern, Tone: b.Tone, Cover: b.Cover}, Lists: lists, Cards: cards}, nil
+	return projection{Board: sharedBoard{Title: b.Title, Pattern: b.Pattern, Tone: b.Tone, Cover: b.Cover, CoverVersion: b.CoverVersion}, Lists: lists, Cards: cards}, nil
 }
 
 type sharedComment struct {

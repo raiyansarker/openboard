@@ -1,6 +1,7 @@
 import { Dropdown } from './dropdown'
 import { Link, useHydrated, useRouteContext, useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
+import { newId } from '../client/id'
 import { useBoard } from '../client/use-board'
 import type { Roster } from '../client/use-board-roster'
 import { preparePhoto } from '../client/use-photos'
@@ -186,9 +187,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
 
   const upload = (file: File) =>
     run(async () => {
-      await submit({ type: 'board.cover' }, [
-        { id: crypto.randomUUID(), file: await preparePhoto(file) },
-      ])
+      await submit({ type: 'board.cover' }, [{ id: newId(), file: await preparePhoto(file) }])
     })
 
   return (

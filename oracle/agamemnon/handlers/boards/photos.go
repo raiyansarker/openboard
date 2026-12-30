@@ -8,10 +8,12 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"app/media"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/storage"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
@@ -24,6 +26,32 @@ type photo struct {
 	ID   string
 	Mime string
 	Data []byte
+	Key  *string
+	URL  *string
+}
+
+// mediaURL places a stored object where the browser can fetch it. A public
+// disk answers with its own address; a private one answers with a link that
+// expires. Either way the bytes travel from the bucket to the browser, never
+// through this process.
+func mediaURL(ctx context.Context, key string) (string, error) {
+	disk := storage.From(ctx)
+	if link, err := disk.URL(ctx, key); err == nil {
+		return link, nil
+	}
+	return disk.TemporaryURL(ctx, key, mediaLinkLifetime)
+}
+
+// mediaLinkLifetime outlives a board a person leaves open.
+const mediaLinkLifetime = 12 * time.Hour
+
+// putMedia stores an upload and answers where it can be read.
+func putMedia(ctx context.Context, key string, data []byte) (string, error) {
+	disk := storage.From(ctx)
+	if err := disk.Put(ctx, key, data); err != nil {
+		return "", err
+	}
+	return mediaURL(ctx, key)
 }
 
 func (cmd *command) load(r *web.Request) *web.Response {
@@ -107,7 +135,13 @@ func (cmd command) storePhotos(ctx context.Context, cardID string, commentID *st
 		if !slices.Contains(keep, upload.ID) {
 			return web.Errorf(400, "Remove unreferenced uploads.")
 		}
-		_, err := db.Exec(ctx, "INSERT INTO photos(id,card_id,comment_id,mime,data) VALUES(?,?,?,?,?)", upload.ID, cardID, commentID, upload.Mime, upload.Data)
+		key := "photos/" + cardID + "/" + upload.ID
+		link, err := putMedia(ctx, key, upload.Data)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, "INSERT INTO photos(id,card_id,comment_id,mime,key,url) VALUES(?,?,?,?,?,?)",
+			upload.ID, cardID, commentID, upload.Mime, key, link)
 		if db.IsUniqueViolation(err) {
 			return web.Errorf(409, "This photo ID is already in use.")
 		}
@@ -128,8 +162,27 @@ func (cmd command) storePhotos(ctx context.Context, cardID string, commentID *st
 	if commentID != nil {
 		return nil
 	}
-	_, err := db.Exec(ctx, `DELETE FROM photos WHERE card_id=? AND comment_id IS NULL AND id NOT IN (SELECT value FROM json_each(?))`, cardID, db.JSON[[]string]{V: keep})
-	return err
+	return forgetPhotos(ctx, cardID, keep)
+}
+
+// forgetPhotos drops the uploads a card no longer references, and the objects
+// behind them, so a bucket does not fill with files nothing points at.
+func forgetPhotos(ctx context.Context, cardID string, keep []string) error {
+	gone, err := db.Select[string](ctx, `SELECT key FROM photos WHERE card_id=? AND comment_id IS NULL
+        AND key IS NOT NULL AND id NOT IN (SELECT value FROM json_each(?))`, cardID, db.JSON[[]string]{V: keep})
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM photos WHERE card_id=? AND comment_id IS NULL
+        AND id NOT IN (SELECT value FROM json_each(?))`, cardID, db.JSON[[]string]{V: keep}); err != nil {
+		return err
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	// A file that is already gone is not worth failing the save over.
+	_ = storage.From(ctx).DeleteMany(ctx, gone)
+	return nil
 }
 
 func (cmd command) finishCard(ctx context.Context, board Board, previous, card Card) (Card, error) {
@@ -167,8 +220,14 @@ func (cmd command) changeCover(ctx context.Context, board *Board) error {
 	}
 	board.CoverVersion = &version
 	file := cmd.photos[0]
-	_, err := db.Exec(ctx, `INSERT INTO board_covers(id,board_id,mime,data) VALUES(?,?,?,?)
- ON CONFLICT(board_id) DO UPDATE SET mime=excluded.mime,data=excluded.data`, str.ULID(), board.ID, file.Mime, file.Data)
+	key := "covers/" + board.ID + "/" + str.ULID()
+	link, err := putMedia(ctx, key, file.Data)
+	if err != nil {
+		return err
+	}
+	_, err = db.Exec(ctx, `INSERT INTO board_covers(id,board_id,mime,key,url) VALUES(?,?,?,?,?)
+ ON CONFLICT(board_id) DO UPDATE SET mime=excluded.mime,key=excluded.key,url=excluded.url`,
+		str.ULID(), board.ID, file.Mime, key, link)
 	return err
 }
 
@@ -195,15 +254,20 @@ func imageResponse(r *web.Request, lookup shareLookup, file, card string) *web.R
 			return err
 		}
 		if file == "cover" {
-			image, err = db.SelectOne[photo](ctx, "SELECT mime,data FROM board_covers WHERE board_id=?", board.ID)
+			image, err = db.SelectOne[photo](ctx, "SELECT mime,data,url FROM board_covers WHERE board_id=?", board.ID)
 		} else {
-			image, err = db.SelectOne[photo](ctx, `SELECT p.mime,p.data FROM photos p JOIN cards c ON c.id=p.card_id
+			image, err = db.SelectOne[photo](ctx, `SELECT p.mime,p.data,p.url FROM photos p JOIN cards c ON c.id=p.card_id
        WHERE p.id=? AND c.board_id=? AND (?='' OR p.card_id=?)`, file, board.ID, card, card)
 		}
 		return err
 	})
 	if err != nil {
 		return result(nil, err)
+	}
+	// A row written to the disk answers with its address; only rows from before
+	// the disk existed still carry their bytes.
+	if image.URL != nil {
+		return web.Redirect(*image.URL)
 	}
 	return web.Stream(func(w io.Writer) error { _, err := w.Write(image.Data); return err }).
 		WithHeader("Content-Type", image.Mime).WithHeader("X-Content-Type-Options", "nosniff").

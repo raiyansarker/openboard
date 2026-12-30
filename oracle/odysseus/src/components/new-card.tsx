@@ -1,6 +1,7 @@
 import { Dropdown } from './dropdown'
 import { formatForDisplay } from '@tanstack/react-hotkeys'
 import { lazy, Suspense, useState } from 'react'
+import { newId } from '../client/id'
 import { preparePhoto, usePhotoPreview } from '../client/use-photos'
 import { noFilter, useWorkspace } from '../client/workspace'
 import type { BoardList } from '../domain/model'
@@ -63,7 +64,7 @@ export default function NewCard({ listId }: { listId?: string }) {
   function create(open: boolean) {
     if (disabled || !list) return
     void run(async () => {
-      const file = photo && { id: crypto.randomUUID(), file: await preparePhoto(photo) }
+      const file = photo && { id: newId(), file: await preparePhoto(photo) }
       const { change } = await submit(
         { type: 'card.create', listId: list.id, title, ...options },
         file ? [file] : undefined,

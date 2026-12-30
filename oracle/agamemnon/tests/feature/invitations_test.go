@@ -24,7 +24,9 @@ type offer struct {
 func invite(t *testing.T, issuer *laraveltest.Client, team organizations.Organization, email string, role models.Role) string {
 	t.Helper()
 	path := "/api/organizations/" + team.ID + "/invitations"
-	issuer.PostJSON(path, payload{"email": strings.ToUpper(email), "role": role}).AssertNoContent()
+	// Inviting answers with the invitation itself, so a manager can copy the link.
+	issuer.PostJSON(path, payload{"email": strings.ToUpper(email), "role": role}).
+		AssertOK().AssertJSON(payload{"email": email, "role": role})
 	offers := issuer.GetJSON(path).AssertOK().JSON[[]offer]()
 	for _, item := range offers {
 		if item.Email == email && item.Role == role && item.OrganizationName == team.Name && routing.ULID(item.ID) && item.ExpiresAt.After(issuer.Now()) {

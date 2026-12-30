@@ -31,8 +31,9 @@ type invitation struct {
 }
 
 type invitationForm struct {
-	Email string      `json:"email" transform:"lowercase"`
-	Role  models.Role `json:"role"`
+	Email  string      `json:"email" transform:"lowercase"`
+	Role   models.Role `json:"role"`
+	Resend bool        `json:"resend"`
 }
 
 func (f *invitationForm) Rules() validation.Rules {
@@ -74,66 +75,89 @@ func Invite(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	var offer *invites.Invitation
-	response := changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
+	response := changeTeamResult(r, func(ctx context.Context, org string, actor models.Membership) (invitation, error) {
 		if err := auth.Authorize(ctx, policies.InviteMember(actor, input.Role)); err != nil {
-			return err
+			return invitation{}, err
 		}
 		exists, err := db.SelectOne[bool](ctx, `SELECT EXISTS(
 			SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id
 			WHERE m.organization_id=? AND lower(u.email)=?)`, org, input.Email)
 		if err != nil {
-			return err
+			return invitation{}, err
 		}
 		if exists {
-			return &web.Error{Status: 409, Message: "This person is already a member."}
+			return invitation{}, &web.Error{Status: 409, Message: "This person is already a member."}
 		}
 		now := date.Now(ctx)
 		if _, err = db.Exec(ctx, "DELETE FROM invitations WHERE organization_id=? AND expires_at<=?", org, now); err != nil {
-			return err
+			return invitation{}, err
 		}
-		id := str.ULID()
 		expires := now.Add(invitationLifetime)
-		_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role,expires_at)
-			VALUES (?,?,?,?,?,?)`, id, org, actor.ID, input.Email, input.Role, expires)
-		if db.IsUniqueViolation(err) {
-			return &web.Error{Status: 409, Message: "An invitation is already pending for this email."}
+		// A resend keeps the link the first offer handed out, so a manager can
+		// chase a person without invalidating the address they already have.
+		sent := invitation{Email: input.Email, Role: input.Role, ExpiresAt: expires}
+		if input.Resend {
+			row, err := db.SelectOne[invitationRow](ctx, `UPDATE invitations SET role=?,expires_at=?
+				WHERE organization_id=? AND email=? RETURNING id,email,role,expires_at`,
+				input.Role, expires, org, input.Email)
+			if err != nil {
+				return invitation{}, &web.Error{Status: 404, Message: "There is no invitation to resend."}
+			}
+			sent.ID, sent.Email, sent.Role, sent.ExpiresAt = row.ID, row.Email, row.Role, row.ExpiresAt
+		} else {
+			sent.ID = str.ULID()
+			_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role,expires_at)
+				VALUES (?,?,?,?,?,?)`, sent.ID, org, actor.ID, input.Email, input.Role, expires)
+			if db.IsUniqueViolation(err) {
+				return invitation{}, &web.Error{Status: 409, Message: "An invitation is already pending for this email."}
+			}
+			if err != nil {
+				return invitation{}, err
+			}
 		}
-		if err != nil {
-			return err
-		}
-		names, err := db.SelectOne[names](ctx, `SELECT u.name AS inviter_name,o.name AS organization_name
+		names, err := db.SelectOne[names](ctx, `SELECT u.name AS inviter_name,u.email AS inviter_email,o.name AS organization_name
 			FROM organizations o
 			JOIN memberships m ON m.organization_id=o.id AND m.id=?
 			JOIN users u ON u.id=m.user_id
 			WHERE o.id=?`, actor.ID, org)
 		if err != nil {
-			return err
+			return invitation{}, err
 		}
+		sent.OrganizationName, sent.InviterName = names.OrganizationName, names.InviterName
+		sent.InviterEmail = names.InviterEmail
 		offer = &invites.Invitation{
 			Kind:             invites.Organization,
-			ID:               id,
-			Email:            input.Email,
+			ID:               sent.ID,
+			Email:            sent.Email,
 			SenderID:         actor.UserID,
 			InviterName:      names.InviterName,
 			OrganizationName: names.OrganizationName,
-			Role:             string(input.Role),
-			ExpiresAt:        expires,
+			Role:             string(sent.Role),
+			ExpiresAt:        sent.ExpiresAt,
 		}
-
-		return nil
+		return sent, nil
 	})
-	// The invitation is committed, so a mailing problem can no longer undo
-	// it. A manager can always copy the link instead.
-	if offer != nil && response.Status == 204 {
+	// The invitation is committed, so a mailing problem can no longer undo it.
+	// A manager can always copy the link instead.
+	if offer != nil && response.Status == 200 {
 		invites.Queue(r, *offer)
 	}
-
 	return response
+}
+
+// invitationRow is what inviting answers with: the link a manager can copy and
+// the role it grants, whether the offer is new or resent.
+type invitationRow struct {
+	ID        string      `json:"id"`
+	Email     string      `json:"email"`
+	Role      models.Role `json:"role"`
+	ExpiresAt time.Time   `json:"expiresAt"`
 }
 
 // names are the display values an invitation email shows.
 type names struct {
 	InviterName      string `json:"inviterName"`
+	InviterEmail     string `json:"inviterEmail"`
 	OrganizationName string `json:"organizationName"`
 }
 
@@ -166,7 +190,17 @@ func Decline(r *web.Request) *web.Response { return respond(r, false) }
 func respond(r *web.Request, accept bool) *web.Response {
 	user := models.CurrentUser(r).ID
 	id := r.PathValue("invitation")
-	err := db.Transaction(r, func(ctx context.Context) error {
+	// An invitation names an address, so only a verified one can answer it. The
+	// page tells the person to sign in with the address the offer was sent to.
+	verified, err := db.SelectOne[bool](r, `SELECT EXISTS(
+		SELECT 1 FROM users WHERE id=? AND email_verified_at IS NOT NULL)`, user)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if !verified {
+		return web.Fail(&web.Error{Status: 403, Message: "Use the verified email address on the invitation."})
+	}
+	err = db.Transaction(r, func(ctx context.Context) error {
 		// Claim the invitation once, only for the verified recipient
 		// while the inviter is still a manager. A failed join rolls back.
 		type grant struct {

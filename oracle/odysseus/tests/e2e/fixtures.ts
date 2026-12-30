@@ -73,6 +73,20 @@ export async function apiPost(context: APIRequestContext, path: string, options:
   return context.post(`${apiURL}${path}`, { ...options, headers })
 }
 
+export async function apiPatch(context: APIRequestContext, path: string, options: ApiOptions = {}) {
+  const headers = await headersFor(context, options.headers)
+  return context.patch(`${apiURL}${path}`, { ...options, headers })
+}
+
+export async function apiDelete(
+  context: APIRequestContext,
+  path: string,
+  options: ApiOptions = {},
+) {
+  const headers = await headersFor(context, options.headers)
+  return context.delete(`${apiURL}${path}`, { ...options, headers })
+}
+
 // A captured session for one actor. The suite needs several signed-in people at
 // once (a peer editing the same board, a guest, someone being removed), and
 // Agamemnon issues sessions through provider sign-in, so each one is captured
@@ -116,15 +130,14 @@ export const test = base.extend<{
   snapshot: () => Promise<Snapshot>
 }>({
   // oxlint-disable-next-line -- Playwright requires a destructuring first argument
-  api: async ({}, use) => {
-    // The same session the page uses: the spec's storage state is part of the
-    // project options, so the API context reads it from there. Mutations carry
-    // the CSRF token the browser client sends, which is the cookie's value.
-    const state = test.info().project.use.storageState
-    const token = csrfToken(state)
+  api: async ({ storageState }, use) => {
+    // The same session the page uses, including a `test.use` override for this
+    // file. Mutations carry the CSRF token the browser client sends, which is
+    // the cookie's value.
+    const token = csrfToken(storageState)
     const context = await newRequest.newContext({
       baseURL: apiURL,
-      storageState: state,
+      storageState,
       extraHTTPHeaders: token ? { 'X-XSRF-TOKEN': token } : {},
     })
     await use(context)
