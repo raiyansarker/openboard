@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"app/models"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
@@ -218,18 +219,26 @@ func (doc Document) resolveMentions(ctx context.Context, org string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	type member struct{ ID, Name string }
-	people, err := db.Select[member](ctx, `SELECT m.id,u.name FROM memberships m JOIN users u ON u.id=m.user_id
-        WHERE m.organization_id=? AND m.id IN (SELECT value FROM json_each(?))`, org, db.JSON[[]string]{V: ids})
+	names, err := mentionNames(ctx, org, ids)
 	if err != nil {
 		return err
 	}
-	names := map[string]string{}
-	for _, person := range people {
-		names[person.ID] = person.Name
-	}
 	doc.retainMentions(names)
 	return nil
+}
+
+func mentionNames(ctx context.Context, org string, ids []string) (map[string]string, error) {
+	type member struct{ ID, Name, Email string }
+	people, err := db.Select[member](ctx, `SELECT m.id,u.name,u.email FROM memberships m JOIN users u ON u.id=m.user_id
+        WHERE m.organization_id=? AND m.id IN (SELECT value FROM json_each(?))`, org, db.JSON[[]string]{V: ids})
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	for _, person := range people {
+		names[person.ID] = displayName(&models.User{Name: person.Name, Email: person.Email})
+	}
+	return names, nil
 }
 
 func (doc Document) retainMentions(names map[string]string) {

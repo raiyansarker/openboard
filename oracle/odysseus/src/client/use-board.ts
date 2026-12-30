@@ -15,6 +15,10 @@ import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
 import { useBoardRoster } from './use-board-roster'
 
+function chatEntry(entry: ChatMessage): ChatMessage {
+  return { ...entry, color: avatarColor(entry.memberId) }
+}
+
 export type BoardEnd = 'deleted' | 'signed-out' | 'unavailable'
 
 export function useBoard(
@@ -149,12 +153,12 @@ export function useBoard(
             )
             break
           case 'chat':
-            if ('messages' in message) setChat(message.messages)
+            if ('messages' in message) setChat(message.messages.map(chatEntry))
             else
               setChat((current) =>
                 current.some((entry) => entry.id === message.message.id)
                   ? current
-                  : [...current, message.message],
+                  : [...current.slice(-59), chatEntry(message.message)],
               )
             break
           case 'ready':

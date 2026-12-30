@@ -49,6 +49,7 @@ func (s liveSession) leave(ctx context.Context) {
 }
 
 type roomState struct {
+	ChatSequence   int64
 	Revision       int64
 	MemberID       string
 	Role           models.Role
@@ -62,6 +63,7 @@ type roomState struct {
 func (s liveSession) room(ctx context.Context) (roomState, error) {
 	cutoff := time.Now().Add(-s.lifetime)
 	return db.SelectOne[roomState](ctx, `SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
+ (SELECT coalesce(max(sequence),0) FROM board_chat WHERE board_id=b.id) AS chat_sequence,
 		(SELECT json_group_array(json_object('id',p.id,'name',p.name)) FROM (
 			SELECT DISTINCT m.id,CASE WHEN trim(u.name)='' OR lower(trim(u.name))=lower(u.email)
                 THEN 'Member' ELSE substr(trim(u.name),1,80) END AS name

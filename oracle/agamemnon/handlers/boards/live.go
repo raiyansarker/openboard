@@ -54,8 +54,11 @@ func Live(r *web.Request) *web.Response {
 			return
 		}
 		defer conn.CloseNow()
-		ctx := conn.CloseRead(base)
-		err = actor.stream(ctx, conn, hub, params.Since)
+		ctx, cancel := context.WithCancel(base)
+		defer cancel()
+		incoming := make(chan chatInput, 1)
+		go readChat(ctx, conn, incoming, cancel)
+		err = actor.stream(ctx, conn, hub, params.Since, incoming)
 		var missing *db.NotFoundError
 		var denial *auth.Denial
 		if errors.As(err, &missing) || errors.As(err, &denial) {
@@ -66,7 +69,7 @@ func Live(r *web.Request) *web.Response {
 	}))(r)
 }
 
-func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live.Hub, cursor *int64) error {
+func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live.Hub, cursor *int64, incoming <-chan chatInput) error {
 	join, cancel := context.WithTimeout(ctx, liveTimeout)
 	err := s.join(join)
 	cancel()
@@ -89,6 +92,15 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case message := <-incoming:
+			write, stop := context.WithTimeout(ctx, liveTimeout)
+			err = s.postChat(write, message)
+			stop()
+			if err != nil {
+				return err
+			}
+			hub.Notify(s.board)
+			continue
 		case <-wake:
 		case <-tick.C:
 			checkIn = true
@@ -131,6 +143,11 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 		// WebSocket control pings are invisible to the JavaScript client.
 		if next.Revision != previous.Revision || (checkIn && cursor != nil) {
 			if err := s.reconcile(ctx, conn, cursor, next.Revision); err != nil {
+				return err
+			}
+		}
+		if next.ChatSequence > previous.ChatSequence {
+			if err := s.replayChat(ctx, conn, previous.ChatSequence, next.ChatSequence, previous.Revision < 0); err != nil {
 				return err
 			}
 		}

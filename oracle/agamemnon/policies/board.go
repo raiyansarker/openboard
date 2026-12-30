@@ -41,3 +41,7 @@ func ChangeBoard(actor models.Membership, organizationID, action string) auth.Ab
 		}
 	}
 }
+
+func SendChat(actor models.Membership, organizationID string) auth.Ability[models.User] {
+	return ViewBoard(actor, organizationID)
+}
