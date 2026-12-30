@@ -19,7 +19,8 @@ export default defineConfig({
       `wrangler d1 migrations apply DB --config wrangler.jsonc --local --persist-to ${storage}`,
       'bun tests/e2e/setup-auth.ts',
       `wrangler d1 execute DB --config wrangler.jsonc --local --persist-to ${storage} --file ${storage}/sessions.sql`,
-      `wrangler dev --config dist/server/wrangler.json --local --port 8791 --var BETTER_AUTH_SECRET:$TEST_AUTH_SECRET --var BETTER_AUTH_URL:${baseURL} --var GITHUB_CLIENT_ID:test --var GITHUB_CLIENT_SECRET:test --var GOOGLE_CLIENT_ID:test --var GOOGLE_CLIENT_SECRET:test --inspector-port 0 --persist-to ${storage}`,
+      // Never send mail from a fixture, even if the developer has a live key.
+      `wrangler dev --config dist/server/wrangler.json --local --port 8791 --var BETTER_AUTH_SECRET:$TEST_AUTH_SECRET --var BETTER_AUTH_URL:${baseURL} --var GITHUB_CLIENT_ID:test --var GITHUB_CLIENT_SECRET:test --var GOOGLE_CLIENT_ID:test --var GOOGLE_CLIENT_SECRET:test --var LOOPS_DISABLED:true --inspector-port 0 --persist-to ${storage}`,
     ].join(' && '),
     env: { WRANGLER_HIDE_BANNER: 'true', TEST_AUTH_SECRET: crypto.randomUUID() },
     url: `${baseURL}/login`,

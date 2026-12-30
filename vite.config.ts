@@ -1,3 +1,5 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -26,5 +28,21 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart(),
     react(),
+    // Cloudflare emits local secrets for vite preview. Write them privately
+    // from the start, outside the normal asset writer's default permissions.
+    {
+      name: 'openboard:private-preview-bindings',
+      apply: 'build',
+      enforce: 'post',
+      generateBundle({ dir }, bundle, write) {
+        const vars = bundle['.dev.vars']
+        if (!write || !dir || vars?.type !== 'asset') return
+        delete bundle['.dev.vars']
+        mkdirSync(dir, { recursive: true })
+        const file = join(dir, '.dev.vars')
+        rmSync(file, { force: true })
+        writeFileSync(file, vars.source, { flag: 'wx', mode: 0o600 })
+      },
+    },
   ],
 })

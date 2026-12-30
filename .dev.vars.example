@@ -18,3 +18,12 @@ GITHUB_CLIENT_SECRET=
 # Redirect URI: http://localhost:5173/api/auth/callback/google
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
+
+# Optional. Use published Loops transactional emails. Links use BETTER_AUTH_URL.
+# Missing configuration leaves the in-app invitation and copy link available.
+LOOPS_API_KEY=
+LOOPS_ORGANIZATION_INVITATION_ID=
+LOOPS_BOARD_INVITATION_ID=
+
+# Optional. Published Loops template for opted-in assignment and mention emails.
+LOOPS_ACTIVITY_ID=
