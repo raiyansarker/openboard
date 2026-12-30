@@ -53,8 +53,22 @@ func Callback(r *web.Request) *web.Response {
 	err = db.Transaction(r, func(ctx context.Context) error {
 		var err error
 		user, err = db.SelectOne[models.User](ctx, `SELECT u.* FROM users u JOIN accounts a ON a.user_id=u.id
- WHERE a.provider=? AND a.subject=?`, string(provider), profile.ID)
+ WHERE a.provider=? AND a.subject=? FOR UPDATE OF u`, string(provider), profile.ID)
 		var missing *db.NotFoundError
+		if err == nil {
+			if user.Email == email && user.EmailVerifiedAt != nil {
+				return nil
+			}
+			// Invitations belong to the provider's current verified email. Sessions
+			// established with an old email must not inherit the new inbox.
+			user, err = db.SelectOne[models.User](ctx, `UPDATE users
+				SET email=?,email_verified_at=now(),updated_at=now() WHERE id=? RETURNING *`, email, user.ID)
+			if err != nil {
+				return err
+			}
+			_, err = db.Exec(ctx, "DELETE FROM sessions WHERE user_id=?", user.ID)
+			return err
+		}
 		if !errors.As(err, &missing) {
 			return err
 		}
@@ -68,7 +82,7 @@ func Callback(r *web.Request) *web.Response {
 		return err
 	})
 	var missing *db.NotFoundError
-	if errors.As(err, &missing) {
+	if errors.As(err, &missing) || db.IsUniqueViolation(err) {
 		return web.Redirect("/?login=existing")
 	}
 	if err != nil {
@@ -82,7 +96,7 @@ func Callback(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	return web.JSON(map[string]any{"id": user.AuthIdentifier(), "name": user.Name, "email": user.Email}).WithHeader("Cache-Control", "no-store")
+	return web.JSON(map[string]any{"id": user.AuthIdentifier(), "name": user.Name, "email": user.Email})
 }
 
 func Logout(r *web.Request) *web.Response {

@@ -13,7 +13,7 @@ import (
 
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
-	signed := route.Middleware(auth.Authenticate{})
+	signed := route.Middleware(private{}, auth.Authenticate{})
 	signed.Get("/session", identity.Show)
 	signed.Get("/organizations", organizations.Index)
 	signed.Post("/organizations", organizations.Store)
@@ -28,4 +28,11 @@ func API(route *routing.Router, cfg *config.Config) {
 
 func version(*web.Request) *web.Response {
 	return web.JSON(map[string]string{"laravel": laravel.Version})
+}
+
+// Keep personal data, role decisions and sign-in redirects out of shared caches.
+type private struct{}
+
+func (private) Handle(r *web.Request, next web.Next) *web.Response {
+	return next(r).WithHeader("Cache-Control", "private, no-store")
 }

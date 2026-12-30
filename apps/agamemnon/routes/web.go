@@ -9,6 +9,7 @@ import (
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
+	route = route.Middleware(private{})
 	route.Get("/api/csrf-cookie", func(*web.Request) *web.Response { return web.NoContent() })
 	route.Get("/api/auth/providers", identity.Providers)
 	route.Get("/api/auth/{provider}/redirect", identity.Redirect)
