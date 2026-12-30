@@ -109,13 +109,21 @@ function MyWork() {
           Boards and cards assigned to you in this organization.
         </p>
         <div className="mt-6 mb-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-0.5 rounded-full bg-white/80 p-1 shadow-card">
+          <div
+            role="group"
+            aria-label="Work status"
+            className="relative isolate grid max-w-full grid-cols-2 rounded-full bg-white/80 p-1 shadow-card"
+          >
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-y-1 left-1 -z-10 w-[calc(50%-0.25rem)] rounded-full bg-charcoal shadow-card motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out ${completed ? 'translate-x-full' : ''}`}
+            />
             {['Open', 'Completed'].map((label, index) => (
               <button
                 key={label}
                 type="button"
                 aria-pressed={completed === !!index}
-                className="flex min-h-9 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold text-muted hover:bg-soft aria-pressed:bg-charcoal aria-pressed:text-white"
+                className="flex min-h-9 items-center justify-center gap-2 rounded-full px-3.5 text-[13px] font-semibold text-muted transition-colors aria-pressed:text-white aria-[pressed=false]:hover:text-ink motion-safe:duration-150 pointer-coarse:min-h-10"
                 onClick={() => setCompleted(!!index)}
               >
                 {label}{' '}
