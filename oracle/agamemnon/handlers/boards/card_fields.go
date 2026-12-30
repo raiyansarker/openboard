@@ -105,9 +105,6 @@ func (o object) applyTo(card *Card, creating bool) error {
 		if !o.optional("completed", &card.Completed) {
 			return web.Errorf(400, "Invalid completion status.")
 		}
-		if !o.optional("description", &card.Description) || card.Description != "" && !validTitle(card.Description, 8000) {
-			return web.Errorf(400, "Enter a description of up to 8,000 characters.")
-		}
 		if !o.checklist(card) {
 			return web.Errorf(400, "Supply up to 50 checklist items with distinct IDs, text and completion status.")
 		}

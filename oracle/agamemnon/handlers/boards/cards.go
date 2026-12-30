@@ -2,7 +2,6 @@ package boards
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 
 	"go.laravel.com/db"
@@ -29,7 +28,7 @@ type Card struct {
 	Version          int64                `json:"version"`
 	Title            string               `json:"title"`
 	Description      string               `json:"description"`
-	DescriptionDoc   *json.RawMessage     `json:"descriptionDoc"`
+	DescriptionDoc   *db.JSON[Document]   `json:"descriptionDoc"`
 	CommentCount     int                  `json:"commentCount"`
 	CommentsRevision int64                `json:"commentsRevision"`
 	Labels           db.JSON[[]Label]     `json:"labels"`
@@ -69,6 +68,11 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 			return Card{}, web.Errorf(409, "This card was edited elsewhere. Review the latest version before saving.")
 		}
 	}
+	if !creating {
+		if err := cmd.Fields.description(ctx, board.OrganizationID, &card); err != nil {
+			return Card{}, err
+		}
+	}
 	completed := card.Completed
 	if err := cmd.Fields.applyTo(&card, creating); err != nil {
 		return Card{}, err
@@ -102,8 +106,8 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 			return Card{}, err
 		}
 	}
-	return db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,labels=?,cover=?,due_date=?,assignee_id=?,
+	return db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,description_doc=?,labels=?,cover=?,due_date=?,assignee_id=?,
         completed=?,checklist=?,position=?,version=version+1 WHERE board_id=? AND id=? AND version=? RETURNING *`,
-		card.Title, card.Description, card.Labels, card.Cover, card.DueDate, card.AssigneeID, card.Completed, card.Checklist,
+		card.Title, card.Description, card.DescriptionDoc, card.Labels, card.Cover, card.DueDate, card.AssigneeID, card.Completed, card.Checklist,
 		card.Position, board.ID, card.ID, cmd.Version)
 }
