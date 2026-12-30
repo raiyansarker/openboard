@@ -49,6 +49,8 @@ func AgentTools(write bool) []map[string]any {
 	version := schema{"type": "integer", "minimum": 1}
 	add("read_board", "Read the authorized board, ordered lists and up to 50 card summaries. Continue with offset set to nextOffset.",
 		toolObject(schema{"offset": nonnegative}), true)
+	add("find_available_work", "List open, unassigned cards in board order without claiming them. Review dependencies before choosing a task. Continue with offset set to nextOffset.",
+		toolObject(schema{"offset": nonnegative}), true)
 	add("search_cards", "Search titles and descriptions for literal text on this board. Continue with offset set to nextOffset.",
 		toolObject(schema{"query": text, "offset": nonnegative}, "query"), true)
 	add("read_card", "Read a card including its version, description, assignee and checklist.",
@@ -77,7 +79,7 @@ func AgentTools(write bool) []map[string]any {
 		}, "id", "version"), false)
 	add("move_card", "Move a card using the current board revision. Omit beforeId to append.",
 		toolObject(schema{"id": id, "listId": id, "beforeId": id, "revision": nonnegative}, "id", "listId", "revision"), false)
-	add("claim_card", "Assign an unassigned card to the approving member. Cannot reassign another person's work.",
+	add("claim_card", "Assign an open, unassigned card to the approving member. Cannot reassign another person's work.",
 		toolObject(schema{"id": id, "version": version}, "id", "version"), false)
 	return tools
 }
@@ -104,7 +106,7 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 	}
 	invalid := web.Errorf(400, "Invalid tool arguments.")
 	switch name {
-	case "read_board", "search_cards":
+	case "read_board", "search_cards", "find_available_work":
 		var query string
 		var offset int
 		if name == "search_cards" && (!input.read("query", &query) || strings.TrimSpace(query) == "" || !validTitle(query, 240)) {
@@ -113,7 +115,7 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 		if !input.optional("offset", &offset) || offset < 0 || len(input) != 0 {
 			return AgentResult{}, invalid
 		}
-		return agentPage(ctx, board, query, offset)
+		return agentPage(ctx, board, query, offset, name == "find_available_work")
 	case "read_card":
 		var id string
 		if !input.id("id", &id) || len(input) != 0 {
@@ -141,7 +143,7 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 	return AgentResult{Value: map[string]any{"card": card, "revision": updated.Board.Revision}, Action: action, CardID: card.ID}, nil
 }
 
-func agentPage(ctx context.Context, board Board, query string, offset int) (AgentResult, error) {
+func agentPage(ctx context.Context, board Board, query string, offset int, available bool) (AgentResult, error) {
 	lists, err := listsFor(ctx, board.ID)
 	if err != nil {
 		return AgentResult{}, err
@@ -157,8 +159,9 @@ func agentPage(ctx context.Context, board Board, query string, offset int) (Agen
 	}
 	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.due_date
         FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.board_id=?
+        AND (NOT ? OR (c.completed=0 AND c.assignee_id IS NULL))
         AND (?='' OR instr(lower(c.title),lower(?))>0 OR instr(lower(c.description),lower(?))>0)
-        ORDER BY l.position,c.position LIMIT 51 OFFSET ?`, board.ID, query, query, query, offset)
+        ORDER BY l.position,c.position LIMIT 51 OFFSET ?`, board.ID, available, query, query, query, offset)
 	if err != nil {
 		return AgentResult{}, err
 	}
@@ -211,12 +214,12 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 			if len(input) != 0 {
 				return command{}, invalid
 			}
-			free, err := db.SelectOne[bool](ctx, "SELECT assignee_id IS NULL FROM cards WHERE board_id=? AND id=?", board.ID, cmd.ID)
+			free, err := db.SelectOne[bool](ctx, "SELECT assignee_id IS NULL AND completed=0 FROM cards WHERE board_id=? AND id=?", board.ID, cmd.ID)
 			if err != nil {
 				return command{}, err
 			}
 			if !free {
-				return command{}, web.Errorf(409, "This card is already assigned.")
+				return command{}, web.Errorf(409, "This card is completed or already assigned.")
 			}
 			input["assigneeId"], _ = json.Marshal(board.MemberID)
 		} else if err := agentPatch(ctx, board.ID, cmd.ID, input); err != nil {

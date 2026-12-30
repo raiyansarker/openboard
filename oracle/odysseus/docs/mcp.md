@@ -14,13 +14,15 @@ board requires a separate authorization.
 
 ## Scope and activity
 
-- `board:read` offers `read_board`, `search_cards` and `read_card`.
+- `board:read` offers `read_board`, `search_cards`, `read_card` and `find_available_work`.
+  The last tool lists open, unassigned cards in board order. It does not
+  check dependencies or reserve a task.
   Board and search pages have up to 50 cards. Use the returned nextOffset
   as the next call's offset.
 - Request `board:read board:write` to offer edits. The user can still grant
   read-only access. `create_card` and `move_card` require the current board
   revision. `update_card` and `claim_card` require the current card version.
-  A claim assigns unclaimed work to the approving member. Review conflicts
+  A claim assigns open, unclaimed work to the approving member. Review conflicts
   before retrying. There are no tools to delete, share, comment or manage users.
 - A successful board tool call shows the latest activity for that connection
   for 12 seconds. Human avatar counts stay independent. Each initialized session

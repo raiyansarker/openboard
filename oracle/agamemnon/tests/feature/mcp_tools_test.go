@@ -43,7 +43,7 @@ func TestMCPBoardTools(t *testing.T) {
 		return res
 	}
 
-	if len(boards.AgentTools(false)) != 3 || len(boards.AgentTools(true)) != 7 {
+	if len(boards.AgentTools(false)) != 4 || len(boards.AgentTools(true)) != 8 {
 		t.Fatal("unexpected tools for grant")
 	}
 	call(other.MemberID, "read_board", payload{}, false, false)
@@ -97,4 +97,59 @@ func TestMCPBoardTools(t *testing.T) {
 	client.AssertDatabaseHas("board_events", db.Values{"board_id": view.Board.ID, "revision": 4})
 	client.AssertDatabaseHas("boards", db.Values{"id": foreign.Board.ID, "revision": 1})
 	client.AssertDatabaseHas("boards", db.Values{"id": sibling.Board.ID, "revision": 1})
+}
+
+func TestMCPAvailableWork(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	team := createTeam(t, c, "Olympus")
+	board := createBoard(t, c, "kanban")
+	other := createBoard(t, c, "kanban")
+	create := func(b boards.Snapshot, title string) boards.Card {
+		return c.PostJSON("/api/boards/"+b.Board.ID, payload{"type": "card.create", "listId": b.Lists[0].ID, "title": title}).AssertOK().JSON[frame]().Change.Card
+	}
+	create(other, "Private")
+	done := create(board, "Complete")
+	taken := create(board, "Taken")
+	free := create(board, "Open")
+	path := "/api/boards/" + board.Board.ID
+	c.PostJSON(path, patch(done, payload{"completed": true})).AssertOK()
+	c.PostJSON(path, patch(taken, payload{"assigneeId": team.MemberID})).AssertOK()
+	read := func(offset int) []boards.Card {
+		t.Helper()
+		data, _ := json.Marshal(payload{"offset": offset})
+		result, err := boards.RunAgentTool(c.Context(), team.MemberID, board.Board.ID, "find_available_work", data, false)
+		if err != nil || result.Action != "viewing" {
+			t.Fatalf("discovery failed %v", err)
+		}
+		var snapshot boards.Snapshot
+		raw, err := json.Marshal(result.Value)
+		if err != nil || json.Unmarshal(raw, &snapshot) != nil || snapshot.Board.ID != board.Board.ID {
+			t.Fatal("invalid discovery result")
+		}
+		return snapshot.Cards
+	}
+	if got := read(0); len(got) != 1 || got[0].ID != free.ID || got[0].Version != 1 {
+		t.Fatalf("unexpected candidates %+v", got)
+	}
+	if len(read(1)) != 0 {
+		t.Fatal("offset must follow filters")
+	}
+	claim := func(id string, version int) error {
+		data, _ := json.Marshal(payload{"id": id, "version": version})
+		return db.Transaction(c.Context(), func(ctx context.Context) error {
+			_, err := boards.RunAgentTool(ctx, team.MemberID, board.Board.ID, "claim_card", data, true)
+			return err
+		})
+	}
+	if claim(done.ID, 2) == nil || claim(taken.ID, 2) == nil {
+		t.Fatal("claimed unavailable work")
+	}
+	c.AssertDatabaseHas("boards", db.Values{"id": board.Board.ID, "revision": 5})
+	if err := claim(free.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if len(read(0)) != 0 {
+		t.Fatal("claimed card still offered")
+	}
 }
