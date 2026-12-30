@@ -74,6 +74,12 @@ Restore alongside `new-card.tsx`.
 Landed so far, each verified by typecheck against the original frontend:
 
 - `client/http.ts` and `client/id.ts` — the transport floor and ULID generator.
+- `server/notifications.ts`, `server/invitations.ts` and `server/public-board.ts` — the
+  remaining modules any component imports now call the API. Seven Worker modules
+  with no SPA analogue are deleted, along with `db/`, `server.ts` and the nine
+  `routes/api.*` endpoint files: 29 files gone, no component changed.
+- **Typecheck reaches 0 errors and `vite build` passes**, prerendering `/` as before.
+
 - `server/queries.ts` — all eleven exports call Agamemnon with their original
   names and shapes, so no component or route changed. Typecheck went from 80 to
   79 errors with none outside `server/`, `db/`, `server.ts` and `client/api.ts`.

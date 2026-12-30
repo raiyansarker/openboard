@@ -14,7 +14,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as WorkRouteImport } from './routes/work'
-import { Route as ApiBoardsRouteImport } from './routes/api.boards'
 import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as InvitationsInvitationIdRouteImport } from './routes/invitations.$invitationId'
 import { Route as OrganizationsIndexRouteImport } from './routes/organizations.index'
@@ -25,18 +24,10 @@ import { Route as SettingsNotificationsRouteImport } from './routes/settings.not
 import { Route as SettingsOrganizationRouteImport } from './routes/settings.organization'
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as SharedKeyRouteImport } from './routes/shared.$key'
-import { Route as ApiBoardsBoardIdRouteImport } from './routes/api.boards.$boardId'
 import { Route as BBoardIdSettingsRouteImport } from './routes/b.$boardId_.settings'
 import { Route as OrganizationsOrganizationIdSettingsRouteImport } from './routes/organizations.$organizationId.settings'
-import { Route as PublicMediaKeyFileRouteImport } from './routes/public-media.$key.$file'
 import { Route as SettingsOrganizationsIndexRouteImport } from './routes/settings.organizations.index'
 import { Route as SettingsOrganizationsNewRouteImport } from './routes/settings.organizations.new'
-import { Route as SharedMediaKeyFileRouteImport } from './routes/shared-media.$key.$file'
-import { Route as ApiBoardsBoardIdCoverRouteImport } from './routes/api.boards.$boardId.cover'
-import { Route as ApiBoardsBoardIdGuestsRouteImport } from './routes/api.boards.$boardId.guests'
-import { Route as ApiBoardsBoardIdLiveRouteImport } from './routes/api.boards.$boardId.live'
-import { Route as ApiBoardsBoardIdCardsCardIdCommentsRouteImport } from './routes/api.boards.$boardId.cards.$cardId.comments'
-import { Route as ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport } from './routes/api.boards.$boardId.cards.$cardId.photos.$photoId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -61,11 +52,6 @@ const ProfileRoute = ProfileRouteImport.update({
 const WorkRoute = WorkRouteImport.update({
   id: '/work',
   path: '/work',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBoardsRoute = ApiBoardsRouteImport.update({
-  id: '/api/boards',
-  path: '/api/boards',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BBoardIdRoute = BBoardIdRouteImport.update({
@@ -118,11 +104,6 @@ const SharedKeyRoute = SharedKeyRouteImport.update({
   path: '/shared/$key',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiBoardsBoardIdRoute = ApiBoardsBoardIdRouteImport.update({
-  id: '/$boardId',
-  path: '/$boardId',
-  getParentRoute: () => ApiBoardsRoute,
-} as any)
 const BBoardIdSettingsRoute = BBoardIdSettingsRouteImport.update({
   id: '/b/$boardId_/settings',
   path: '/b/$boardId/settings',
@@ -134,11 +115,6 @@ const OrganizationsOrganizationIdSettingsRoute =
     path: '/organizations/$organizationId/settings',
     getParentRoute: () => rootRouteImport,
   } as any)
-const PublicMediaKeyFileRoute = PublicMediaKeyFileRouteImport.update({
-  id: '/public-media/$key/$file',
-  path: '/public-media/$key/$file',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SettingsOrganizationsIndexRoute =
   SettingsOrganizationsIndexRouteImport.update({
     id: '/settings/organizations/',
@@ -151,38 +127,6 @@ const SettingsOrganizationsNewRoute =
     path: '/settings/organizations/new',
     getParentRoute: () => rootRouteImport,
   } as any)
-const SharedMediaKeyFileRoute = SharedMediaKeyFileRouteImport.update({
-  id: '/shared-media/$key/$file',
-  path: '/shared-media/$key/$file',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBoardsBoardIdCoverRoute = ApiBoardsBoardIdCoverRouteImport.update({
-  id: '/cover',
-  path: '/cover',
-  getParentRoute: () => ApiBoardsBoardIdRoute,
-} as any)
-const ApiBoardsBoardIdGuestsRoute = ApiBoardsBoardIdGuestsRouteImport.update({
-  id: '/guests',
-  path: '/guests',
-  getParentRoute: () => ApiBoardsBoardIdRoute,
-} as any)
-const ApiBoardsBoardIdLiveRoute = ApiBoardsBoardIdLiveRouteImport.update({
-  id: '/live',
-  path: '/live',
-  getParentRoute: () => ApiBoardsBoardIdRoute,
-} as any)
-const ApiBoardsBoardIdCardsCardIdCommentsRoute =
-  ApiBoardsBoardIdCardsCardIdCommentsRouteImport.update({
-    id: '/cards/$cardId/comments',
-    path: '/cards/$cardId/comments',
-    getParentRoute: () => ApiBoardsBoardIdRoute,
-  } as any)
-const ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute =
-  ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport.update({
-    id: '/cards/$cardId/photos/$photoId',
-    path: '/cards/$cardId/photos/$photoId',
-    getParentRoute: () => ApiBoardsBoardIdRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -190,7 +134,6 @@ export interface FileRoutesByFullPath {
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/work': typeof WorkRoute
-  '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
@@ -201,18 +144,10 @@ export interface FileRoutesByFullPath {
   '/shared/$key': typeof SharedKeyRoute
   '/organizations/': typeof OrganizationsIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
-  '/public-media/$key/$file': typeof PublicMediaKeyFileRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
-  '/shared-media/$key/$file': typeof SharedMediaKeyFileRoute
   '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
-  '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
-  '/api/boards/$boardId/guests': typeof ApiBoardsBoardIdGuestsRoute
-  '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
-  '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
-  '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -220,7 +155,6 @@ export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/work': typeof WorkRoute
-  '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
@@ -231,18 +165,10 @@ export interface FileRoutesByTo {
   '/shared/$key': typeof SharedKeyRoute
   '/organizations': typeof OrganizationsIndexRoute
   '/settings': typeof SettingsIndexRoute
-  '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
-  '/public-media/$key/$file': typeof PublicMediaKeyFileRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
-  '/shared-media/$key/$file': typeof SharedMediaKeyFileRoute
   '/settings/organizations': typeof SettingsOrganizationsIndexRoute
-  '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
-  '/api/boards/$boardId/guests': typeof ApiBoardsBoardIdGuestsRoute
-  '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
-  '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
-  '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -251,7 +177,6 @@ export interface FileRoutesById {
   '/onboarding': typeof OnboardingRoute
   '/profile': typeof ProfileRoute
   '/work': typeof WorkRoute
-  '/api/boards': typeof ApiBoardsRouteWithChildren
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
   '/organizations/new': typeof OrganizationsNewRoute
@@ -262,18 +187,10 @@ export interface FileRoutesById {
   '/shared/$key': typeof SharedKeyRoute
   '/organizations/': typeof OrganizationsIndexRoute
   '/settings/': typeof SettingsIndexRoute
-  '/api/boards/$boardId': typeof ApiBoardsBoardIdRouteWithChildren
   '/b/$boardId_/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
-  '/public-media/$key/$file': typeof PublicMediaKeyFileRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
-  '/shared-media/$key/$file': typeof SharedMediaKeyFileRoute
   '/settings/organizations/': typeof SettingsOrganizationsIndexRoute
-  '/api/boards/$boardId/cover': typeof ApiBoardsBoardIdCoverRoute
-  '/api/boards/$boardId/guests': typeof ApiBoardsBoardIdGuestsRoute
-  '/api/boards/$boardId/live': typeof ApiBoardsBoardIdLiveRoute
-  '/api/boards/$boardId/cards/$cardId/comments': typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
-  '/api/boards/$boardId/cards/$cardId/photos/$photoId': typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -283,7 +200,6 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/work'
-    | '/api/boards'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
@@ -294,18 +210,10 @@ export interface FileRouteTypes {
     | '/shared/$key'
     | '/organizations/'
     | '/settings/'
-    | '/api/boards/$boardId'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
-    | '/public-media/$key/$file'
     | '/settings/organizations/new'
-    | '/shared-media/$key/$file'
     | '/settings/organizations/'
-    | '/api/boards/$boardId/cover'
-    | '/api/boards/$boardId/guests'
-    | '/api/boards/$boardId/live'
-    | '/api/boards/$boardId/cards/$cardId/comments'
-    | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -313,7 +221,6 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/work'
-    | '/api/boards'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
@@ -324,18 +231,10 @@ export interface FileRouteTypes {
     | '/shared/$key'
     | '/organizations'
     | '/settings'
-    | '/api/boards/$boardId'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
-    | '/public-media/$key/$file'
     | '/settings/organizations/new'
-    | '/shared-media/$key/$file'
     | '/settings/organizations'
-    | '/api/boards/$boardId/cover'
-    | '/api/boards/$boardId/guests'
-    | '/api/boards/$boardId/live'
-    | '/api/boards/$boardId/cards/$cardId/comments'
-    | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
   id:
     | '__root__'
     | '/'
@@ -343,7 +242,6 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/profile'
     | '/work'
-    | '/api/boards'
     | '/b/$boardId'
     | '/invitations/$invitationId'
     | '/organizations/new'
@@ -354,18 +252,10 @@ export interface FileRouteTypes {
     | '/shared/$key'
     | '/organizations/'
     | '/settings/'
-    | '/api/boards/$boardId'
     | '/b/$boardId_/settings'
     | '/organizations/$organizationId/settings'
-    | '/public-media/$key/$file'
     | '/settings/organizations/new'
-    | '/shared-media/$key/$file'
     | '/settings/organizations/'
-    | '/api/boards/$boardId/cover'
-    | '/api/boards/$boardId/guests'
-    | '/api/boards/$boardId/live'
-    | '/api/boards/$boardId/cards/$cardId/comments'
-    | '/api/boards/$boardId/cards/$cardId/photos/$photoId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -374,7 +264,6 @@ export interface RootRouteChildren {
   OnboardingRoute: typeof OnboardingRoute
   ProfileRoute: typeof ProfileRoute
   WorkRoute: typeof WorkRoute
-  ApiBoardsRoute: typeof ApiBoardsRouteWithChildren
   BBoardIdRoute: typeof BBoardIdRoute
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute
   OrganizationsNewRoute: typeof OrganizationsNewRoute
@@ -387,9 +276,7 @@ export interface RootRouteChildren {
   SettingsIndexRoute: typeof SettingsIndexRoute
   BBoardIdSettingsRoute: typeof BBoardIdSettingsRoute
   OrganizationsOrganizationIdSettingsRoute: typeof OrganizationsOrganizationIdSettingsRoute
-  PublicMediaKeyFileRoute: typeof PublicMediaKeyFileRoute
   SettingsOrganizationsNewRoute: typeof SettingsOrganizationsNewRoute
-  SharedMediaKeyFileRoute: typeof SharedMediaKeyFileRoute
   SettingsOrganizationsIndexRoute: typeof SettingsOrganizationsIndexRoute
 }
 
@@ -428,13 +315,6 @@ declare module '@tanstack/react-router' {
       path: '/work'
       fullPath: '/work'
       preLoaderRoute: typeof WorkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/boards': {
-      id: '/api/boards'
-      path: '/api/boards'
-      fullPath: '/api/boards'
-      preLoaderRoute: typeof ApiBoardsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/b/$boardId': {
@@ -507,13 +387,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SharedKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/boards/$boardId': {
-      id: '/api/boards/$boardId'
-      path: '/$boardId'
-      fullPath: '/api/boards/$boardId'
-      preLoaderRoute: typeof ApiBoardsBoardIdRouteImport
-      parentRoute: typeof ApiBoardsRoute
-    }
     '/b/$boardId_/settings': {
       id: '/b/$boardId_/settings'
       path: '/b/$boardId/settings'
@@ -526,13 +399,6 @@ declare module '@tanstack/react-router' {
       path: '/organizations/$organizationId/settings'
       fullPath: '/organizations/$organizationId/settings'
       preLoaderRoute: typeof OrganizationsOrganizationIdSettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/public-media/$key/$file': {
-      id: '/public-media/$key/$file'
-      path: '/public-media/$key/$file'
-      fullPath: '/public-media/$key/$file'
-      preLoaderRoute: typeof PublicMediaKeyFileRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings/organizations/': {
@@ -549,83 +415,8 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsOrganizationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/shared-media/$key/$file': {
-      id: '/shared-media/$key/$file'
-      path: '/shared-media/$key/$file'
-      fullPath: '/shared-media/$key/$file'
-      preLoaderRoute: typeof SharedMediaKeyFileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/boards/$boardId/cover': {
-      id: '/api/boards/$boardId/cover'
-      path: '/cover'
-      fullPath: '/api/boards/$boardId/cover'
-      preLoaderRoute: typeof ApiBoardsBoardIdCoverRouteImport
-      parentRoute: typeof ApiBoardsBoardIdRoute
-    }
-    '/api/boards/$boardId/guests': {
-      id: '/api/boards/$boardId/guests'
-      path: '/guests'
-      fullPath: '/api/boards/$boardId/guests'
-      preLoaderRoute: typeof ApiBoardsBoardIdGuestsRouteImport
-      parentRoute: typeof ApiBoardsBoardIdRoute
-    }
-    '/api/boards/$boardId/live': {
-      id: '/api/boards/$boardId/live'
-      path: '/live'
-      fullPath: '/api/boards/$boardId/live'
-      preLoaderRoute: typeof ApiBoardsBoardIdLiveRouteImport
-      parentRoute: typeof ApiBoardsBoardIdRoute
-    }
-    '/api/boards/$boardId/cards/$cardId/comments': {
-      id: '/api/boards/$boardId/cards/$cardId/comments'
-      path: '/cards/$cardId/comments'
-      fullPath: '/api/boards/$boardId/cards/$cardId/comments'
-      preLoaderRoute: typeof ApiBoardsBoardIdCardsCardIdCommentsRouteImport
-      parentRoute: typeof ApiBoardsBoardIdRoute
-    }
-    '/api/boards/$boardId/cards/$cardId/photos/$photoId': {
-      id: '/api/boards/$boardId/cards/$cardId/photos/$photoId'
-      path: '/cards/$cardId/photos/$photoId'
-      fullPath: '/api/boards/$boardId/cards/$cardId/photos/$photoId'
-      preLoaderRoute: typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRouteImport
-      parentRoute: typeof ApiBoardsBoardIdRoute
-    }
   }
 }
-
-interface ApiBoardsBoardIdRouteChildren {
-  ApiBoardsBoardIdCoverRoute: typeof ApiBoardsBoardIdCoverRoute
-  ApiBoardsBoardIdGuestsRoute: typeof ApiBoardsBoardIdGuestsRoute
-  ApiBoardsBoardIdLiveRoute: typeof ApiBoardsBoardIdLiveRoute
-  ApiBoardsBoardIdCardsCardIdCommentsRoute: typeof ApiBoardsBoardIdCardsCardIdCommentsRoute
-  ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute: typeof ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute
-}
-
-const ApiBoardsBoardIdRouteChildren: ApiBoardsBoardIdRouteChildren = {
-  ApiBoardsBoardIdCoverRoute: ApiBoardsBoardIdCoverRoute,
-  ApiBoardsBoardIdGuestsRoute: ApiBoardsBoardIdGuestsRoute,
-  ApiBoardsBoardIdLiveRoute: ApiBoardsBoardIdLiveRoute,
-  ApiBoardsBoardIdCardsCardIdCommentsRoute:
-    ApiBoardsBoardIdCardsCardIdCommentsRoute,
-  ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute:
-    ApiBoardsBoardIdCardsCardIdPhotosPhotoIdRoute,
-}
-
-const ApiBoardsBoardIdRouteWithChildren =
-  ApiBoardsBoardIdRoute._addFileChildren(ApiBoardsBoardIdRouteChildren)
-
-interface ApiBoardsRouteChildren {
-  ApiBoardsBoardIdRoute: typeof ApiBoardsBoardIdRouteWithChildren
-}
-
-const ApiBoardsRouteChildren: ApiBoardsRouteChildren = {
-  ApiBoardsBoardIdRoute: ApiBoardsBoardIdRouteWithChildren,
-}
-
-const ApiBoardsRouteWithChildren = ApiBoardsRoute._addFileChildren(
-  ApiBoardsRouteChildren,
-)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -633,7 +424,6 @@ const rootRouteChildren: RootRouteChildren = {
   OnboardingRoute: OnboardingRoute,
   ProfileRoute: ProfileRoute,
   WorkRoute: WorkRoute,
-  ApiBoardsRoute: ApiBoardsRouteWithChildren,
   BBoardIdRoute: BBoardIdRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
   OrganizationsNewRoute: OrganizationsNewRoute,
@@ -647,9 +437,7 @@ const rootRouteChildren: RootRouteChildren = {
   BBoardIdSettingsRoute: BBoardIdSettingsRoute,
   OrganizationsOrganizationIdSettingsRoute:
     OrganizationsOrganizationIdSettingsRoute,
-  PublicMediaKeyFileRoute: PublicMediaKeyFileRoute,
   SettingsOrganizationsNewRoute: SettingsOrganizationsNewRoute,
-  SharedMediaKeyFileRoute: SharedMediaKeyFileRoute,
   SettingsOrganizationsIndexRoute: SettingsOrganizationsIndexRoute,
 }
 export const routeTree = rootRouteImport

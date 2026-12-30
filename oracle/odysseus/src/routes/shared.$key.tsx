@@ -6,11 +6,9 @@ import { useOperation } from '../components/primitives'
 import { SharedBoard } from '../components/shared-board'
 import { Button, buttonStyle, CenterPage } from '../components/ui'
 import { id } from '../domain/commands'
-import { respondToBoard } from '../server/board-guests'
 import { guestBoard } from '../server/public-board'
 
 export const Route = createFileRoute('/shared/$key')({
-  server: { handlers: { POST: ({ request, params }) => respondToBoard(request, params.key) } },
   loader: async ({ params }) => {
     if (!id.safeParse(params.key).success) throw notFound()
     const grant = await guestBoard({ data: params.key })

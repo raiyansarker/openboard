@@ -43,10 +43,10 @@ async function request<T>(
     throw new ApiError(0, 'Connection lost. Check your network and try again.')
   }
   if (!response.ok) {
-    const result = await response.json<{ error?: string }>().catch(() => null)
+    const result = (await response.json().catch(() => null)) as { error?: string } | null
     throw new ApiError(response.status, result?.error ?? 'Couldn’t reach OpenBoard. Try again.')
   }
-  return response.json<T>()
+  return (await response.json()) as T
 }
 
 export const api = {
@@ -68,7 +68,7 @@ export const api = {
       input,
     ),
   respondToBoard: (key: string, input: GuestRequest) =>
-    request<{ ok: true }>(`/shared/${key}`, input),
+    request<{ ok: true }>(`/api/shared/${key}`, input),
 }
 
 export function errorText(error: unknown) {

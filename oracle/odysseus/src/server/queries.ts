@@ -40,6 +40,9 @@ const directoryPath = (organizationId: string) =>
   '/api/boards?organizationId=' + encodeURIComponent(organizationId)
 
 async function workspace() {
+  // Prerendering runs the root loader without a browser or a session, so it must
+  // not reach the API. Treat it as signed out and let the shell render.
+  if (typeof window === 'undefined') return { me: null, active: undefined }
   const [me, list] = await Promise.all([account(), teams()])
   return { me, active: me ? list.find((team) => team.active) : undefined }
 }
