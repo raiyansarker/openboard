@@ -63,7 +63,8 @@ func (s liveSession) room(ctx context.Context) (roomState, error) {
 	cutoff := time.Now().Add(-s.lifetime)
 	return db.SelectOne[roomState](ctx, `SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
 		(SELECT json_group_array(json_object('id',p.id,'name',p.name)) FROM (
-			SELECT DISTINCT m.id,u.name
+			SELECT DISTINCT m.id,CASE WHEN trim(u.name)='' OR lower(trim(u.name))=lower(u.email)
+                THEN 'Member' ELSE substr(trim(u.name),1,80) END AS name
 			FROM board_connections c
 			JOIN memberships m ON m.id=c.member_id
 			JOIN sessions other ON other.id=c.session_id AND other.user_id=m.user_id

@@ -112,3 +112,17 @@ func TestMyWorkAndTeamAssignmentsUseTheSelectedOrganization(t *testing.T) {
 	c.GetJSON("/api/work?organizationId=" + team.ID).AssertStatus(409)
 	c.GetJSON("/api/work").AssertOK().AssertJSON(payload{"cards": []any{}, "boards": []any{}})
 }
+
+func TestBoardRosterIsScopedAndOmitsContacts(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	peer, me := join(t, owner, team, "Hector", "member")
+	path := "/api/boards/" + createBoard(t, owner, "kanban").Board.ID + "/people"
+	people := peer.GetJSON(path).AssertOK().JSON[[]map[string]string]()
+	if len(people) != 2 || len(people[0]) != 2 || people[0]["id"] != me.MemberID || people[0]["name"] != "Hector" || people[1]["id"] != team.MemberID {
+		t.Fatalf("unexpected roster %+v", people)
+	}
+	createTeam(t, peer, "Troy")
+	peer.GetJSON(path).AssertNotFound()
+}
