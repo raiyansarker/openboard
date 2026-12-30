@@ -239,7 +239,7 @@ export function CardFace({
             )}
             {assigneeId && roster && (
               <PersonTipTrigger
-                tip={{ memberId: assigneeId, name: roster.name(assigneeId) }}
+                tip={{ memberId: assigneeId, name: roster.members?.get(assigneeId)?.name }}
                 render={
                   <button
                     type="button"

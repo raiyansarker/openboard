@@ -59,7 +59,9 @@ function PersonTipCard({ tip }: { tip: PersonTip }) {
   const { viewer, roster } = useWorkspace()
   const record = roster.members?.get(tip.memberId)
   const self = tip.memberId === viewer.id
-  const name = tip.name ?? record?.name ?? (roster.members ? 'Former member' : 'Loading…')
+  // A mention carries the name it was written with. Otherwise the roster
+  // answers, including for a member it has already dropped.
+  const name = tip.name ?? roster.name(tip.memberId)
   const role = roleLabel(record?.role)
   return (
     <div className="flex min-w-0 items-start gap-3">

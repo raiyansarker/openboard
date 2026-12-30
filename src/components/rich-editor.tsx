@@ -1,5 +1,12 @@
 import { Node as TiptapNode, type Editor } from '@tiptap/core'
-import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
+import {
+  EditorContent,
+  type NodeViewProps,
+  NodeViewWrapper,
+  ReactNodeViewRenderer,
+  useEditor,
+  useEditorState,
+} from '@tiptap/react'
 import { StarterKit } from '@tiptap/starter-kit'
 import { Fragment, type ReactNode, useLayoutEffect, useMemo, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -23,11 +30,32 @@ const MentionNode = TiptapNode.create<{ viewerId: string }>({
     const mine = node.attrs.memberId === this.options.viewerId
     return [
       'mark',
-      { class: 'mention-tag', ...(mine && { 'data-mine': 'true', title: 'Mentioned you' }) },
+      {
+        class: 'mention-tag',
+        'data-mention': node.attrs.memberId,
+        ...(mine && { 'data-mine': 'true', title: 'Mentioned you' }),
+      },
       '@' + node.attrs.name,
     ]
   },
+  // The editor shows the same tag as the read-only view, so a mention keeps its
+  // preview while the card is being written.
+  addNodeView() {
+    return ReactNodeViewRenderer(MentionView)
+  },
 })
+
+function MentionView({ node, extension }: NodeViewProps) {
+  return (
+    <NodeViewWrapper as="span" contentEditable={false}>
+      <MentionTag
+        memberId={node.attrs.memberId}
+        name={node.attrs.name}
+        mine={node.attrs.memberId === extension.options.viewerId}
+      />
+    </NodeViewWrapper>
+  )
+}
 
 function tokenAtCursor(editor: Editor | null) {
   if (!editor) return
@@ -321,7 +349,11 @@ function renderNode(
     case 'text': {
       let text: ReactNode =
         node.type === 'mention' ? (
-          <MentionTag name={node.attrs.name} mine={node.attrs.memberId === viewerId} />
+          <MentionTag
+            memberId={node.attrs.memberId}
+            name={node.attrs.name}
+            mine={node.attrs.memberId === viewerId}
+          />
         ) : (
           node.text
         )

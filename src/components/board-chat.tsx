@@ -180,7 +180,12 @@ function MessageText({ entry }: { entry: ChatMessage }) {
     const mine = memberId === viewer.id
     parts.push(
       entry.text.slice(cursor, start),
-      <MentionTag key={start} name={entry.text.slice(start + 1, end)} mine={mine} />,
+      <MentionTag
+        key={start}
+        memberId={memberId}
+        name={entry.text.slice(start + 1, end)}
+        mine={mine}
+      />,
     )
     cursor = end
   }

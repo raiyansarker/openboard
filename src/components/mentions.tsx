@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { Person } from '../client/use-board-roster'
 import { useWorkspace } from '../client/workspace'
+import { PersonTipTrigger } from './person-tips'
 import { Avatar } from './workspace-menus'
 
 type Anchor = () => { left: number; top: number; bottom: number } | undefined
@@ -177,14 +178,27 @@ export function useMentionPicker({
   return { keyDown, menu, activeId, listId: open ? listId : undefined }
 }
 
-export function MentionTag({ name, mine }: { name: string; mine: boolean }) {
-  return (
+export function MentionTag({
+  memberId,
+  name,
+  mine,
+}: {
+  memberId?: string | null
+  name: string
+  mine: boolean
+}) {
+  const tag = (
     <mark
       className="mention-tag"
       data-mine={mine || undefined}
+      data-mention={memberId ?? undefined}
       title={mine ? 'Mentioned you' : undefined}
     >
       @{name}
     </mark>
   )
+  // A mention keeps the identity it was written with, so the card can name a
+  // member the roster has since dropped.
+  if (!memberId) return tag
+  return <PersonTipTrigger tip={{ memberId, name }} render={tag} />
 }
