@@ -1,6 +1,6 @@
 # Oracle
 
-OpenBoard’s rewrite pairs **Agamemnon**, the Laravel Go API, with **Odysseus**, the TanStack Start frontend. See the [setup guide](apps/README.md) to run both apps.
+OpenBoard’s rewrite pairs **Agamemnon**, the Laravel Go API, with **Odysseus**, the TanStack Start frontend. See the [setup guide](oracle/README.md) to run both apps.
 
 ---
 
