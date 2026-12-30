@@ -8,6 +8,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
+import { deliveryLabel, deliveryPollDelays, type Delivery } from '../domain/guests'
+import { organizationMail } from '../server/invitations'
 import { can, canLeave, canManageMember, hasRole, type Role } from '../domain/permissions'
 import { Check, ChevronDown, Copy, HelpIcon, Plus, Search, Trash } from './icons'
 import { MemberWork, useMemberWork } from './member-work'
@@ -87,6 +89,7 @@ const capabilities = [
   ['Create boards', 'board.create'],
   ['Edit cards', 'card.update'],
   ['Manage public links', 'board.publish'],
+  ['Manage board guests', 'board.guests'],
   ['Delete boards', 'board.delete'],
   ['Delete lists', 'list.delete'],
   ['Delete cards', 'card.delete'],
@@ -550,6 +553,7 @@ export function Invitations({
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<'member' | 'admin'>('member')
   const [pending, setPending] = useState<Invite[]>([])
+  const [mail, setMail] = useState<Awaited<ReturnType<typeof organizationMail>>>(null)
   const [reload, setReload] = useState(0)
   const [notice, setNotice] = useState('')
   const [failed, setFailed] = useState(false)
@@ -557,6 +561,16 @@ export function Invitations({
   const { busy, run, error, clearError } = useOperation()
   useEffect(() => {
     let current = true
+    let timer: ReturnType<typeof setTimeout>
+    async function checkMail(attempt = 0) {
+      const result = await organizationMail({ data: id }).catch(() => null)
+      if (!current) return
+      setMail(result)
+      const delay = deliveryPollDelays[attempt]
+      if (delay && result?.deliveries.some((row) => row.status === 'queued'))
+        timer = setTimeout(() => void checkMail(attempt + 1), delay)
+    }
+    void checkMail()
     if (reload) setLoading(true)
     authClient.organization
       .listInvitations({ query: { organizationId: id } })
@@ -578,6 +592,7 @@ export function Invitations({
       })
     return () => {
       current = false
+      clearTimeout(timer)
     }
   }, [id, reload])
   return (
@@ -606,7 +621,11 @@ export function Invitations({
             check(result)
             setEmail('')
             setRole('member')
-            setNotice('Invitation created. Copy the link or open an email draft below.')
+            setNotice(
+              mail?.enabled
+                ? 'Invitation created. Check email status below.'
+                : 'Invitation created. Share the link below.',
+            )
             setReload(reload + 1)
           })
         }}
@@ -646,8 +665,10 @@ export function Invitations({
           </Button>
         </div>
         <Hint>
-          Invitees can access every board in {name}. Invitations appear in OpenBoard. You can also
-          send the link by email.
+          After joining, people can edit every board in {name}.{' '}
+          {mail?.enabled
+            ? 'We’ll send an email and show the invitation in OpenBoard.'
+            : 'Invitations appear in OpenBoard. You can also share a link.'}
         </Hint>
         {error}
         {notice && (
@@ -677,9 +698,12 @@ export function Invitations({
               canRevoke={can(actorRole, 'invitation.cancel')}
               invite={invite}
               name={name}
-              refresh={() => {
+              organizationId={id}
+              mailEnabled={!!mail?.enabled}
+              delivery={mail?.deliveries.find((row) => row.id === invite.id)?.status}
+              refresh={(message) => {
                 clearError()
-                setNotice('Invitation revoked.')
+                setNotice(message)
                 setReload((value) => value + 1)
               }}
             />
@@ -693,13 +717,19 @@ export function Invitations({
 function Pending({
   invite,
   name,
+  organizationId,
+  mailEnabled,
+  delivery,
   refresh,
   canRevoke,
 }: {
   canRevoke: boolean
   invite: Invite
   name: string
-  refresh: () => void
+  organizationId: string
+  mailEnabled: boolean
+  delivery?: Delivery | null
+  refresh: (message: string) => void
 }) {
   const { run, error, busy } = useOperation()
   const [copied, setCopied] = useState(false)
@@ -731,15 +761,46 @@ function Pending({
             <span className="capitalize">{invite.role}</span> · Expires{' '}
             {new Date(invite.expiresAt).toLocaleDateString()}
           </p>
+          {mailEnabled && (
+            <p className="text-xs text-muted" aria-live="polite">
+              {delivery
+                ? deliveryLabel[delivery]
+                : 'No recent email. Copy the link or resend later.'}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" disabled={busy} onClick={() => void copy()}>
             {copied ? <Check /> : <Copy />}
             {copied ? 'Copied' : 'Copy link'}
           </Button>
-          <a className={buttonStyle('secondary')} href={draft}>
-            Email draft
-          </a>
+          {mailEnabled ? (
+            <Button
+              variant="secondary"
+              disabled={busy || delivery === 'queued'}
+              onClick={() =>
+                void run(async () => {
+                  if (invite.role !== 'admin' && invite.role !== 'member')
+                    throw new Error('Create a member or admin invitation instead.')
+                  check(
+                    await authClient.organization.inviteMember({
+                      organizationId,
+                      email: invite.email,
+                      role: invite.role,
+                      resend: true,
+                    }),
+                  )
+                  refresh('Resend requested. Repeated emails are limited to one per minute.')
+                })
+              }
+            >
+              Resend email
+            </Button>
+          ) : (
+            <a className={buttonStyle('secondary')} href={draft}>
+              Email draft
+            </a>
+          )}
           {canRevoke && (
             <Button
               variant="text"
@@ -761,7 +822,7 @@ function Pending({
             onClick={() =>
               void run(async () => {
                 check(await authClient.organization.cancelInvitation({ invitationId: invite.id }))
-                refresh()
+                refresh('Invitation revoked.')
               })
             }
           >

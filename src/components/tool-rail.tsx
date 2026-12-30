@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { type ReactNode, useEffect, useId, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { Close, Home, ListTodo, MenuIcon, Sliders, UserIcon, Users } from './icons'
+import { NotificationButton } from './notifications'
 import { collapseSpring, navigationSpring } from './navigation-motion'
 
 export const railItem =
@@ -133,6 +134,7 @@ export function ToolRail({
             <RailTip label="OpenBoard" />
           </Link>
           <div className="my-1 h-px w-7 shrink-0 bg-white/15" />
+          {scope === 'Board' && <NotificationButton rail />}
           {destinations.map(({ to, label, Icon }) => {
             const active =
               path === to ||

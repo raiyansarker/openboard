@@ -139,6 +139,7 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
         <div className="mt-0.5">
           <RichContent
             value={comment.body}
+            viewerId={viewer.id}
             photoUrl={(id) => photoPath(board.id, comment.cardId, id)}
           />
         </div>

@@ -2,7 +2,17 @@ import { Link, useHydrated } from '@tanstack/react-router'
 import { Popover, PopoverTrigger } from '@ui-sdk/react/popover'
 import type { ReactNode } from 'react'
 import type { useWorkspace } from '../client/workspace'
-import { Filter, Folder, HelpIcon, LinkIcon, ListPlus, PlusSquare, Search, Sliders } from './icons'
+import {
+  Filter,
+  Folder,
+  HelpIcon,
+  LinkIcon,
+  ListPlus,
+  ChatBubble,
+  PlusSquare,
+  Search,
+  Sliders,
+} from './icons'
 import { Switcher } from './switcher'
 import { RailTip, railItem } from './tool-rail'
 
@@ -41,9 +51,10 @@ export function HomeActions({
 
 export type BoardTools = {
   boardId: string
+  title: string
   show: ReturnType<typeof useWorkspace>['show']
   filtering: boolean
-  boardsOpen: boolean
+  picker: ReactNode
   singleKeys: boolean
 }
 
@@ -56,12 +67,8 @@ export function BoardActions({
   tools: BoardTools | null
   close: () => void
 }) {
-  const {
-    show,
-    filtering,
-    boardsOpen = false,
-    singleKeys,
-  } = tools?.boardId === boardId ? tools : {}
+  const { show, filtering, singleKeys } = tools ?? {}
+  const boardsOpen = !!tools?.picker
   const actions = [
     { label: 'All boards', Icon: Folder, panel: 'boards', keys: singleKeys ? 'B' : undefined },
     { label: 'Search cards', Icon: Search, panel: 'search', keys: 'Control+K Meta+K' },
@@ -127,34 +134,65 @@ export function BoardActions({
 }
 
 export function BoardPill({
-  title,
-  open = false,
-  show,
-  children,
+  initialTitle,
+  tools,
 }: {
-  title: string
-  open?: boolean
-  show?: BoardTools['show']
-  children?: ReactNode
+  initialTitle: string
+  tools: BoardTools | null
 }) {
+  const title = tools?.title ?? initialTitle
   return (
     <Switcher
       board
-      open={open}
-      onChange={(next) => show?.(next ? { kind: 'boards' } : null)}
+      open={!!tools?.picker}
+      onChange={(next) => tools?.show(next ? { kind: 'boards' } : null)}
       label={`Switch boards, current board: ${title}`}
       title={
         <>
-          <span className="hidden font-display font-medium text-white/80 sm:inline">OpenBoard</span>
-          <span aria-hidden="true" className="hidden text-white/45 sm:inline">
+          <span className="board-brand hidden font-display font-medium text-white/80 sm:inline">
+            OpenBoard
+          </span>
+          <span aria-hidden="true" className="board-brand hidden text-white/45 sm:inline">
             /
           </span>
           <span className="truncate text-sm font-semibold">{title}</span>
         </>
       }
     >
-      {children}
+      {tools?.picker}
     </Switcher>
+  )
+}
+
+export function ChatTrigger({
+  open = false,
+  unread = 0,
+  mentioned = false,
+  onClick,
+}: {
+  open?: boolean
+  unread?: number
+  mentioned?: boolean
+  onClick?: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={mentioned ? 'Board chat, you have an unread mention' : 'Board chat'}
+      aria-expanded={open}
+      disabled={!onClick}
+      onClick={onClick}
+      className="chat-toggle relative flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-2.5 text-[13px] font-semibold text-ink shadow-card hover:bg-violet-50 aria-expanded:bg-violet-100 aria-expanded:text-accent aria-expanded:ring-1 aria-expanded:ring-accent/25 md:px-3.5"
+    >
+      <ChatBubble size={18} className="text-accent" />
+      <span className="hidden md:inline">Chat</span>
+      {unread > 0 && (
+        <span className="absolute -top-1 -right-1 grid min-w-4 place-items-center ring-2 ring-white rounded-full bg-accent px-1 text-[10px] font-semibold text-white">
+          {mentioned && '@'}
+          {unread > 9 ? '9+' : unread}
+        </span>
+      )}
+    </button>
   )
 }
 
@@ -170,12 +208,12 @@ export function ShareBoard({
   return (
     <Popover open={open} onOpenChange={(next) => show?.(next ? { kind: 'share' } : null)}>
       <PopoverTrigger
-        className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink aria-expanded:bg-ink aria-expanded:ring-2 aria-expanded:ring-white/60"
+        className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-charcoal px-3.5 text-[13px] font-semibold text-white shadow-float hover:bg-ink aria-expanded:bg-ink aria-expanded:ring-2 aria-expanded:ring-white/60 disabled:opacity-100"
         disabled={!show}
         aria-label="Share board"
       >
         <LinkIcon size={17} />
-        <span className="hidden sm:inline">Share</span>
+        <span className="share-label hidden sm:inline">Share</span>
       </PopoverTrigger>
       {open && children}
     </Popover>

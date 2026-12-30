@@ -333,32 +333,35 @@ export function Columns() {
         <motion.main
           layoutScroll
           aria-label={board.title}
-          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3.5 items-start gap-(--list-gap) overflow-x-auto overflow-y-hidden overscroll-x-contain px-3.5 pt-1.5 [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem] md:pr-5 md:pl-20"
+          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem]"
           data-dragging={!!dragging}
         >
-          <SortableContext
-            items={order.map((list) => list.id)}
-            strategy={horizontalListSortingStrategy}
-          >
-            {order.map((list) => (
-              <Column
-                key={list.id}
-                list={list}
-                items={groups.get(list.id) ?? []}
-                disabled={!!pending}
-                landed={landed?.listId === list.id ? landed.id : undefined}
-                move={(index) => void move(listMove(lists, list.id, index), true)}
-                navigate={navigate}
-              />
-            ))}
-          </SortableContext>
-          <button
-            type="button"
-            className="flex h-10 w-32 shrink-0 snap-end items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-ink/20 bg-white/60 text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
-            onClick={() => show({ kind: 'list' })}
-          >
-            <Plus size={17} /> Add a list
-          </button>
+          {/* Chat changes the scrollport, while lists keep their full-board widths. */}
+          <div className="flex h-full w-screen shrink-0 items-start gap-(--list-gap) px-3.5 pt-1.5 md:pr-5 md:pl-20">
+            <SortableContext
+              items={order.map((list) => list.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              {order.map((list) => (
+                <Column
+                  key={list.id}
+                  list={list}
+                  items={groups.get(list.id) ?? []}
+                  disabled={!!pending}
+                  landed={landed?.listId === list.id ? landed.id : undefined}
+                  move={(index) => void move(listMove(lists, list.id, index), true)}
+                  navigate={navigate}
+                />
+              ))}
+            </SortableContext>
+            <button
+              type="button"
+              className="flex h-10 w-32 shrink-0 snap-end items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-ink/20 bg-white/60 text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
+              onClick={() => show({ kind: 'list' })}
+            >
+              <Plus size={17} /> Add a list
+            </button>
+          </div>
         </motion.main>
         {/* Sortable moves the real column under the pointer when no overlay is mounted. */}
         {(!dragging || active) && (

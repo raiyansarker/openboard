@@ -10,6 +10,7 @@ import { lazy, Suspense, useState } from 'react'
 import { preparePhoto, usePhotoPreview } from '../client/use-photos'
 import { noFilter, useWorkspace } from '../client/workspace'
 import type { BoardList } from '../domain/model'
+import { photoTypes } from '../domain/rich-text'
 import { CardTitleInput } from './card-composer'
 import type { NewCardOptions } from './card-fields'
 import { Check, ChevronDown, Close, Enter, Image as ImageIcon, PlusSquare } from './icons'
@@ -160,14 +161,14 @@ export default function NewCard({ listId }: { listId?: string }) {
           />
         </Suspense>
         <div className="flex items-center gap-2">
-          <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-ink/20 bg-soft px-3 text-[13px] font-medium text-muted transition-colors hover:border-ink/30 hover:text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent">
+          <label className="relative flex min-h-11 min-w-0 flex-1 cursor-pointer flex-row items-center justify-center gap-2 rounded-xl border border-dashed border-ink/20 bg-soft px-3 py-2 text-[13px] font-medium text-muted transition-colors hover:border-ink/30 hover:text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent">
             <ImageIcon size={15} aria-hidden="true" />
             <span className="truncate">{photo ? photo.name : 'Add a photo cover'}</span>
             <input
               aria-label="Card photo"
               type="file"
               disabled={busy}
-              accept="image/png,image/jpeg,image/webp"
+              accept={photoTypes.join(',')}
               className="sr-only"
               onChange={(event) => {
                 const file = event.target.files?.[0] ?? null

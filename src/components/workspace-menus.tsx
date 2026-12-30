@@ -4,6 +4,7 @@ import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { authClient } from '../client/auth-client'
 import { Check, ChevronDown, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
+import { NotificationButton } from './notifications'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
 import { Switcher } from './switcher'
@@ -13,9 +14,7 @@ const popover =
   'popup-surface z-40 max-h-(--available-height) overflow-y-auto rounded-[18px] border border-line bg-white p-1.5 font-account shadow-panel'
 const row =
   'flex w-full items-center gap-2.5 rounded-[11px] px-2.5 py-2 pointer-coarse:min-h-10 text-[13px] font-medium hover:bg-soft focus-visible:bg-soft'
-// Rows inside the expanded switcher use the app's list-row radius; the
-// island's 30px corners belong to its surface, not to the rows inside it.
-const menuRow = twMerge(row, 'rounded-full')
+const menuRow = twMerge(row, 'min-h-10 rounded-xl')
 
 export function Avatar({
   name,
@@ -58,6 +57,7 @@ export function Avatar({
 const workspacePages: Record<string, string> = {
   '/': 'Boards',
   '/work': 'My work',
+  '/settings/notifications': 'Notifications',
   '/settings/profile': 'My profile',
   '/settings': 'Settings',
   '/settings/organizations': 'Organizations',
@@ -75,7 +75,8 @@ export function WorkspaceMenus({ path }: { path: string }) {
       <div className="col-start-2 justify-self-center">
         <OrganizationMenu activeId={organizationId} initial={navigation.organization} page={page} />
       </div>
-      <div className="justify-self-end">
+      <div className="flex items-center justify-self-end gap-2">
+        <NotificationButton />
         <AccountMenu user={data?.user ?? navigation.account} />
       </div>
     </>
@@ -93,7 +94,7 @@ function AccountMenu({ user }: { user: User }) {
         className="flex items-center gap-2 rounded-full bg-white p-1 shadow-float ring-1 ring-ink/10 hover:ring-ink/25 sm:pr-3"
       >
         <Avatar name={user.name} image={user.image} />
-        <span className="hidden max-w-[min(8rem,calc(28vw-6rem))] truncate font-medium sm:block">
+        <span className="hidden max-w-[min(8rem,calc(50vw-16.5rem))] truncate font-medium sm:block">
           {user.name}
         </span>
         <ChevronDown className="hidden sm:block" />
@@ -194,8 +195,8 @@ function OrganizationMenu({
         </>
       }
     >
-      <div className="pb-1 pl-[18px] pr-2 pt-1">
-        <p className="pb-2 text-xs font-semibold text-muted">Organizations</p>
+      <div className="flex shrink-0 flex-col gap-1 px-2 pt-2 pb-1">
+        <h2 className="px-2.5 py-2 text-xs font-semibold text-muted">Organizations</h2>
         {isPending ? (
           <p className="p-3 text-muted">Loading…</p>
         ) : listError ? (
@@ -204,14 +205,11 @@ function OrganizationMenu({
           </button>
         ) : (
           organizations?.map((org) => (
-            <div key={org.id} className="relative">
+            <div key={org.id} className="flex items-center gap-1">
               <button
                 type="button"
                 disabled={busy}
-                className={twMerge(
-                  menuRow,
-                  'min-w-0 h-10 w-full py-0 pr-11 aria-pressed:bg-white/10',
-                )}
+                className={twMerge(menuRow, 'min-w-0 flex-1 aria-pressed:bg-white/12')}
                 aria-pressed={org.id === activeId}
                 onClick={() =>
                   void run(async () => {
@@ -235,7 +233,7 @@ function OrganizationMenu({
                     @{org.slug}
                   </span>
                 </span>
-                {org.id === activeId && <Check className="text-accent" strokeWidth={2} />}
+                {org.id === activeId && <Check className="text-accent" size={14} />}
               </button>
               <Link
                 to="/settings/organization"
@@ -243,7 +241,7 @@ function OrganizationMenu({
                 onClick={() => setOpen(false)}
                 aria-label={`Settings for ${org.name}`}
                 title="Organization settings"
-                className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted hover:bg-white/10 hover:text-ink"
+                className="grid size-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-soft hover:text-ink focus-visible:bg-soft"
               >
                 <Sliders size={17} />
               </Link>
@@ -251,7 +249,7 @@ function OrganizationMenu({
           ))
         )}
         {error}
-        <div className="mt-1 border-t border-line pt-1">
+        <div className="mt-1 border-t border-line pt-1.5">
           {active && (
             <Link
               className={menuRow}
@@ -259,7 +257,8 @@ function OrganizationMenu({
               search={{ section: 'Members' }}
               onClick={() => setOpen(false)}
             >
-              <Users /> Members of <span className="truncate -ml-1.5">{active.name}</span>
+              <Users />
+              <span className="truncate">Members of {active.name}</span>
             </Link>
           )}
           <Link className={menuRow} to="/settings/organizations" onClick={() => setOpen(false)}>

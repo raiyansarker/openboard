@@ -25,13 +25,13 @@ import {
   type Snapshot,
 } from '../domain/model'
 import { BoardUnavailable } from './board-access'
-import { BoardChat, ChatButton } from './board-chat'
+import { BoardChat, ChatButton, useChatPanel } from './board-chat'
 import { boardSurface, pictureUrl } from './board-design'
 import { ShareContent } from './board-share'
 import { OrganizationPicker } from './boards'
 import { Columns } from './columns'
 import { Close, Filter } from './icons'
-import { BoardPill, ShareBoard } from './navigation-actions'
+import { ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
 import { Avatar } from './workspace-menus'
 import { useNavigationSlots } from './workspace-layout'
@@ -42,7 +42,17 @@ declare module '@tanstack/react-router' {
   }
 }
 
-export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCard?: string }) {
+export function BoardPage({
+  initial,
+  linkedCard,
+  linkedChat,
+  linkedComments,
+}: {
+  initial: Snapshot
+  linkedCard?: string
+  linkedChat?: boolean
+  linkedComments?: boolean
+}) {
   const { viewer } = useRouteContext({ from: '__root__' })
   const { history } = useRouter()
   const navigate = useNavigate({ from: '/b/$boardId' })
@@ -79,12 +89,18 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
       setPanel((current) => {
         if (!linkedCard) return current?.kind === 'card' ? null : current
         if (current?.kind === 'card' && current.id === linkedCard) return current
-        return { kind: 'card', id: linkedCard }
+        return { kind: 'card', id: linkedCard, comments: linkedComments ? 'read' : undefined }
       })
     })
     return () => cancelAnimationFrame(frame)
-  }, [linkedCard])
-  const [chatOpen, setChatOpen] = useState(false)
+  }, [linkedCard, linkedComments])
+  const { sidebar } = useNavigationSlots()
+  const [chatOpen, setChatOpen] = useChatPanel(initial.board.id, viewer?.id)
+  useEffect(() => {
+    if (!linkedChat) return
+    setChatOpen(true)
+    void navigate({ search: {}, replace: true })
+  }, [linkedChat, navigate, setChatOpen])
   const [filter, setFilter] = useState(noFilter)
   const [reveal, setReveal] = useState<BoardTarget>()
   const [notice, setNotice] = useState('')
@@ -223,7 +239,8 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
       }}
     >
       <div
-        className="isolate flex h-dvh flex-col overflow-hidden pt-16 md:pt-19"
+        // Keep every background layer viewport-sized as the available board width changes.
+        className="isolate flex h-dvh w-screen flex-col overflow-hidden pt-16 pr-[calc(100vw-100cqw)] md:pt-19"
         style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
         data-board-surface
       >
@@ -233,13 +250,10 @@ export function BoardPage({ initial, linkedCard }: { initial: Snapshot; linkedCa
           chatOpen={chatOpen}
           onChat={setChatOpen}
         />
-        <div className="flex min-h-0 flex-1">
-          {/* A phone has room for the board or the chat, never both. */}
-          <div className={twMerge('flex min-h-0 flex-1', chatOpen && 'max-sm:hidden')}>
-            <Columns />
-          </div>
-          {chatOpen && <BoardChat onClose={() => setChatOpen(false)} />}
+        <div className="flex min-h-0 min-w-0 flex-1">
+          <Columns />
         </div>
+        {sidebar(<BoardChat open={chatOpen} onClose={() => setChatOpen(false)} />)}
         {panel && panel.kind !== 'boards' && panel.kind !== 'share' && (
           <Panels panel={panel} key={panel.kind} />
         )}
@@ -272,38 +286,43 @@ function Toolbar({
 }) {
   const { status, people, show, filter, setFilter, board, singleKeys, viewer, roster } =
     useWorkspace()
-  const { setBoardTools, header } = useNavigationSlots()
+  const { setBoardTools, actions } = useNavigationSlots()
   const filtering =
     filter.done !== 'all' || !!filter.label || filter.dated || filter.assigneeId !== undefined
+  const openBoard = boardsOpen ? board : null
   useLayoutEffect(() => {
-    setBoardTools({ boardId: board.id, show, filtering, boardsOpen, singleKeys })
+    setBoardTools({
+      boardId: board.id,
+      title: board.title,
+      show,
+      filtering,
+      singleKeys,
+      picker: openBoard && <OrganizationPicker board={openBoard} onClose={() => show(null)} />,
+    })
     return () => setBoardTools(null)
-  }, [setBoardTools, board.id, show, filtering, boardsOpen, singleKeys])
+  }, [setBoardTools, board.id, board.title, show, filtering, openBoard, singleKeys])
   return (
     <>
-      {header(
+      {actions(
         <>
-          <BoardPill title={board.title} open={boardsOpen} show={show}>
-            <OrganizationPicker />
-          </BoardPill>
-          <div className="flex items-center gap-2 justify-self-end sm:gap-4">
-            <span
-              role="status"
-              aria-live="polite"
-              className="flex items-center text-xs font-medium text-stone-600"
-              data-status={status}
-            >
-              {status === 'live' ? (
-                <People people={people} />
-              ) : (
-                <Reconnecting connecting={status === 'connecting'} />
-              )}
-            </span>
-            <ChatButton open={chatOpen} toggle={onChat} />
-            <ShareBoard show={show} open={shareOpen}>
-              <ShareContent />
-            </ShareBoard>
-          </div>
+          {/* On narrow screens use the space beside the tools button for
+                presence, keeping the title centered opposite Chat and Share. */}
+          <span
+            role="status"
+            aria-live="polite"
+            className="absolute left-15 flex items-center text-xs font-medium text-stone-600 md:left-20 lg:static"
+            data-status={status}
+          >
+            {status === 'live' ? (
+              <People people={people} />
+            ) : (
+              <Reconnecting connecting={status === 'connecting'} />
+            )}
+          </span>
+          <ChatButton open={chatOpen} toggle={onChat} />
+          <ShareBoard show={show} open={shareOpen}>
+            <ShareContent />
+          </ShareBoard>
         </>,
       )}
       {filtering && (
@@ -350,7 +369,7 @@ function Reconnecting({ connecting }: { connecting: boolean }) {
     <motion.span
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      className="rounded-full bg-soft px-2.5 py-1 text-[11px] font-medium text-stone-600"
+      className="rounded-full bg-soft px-2.5 py-1 text-[11px] font-medium text-stone-600 max-sm:fixed max-sm:bottom-4 max-sm:left-1/2 max-sm:-translate-x-1/2"
     >
       {connecting ? 'Connecting…' : 'Reconnecting…'}
     </motion.span>
@@ -437,7 +456,7 @@ function People({ people }: { people: Participant[] }) {
   return (
     <>
       <span className="sr-only">{names.length ? `${count}: ${names.join(', ')}` : count}</span>
-      <span className="flex items-center -space-x-1 sm:-space-x-1.5">
+      <span className="flex items-center -space-x-2 sm:-space-x-1.5">
         {chips.map(({ person, color }) => (
           <HoverCardTrigger
             key={person.id}

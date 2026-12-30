@@ -5,7 +5,6 @@ import { twMerge } from 'tailwind-merge'
 import { api, errorText } from '../client/api'
 import { authClient } from '../client/auth-client'
 import { navigateResults } from '../client/shortcuts'
-import { useWorkspace } from '../client/workspace'
 import { type Board, listPalette, workflowLists } from '../domain/model'
 import { can } from '../domain/permissions'
 import { pickerBoards } from '../server/queries'
@@ -111,7 +110,9 @@ export function BoardMark({ board, className }: { board: Board; className?: stri
   )
 }
 
-export function OrganizationPicker() {
+type PickerProps = { board: Board; onClose: () => void }
+
+export function OrganizationPicker(props: PickerProps) {
   const { organizationId } = useRouteContext({ from: '__root__' })
   const { data, error: loadError, refetch } = authClient.useListOrganizations()
   const [selection, setSelection] = useState<string>()
@@ -188,7 +189,7 @@ export function OrganizationPicker() {
           <ArrowLeft /> Back to organizations
         </button>
         {active && organizationId ? (
-          <BoardPicker name={name} organizationId={organizationId} />
+          <BoardPicker {...props} name={name} organizationId={organizationId} />
         ) : (
           selected && (
             <OtherBoards key={selected} id={selected} name={name} setSwitching={setSwitching} />
@@ -303,9 +304,13 @@ function OtherBoards({
   )
 }
 
-function BoardPicker({ name, organizationId }: { name?: string; organizationId: string }) {
+function BoardPicker({
+  name,
+  organizationId,
+  board,
+  onClose,
+}: PickerProps & { name?: string; organizationId: string }) {
   const present = useIsPresent()
-  const { board, show } = useWorkspace()
   const [boards, setBoards] = useState<Board[] | undefined>()
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -398,7 +403,7 @@ function BoardPicker({ name, organizationId }: { name?: string; organizationId: 
                 params={{ boardId: entry.id }}
                 aria-current={entry.id === board.id ? 'page' : undefined}
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-soft focus-visible:-outline-offset-2 aria-[current=page]:bg-white/10"
-                onClick={() => show(null)}
+                onClick={onClose}
               >
                 <BoardMark board={entry} />
                 <span className="min-w-0 flex-1 wrap-anywhere">{entry.title}</span>

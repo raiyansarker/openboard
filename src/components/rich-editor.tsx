@@ -1,11 +1,42 @@
+import { Node as TiptapNode, type Editor } from '@tiptap/core'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import { Fragment, type ReactNode, useMemo } from 'react'
+import { StarterKit } from '@tiptap/starter-kit'
+import { Fragment, type ReactNode, useLayoutEffect, useMemo, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
+import { useWorkspace } from '../client/workspace'
+import { mentionQuery } from '../domain/chat-mentions'
+import { MentionTag, useMentionPicker } from './mentions'
 import type { usePhotos } from '../client/use-photos'
-import { photoTypes, type RichDocument, type RichNode } from '../domain/rich-text'
+import { type Photo, photoTypes, type RichDocument, type RichNode } from '../domain/rich-text'
 import { Bold, ImagePlus, Italic, ListBullet, ListOrdered, Strikethrough } from './icons'
-import { PhotoNode, PhotoPreview } from './photo-node'
+import { PhotoNode } from './photo-node'
+import { photoAlbum, PhotoPreview } from './photo-viewer'
+
+const MentionNode = TiptapNode.create<{ viewerId: string }>({
+  name: 'mention',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ memberId: { default: null }, name: { default: '' } }),
+  renderText: ({ node }) => '@' + node.attrs.name,
+  renderHTML({ node }) {
+    const mine = node.attrs.memberId === this.options.viewerId
+    return [
+      'mark',
+      { class: 'mention-tag', ...(mine && { 'data-mine': 'true', title: 'Mentioned you' }) },
+      '@' + node.attrs.name,
+    ]
+  },
+})
+
+function tokenAtCursor(editor: Editor | null) {
+  if (!editor) return
+  const { empty, $from } = editor.state.selection
+  if (!empty || !$from.parent.isTextblock) return
+  const prefix = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n')
+  const token = mentionQuery(prefix, prefix.length, [])
+  if (token) return { query: token.query, from: $from.start() + token.start, to: $from.pos }
+}
 
 const baseExtensions = [
   StarterKit.configure({
@@ -31,7 +62,7 @@ const formatting = [
 ] as const
 
 const typography =
-  'text-sm/5.5 wrap-anywhere [&_p]:min-h-5 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_strong]:font-bold'
+  'rich-text text-sm/5.5 wrap-anywhere [&_p]:min-h-5 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_strong]:font-bold'
 
 type EditorProps = {
   initial: RichDocument
@@ -52,13 +83,20 @@ export function RichEditor({
   focusOnMount,
   photos,
 }: EditorProps) {
+  const { viewer } = useWorkspace()
+  const [suggest, setSuggest] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const empty =
     initial.content.length === 1 &&
     initial.content[0]?.type === 'paragraph' &&
     !initial.content[0].content?.length
   const extensions = useMemo(
-    () => [...baseExtensions, PhotoNode.configure({ url: photos.url })],
-    [photos.url],
+    () => [
+      ...baseExtensions,
+      PhotoNode.configure({ url: photos.url }),
+      MentionNode.configure({ viewerId: viewer.id }),
+    ],
+    [photos.url, viewer.id],
   )
   const editor = useEditor({
     extensions,
@@ -73,21 +111,56 @@ export function RichEditor({
         'aria-label': label,
         class: twMerge(
           typography,
-          'max-h-60 min-h-21 cursor-text overflow-y-auto overscroll-contain px-3 py-2.5 whitespace-pre-wrap outline-none focus-visible:outline-none',
-          // The description sits on the same off-white paper as the board, so a
-          // long note reads as a page rather than as another input.
-          actions ? 'min-h-15 max-h-[min(9rem,20dvh)] [&_img]:max-h-22' : 'min-h-24 bg-white',
+          'cursor-text overflow-y-auto overscroll-contain px-3 py-2.5 whitespace-pre-wrap outline-none focus-visible:outline-none [scrollbar-width:thin]',
+          actions
+            ? 'min-h-15 max-h-[clamp(6rem,21dvh,11rem)] [--photo-height:5rem]'
+            : 'min-h-24 max-h-[clamp(10rem,42dvh,21rem)] bg-white',
         ),
       },
     },
-    onUpdate: ({ editor }) => onChange(editor.getJSON() as RichDocument),
+    onBlur: () => setSuggest(false),
+    onSelectionUpdate: () => setSuggest(false),
+    onUpdate: ({ editor }) => {
+      setSuggest(true)
+      onChange(editor.getJSON() as RichDocument)
+    },
   })
   const selection = useEditorState({
     editor,
     selector: ({ editor }) => ({
+      token: tokenAtCursor(editor),
       active: formatting.map((tool) => editor?.isActive(tool.mark) ?? false),
     }),
   })
+  const token = suggest ? selection?.token : undefined
+  const picker = useMentionPicker({
+    query: token?.query,
+    dismiss: () => setSuggest(false),
+    anchor: () => (editor && token ? editor.view.coordsAtPos(token.from) : undefined),
+    select(person) {
+      if (!token || !editor) return
+      const { from, to } = token
+      const next = editor.state.doc.textBetween(to, Math.min(to + 1, editor.state.doc.content.size))
+      editor
+        .chain()
+        .focus()
+        .insertContentAt({ from, to }, [
+          { type: 'mention', attrs: { memberId: person.id, name: person.name } },
+          ...(/^\s/.test(next) ? [] : [{ type: 'text', text: ' ' }]),
+        ])
+        .run()
+      setSuggest(false)
+    },
+  })
+  useLayoutEffect(() => {
+    if (!editor) return
+    const el = editor.view.dom
+    if (picker.listId) el.setAttribute('aria-controls', picker.listId)
+    else el.removeAttribute('aria-controls')
+    if (picker.activeId) el.setAttribute('aria-activedescendant', picker.activeId)
+    else el.removeAttribute('aria-activedescendant')
+  }, [editor, picker.listId, picker.activeId])
+
   return (
     <div
       className={twMerge(
@@ -101,7 +174,9 @@ export function RichEditor({
             {placeholder}
           </span>
         )}
+        {picker.menu}
         <EditorContent
+          onKeyDownCapture={picker.keyDown}
           editor={editor}
           onPasteCapture={(event) => {
             if (!editor || !event.clipboardData.files.length) return
@@ -109,10 +184,21 @@ export function RichEditor({
             event.stopPropagation()
             void photos.insert(editor, Array.from(event.clipboardData.files))
           }}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes('Files')) event.preventDefault()
+          onDragOverCapture={(event) => {
+            if (!event.dataTransfer.types.includes('Files')) return
+            event.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={(event) => {
+            if (
+              event.relatedTarget instanceof Node &&
+              event.currentTarget.contains(event.relatedTarget)
+            )
+              return
+            setDragging(false)
           }}
           onDropCapture={(event) => {
+            setDragging(false)
             if (!editor || !event.dataTransfer.files.length) return
             event.preventDefault()
             event.stopPropagation()
@@ -121,6 +207,11 @@ export function RichEditor({
             void photos.insert(editor, Array.from(event.dataTransfer.files))
           }}
         />
+        {dragging && (
+          <div className="pointer-events-none absolute inset-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-accent bg-violet-50/90 text-[13px] font-semibold text-accent">
+            <ImagePlus size={17} /> Drop photos here
+          </div>
+        )}
       </div>
       <div
         className={twMerge(
@@ -144,8 +235,27 @@ export function RichEditor({
             </button>
           ))}
         </fieldset>
+        <button
+          type="button"
+          title="Mention a member"
+          aria-label={`Mention a member in ${label.toLowerCase()}`}
+          className="grid size-7 place-items-center rounded-md text-base font-medium text-muted hover:bg-violet-50 hover:text-accent"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            if (!editor) return
+            const { $from } = editor.state.selection
+            const before = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n')
+            editor
+              .chain()
+              .focus()
+              .insertContent(before && !/\s$/.test(before) ? ' @' : '@')
+              .run()
+          }}
+        >
+          @
+        </button>
         <label
-          className="h-7 cursor-pointer flex-row items-center gap-1 rounded-md px-1.5 text-xs font-medium text-muted hover:bg-ink/5 focus-within:ring-2 focus-within:ring-accent"
+          className="relative ml-1 min-h-7 cursor-pointer flex-row items-center justify-center gap-1.5 rounded-md px-1.5 text-xs font-medium text-muted hover:bg-ink/5 hover:text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent has-disabled:cursor-wait"
           title={actions ? 'Add comment photo' : 'Add photo'}
         >
           <ImagePlus size={15} />
@@ -179,13 +289,18 @@ export function RichEditor({
   )
 }
 
-function renderNode(node: RichNode, index: number, photoUrl: (id: string) => string): ReactNode {
-  const content = node.content?.map((child, i) => renderNode(child, i, photoUrl))
+function renderNode(
+  node: RichNode,
+  index: number,
+  photo: (image: Photo) => ReactNode,
+  viewerId?: string,
+): ReactNode {
+  const content = node.content?.map((child, i) => renderNode(child, i, photo, viewerId))
   switch (node.type) {
     case 'image':
       return (
-        <div key={index} className="my-1">
-          <PhotoPreview alt={node.attrs.alt} src={photoUrl(node.attrs.id)} />
+        <div key={index} className="node-image">
+          {photo(node)}
         </div>
       )
     case 'paragraph':
@@ -202,8 +317,14 @@ function renderNode(node: RichNode, index: number, photoUrl: (id: string) => str
       )
     case 'listItem':
       return <li key={index}>{content}</li>
+    case 'mention':
     case 'text': {
-      let text: ReactNode = node.text
+      let text: ReactNode =
+        node.type === 'mention' ? (
+          <MentionTag name={node.attrs.name} mine={node.attrs.memberId === viewerId} />
+        ) : (
+          node.text
+        )
       for (const mark of node.marks ?? []) {
         if (mark.type === 'bold') text = <strong>{text}</strong>
         if (mark.type === 'italic') text = <em>{text}</em>
@@ -216,14 +337,23 @@ function renderNode(node: RichNode, index: number, photoUrl: (id: string) => str
 
 export function RichContent({
   value,
+  viewerId,
   photoUrl,
 }: {
   value: RichDocument
+  viewerId?: string
   photoUrl: (id: string) => string
 }) {
+  const photo = ({ attrs }: Photo) => (
+    <PhotoPreview
+      alt={attrs.alt}
+      src={photoUrl(attrs.id)}
+      album={() => photoAlbum(value, photoUrl)}
+    />
+  )
   return (
     <div className={twMerge(typography, 'whitespace-pre-wrap')}>
-      {value.content.map((node, i) => renderNode(node, i, photoUrl))}
+      {value.content.map((node, i) => renderNode(node, i, photo, viewerId))}
     </div>
   )
 }

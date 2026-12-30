@@ -33,6 +33,7 @@ import { twMerge } from 'tailwind-merge'
 import { addDays, dueLabel, localDay } from '../client/dates'
 import { useWorkspace } from '../client/workspace'
 import { type Card, type Color, type Cover, covers, type Label } from '../domain/model'
+import { photoTypes } from '../domain/rich-text'
 import { AssigneePicker } from './assignee-picker'
 import { coverLabels } from './board-design'
 import {
@@ -43,12 +44,13 @@ import {
   ChevronDown,
   Close,
   Image,
+  ImagePlus,
   Plus,
   Search,
   Tag as TagIcon,
 } from './icons'
 import { Swatches, Tag } from './primitives'
-import { Button } from './ui'
+import { Button, buttonStyle } from './ui'
 
 export const fieldButton =
   'inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-soft px-2.5 text-[13px] font-medium text-ink hover:bg-ink/10 aria-expanded:bg-accent/10 aria-expanded:text-accent'
@@ -125,8 +127,45 @@ export function CoverPicker({
           <img
             src={displayed ? `/covers/${displayed}.svg` : photo}
             alt={displayed ? coverLabels[displayed] : 'Cover photo'}
-            className="mb-3 aspect-[2.55] w-full rounded-xl object-cover"
+            className="mb-2.5 aspect-[4.5] w-full rounded-xl object-cover sm:aspect-[2.55]"
           />
+        )}
+        {(upload || current || photo) && (
+          <div className="mb-2.5 flex flex-wrap items-center gap-2">
+            {upload && (
+              <label
+                className={buttonStyle(
+                  'secondary',
+                  'relative min-h-10 min-w-max flex-1 cursor-pointer flex-row gap-2 whitespace-nowrap hover:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-accent',
+                )}
+              >
+                <ImagePlus size={16} />
+                {photo ? 'Replace photo' : 'Upload photo'}
+                <input
+                  aria-label="Upload cover photo"
+                  type="file"
+                  accept={photoTypes.join(',')}
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0]
+                    if (!file) return
+                    upload(file)
+                    setOpen(false)
+                    setPreview(undefined)
+                  }}
+                />
+              </label>
+            )}
+            {(current || photo) && (
+              <Button
+                variant="text"
+                className="min-h-10 px-2 text-muted enabled:hover:bg-soft enabled:hover:text-danger enabled:hover:no-underline"
+                onClick={() => pick(null)}
+              >
+                <Close size={14} /> Remove cover
+              </Button>
+            )}
+          </div>
         )}
         <div className="grid grid-cols-3 gap-2">
           {covers.map((cover) => (
@@ -155,36 +194,6 @@ export function CoverPicker({
               )}
             </button>
           ))}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-x-2">
-          {upload && (
-            <label className="mt-2 inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-soft px-2.5 text-[13px] font-semibold hover:bg-ink/10 has-focus-visible:ring-2 has-focus-visible:ring-accent">
-              <Image size={15} />
-              {photo ? 'Replace photo' : 'Upload photo'}
-              <input
-                aria-label="Upload cover photo"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.target.files?.[0]
-                  if (!file) return
-                  upload(file)
-                  setOpen(false)
-                  setPreview(undefined)
-                }}
-              />
-            </label>
-          )}
-          {(current || photo) && (
-            <Button
-              variant="text"
-              className="mt-2 px-1 py-1.5 text-muted"
-              onClick={() => pick(null)}
-            >
-              <Close size={14} /> Remove cover
-            </Button>
-          )}
         </div>
       </PopoverContent>
     </Popover>

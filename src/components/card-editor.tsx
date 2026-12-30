@@ -12,6 +12,7 @@ import { CoverPicker, DueDate, fieldButton, LabelPicker, SelectedLabels } from '
 import { Checklist } from './checklist'
 import { Discussion } from './discussion'
 import { AlignLeft, CheckboxChecked, ChevronRight, LinkIcon, MoveHorizontal, Trash } from './icons'
+import { PhotoPreview } from './photo-viewer'
 import { ListMark, useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -189,6 +190,8 @@ export default function CardEditor({
             event.preventDefault()
           return
         }
+        // Let the editor dismiss mention suggestions before leaving the field.
+        if (target.isContentEditable && target.hasAttribute('aria-controls')) return
         // Escape leaves the rich editor first, so arrows can browse the sheet.
         if (!target.isContentEditable || !matchesKeyboardEvent(event.nativeEvent, 'Escape')) return
         event.preventDefault()
@@ -292,7 +295,7 @@ export default function CardEditor({
         >
           <div className="mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-2xl bg-white p-3.5 [scrollbar-width:thin] sm:mx-3 sm:p-4 sheet:mr-0 sheet:ml-4 sheet:rounded-[20px]">
             {photo ? (
-              <img src={photo} alt="" className="h-28 w-full rounded-xl object-cover sm:h-36" />
+              <PhotoPreview cover src={photo} alt="Cover photo" />
             ) : (
               draft.cover && (
                 <img

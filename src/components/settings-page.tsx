@@ -4,6 +4,7 @@ import { type ReactNode, useRef, useState } from 'react'
 import { authClient } from '../client/auth-client'
 import { photoTypes } from '../domain/rich-text'
 import {
+  Bell,
   ChevronDown,
   ChevronRight,
   Folder,
@@ -39,11 +40,13 @@ function SettingsNavigation({ canInvite }: { canInvite?: boolean }) {
   const org = organization ? search.org : undefined
   const current = organization
     ? organizationSection(search.section, showInvitations)
-    : pathname === '/settings/profile'
-      ? 'My profile'
-      : pathname === '/settings'
-        ? 'Overview'
-        : 'Organizations'
+    : pathname === '/settings/notifications'
+      ? 'Notifications'
+      : pathname === '/settings/profile'
+        ? 'My profile'
+        : pathname === '/settings'
+          ? 'Overview'
+          : 'Organizations'
   function row(label: string) {
     const selected = current === label
     return {
@@ -64,6 +67,9 @@ function SettingsNavigation({ canInvite }: { canInvite?: boolean }) {
       <Link to="/settings/profile" {...row('My profile')}>
         <UserIcon />
         My profile
+      </Link>
+      <Link to="/settings/notifications" {...row('Notifications')}>
+        <Bell /> Notifications
       </Link>
       <Link to="/settings/organizations" {...row('Organizations')}>
         <Folder />

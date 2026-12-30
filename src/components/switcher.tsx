@@ -99,10 +99,12 @@ export function Switcher({
             // The trigger keeps its natural width in both states: the shell
             // grows around it, so the pill's content must not jump or the
             // avatar would leave the surface mid-animation.
-            'relative z-10 flex h-9 max-w-[calc(100vw-9rem)] items-center gap-1.5 rounded-full text-[13px] font-semibold text-white pointer-coarse:h-10 sm:max-w-[43vw] sm:gap-2',
-            // The board pill opens on text, so it needs a real inset; the
-            // organization pill opens on an avatar that hugs the curve.
-            board ? 'px-3 sm:px-3.5' : 'px-2 sm:px-2.5',
+            'relative z-10 flex h-9 items-center gap-1.5 rounded-full text-[13px] font-semibold text-white disabled:opacity-100 pointer-coarse:h-10 sm:gap-2',
+            // Leave room on both sides for Chat and Share on phones. On
+            // Home, long organization names stay inside the open menu.
+            board
+              ? 'board-title max-w-[calc(100vw-14rem)] px-2.5 sm:max-w-[43vw] sm:px-3.5'
+              : 'max-w-[min(100vw-13rem,var(--picker-width)-1.5rem)] px-2 sm:px-2.5 aria-expanded:focus-visible:bg-white/10 aria-expanded:focus-visible:outline-hidden',
           )}
           onClick={() => onChange(!open)}
           aria-label={label}
@@ -116,10 +118,7 @@ export function Switcher({
           />
         </button>
       </Heading>
-      <div
-        inert={!open}
-        className="absolute top-full left-1/2 w-[max(100%,var(--picker-width))] -translate-x-1/2"
-      >
+      <div inert={!open} className="switcher-picker absolute top-full left-1/2 -translate-x-1/2">
         <AnimatePresence>
           {open && (
             <motion.div
@@ -136,15 +135,14 @@ export function Switcher({
                 reduced
                   ? { duration: 0 }
                   : {
-                      // Let the shell mostly finish growing before the rows
-                      // fade in, so nothing appears over the small pill.
-                      delay: 0.12,
-                      duration: 0.2,
+                      // The narrower organization menu can reveal its rows sooner.
+                      delay: board ? 0.12 : 0.055,
+                      duration: board ? 0.2 : 0.17,
                       ease: [0.34, 0, 0.28, 1],
                     }
               }
             >
-              <div ref={measure} className="flow-root">
+              <div ref={measure} className="flow-root px-[5px] pb-2">
                 <nav
                   id={id}
                   aria-label={board ? 'Boards by organization' : 'Organizations'}

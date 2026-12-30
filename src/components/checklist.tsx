@@ -179,7 +179,7 @@ export function Checklist({
               <Button onClick={append} disabled={!count || !!error}>
                 <Plus size={14} /> {count > 1 ? `Add ${count} items` : 'Add item'}
               </Button>
-              <Button variant="text" className="px-2 text-muted" onClick={cancel}>
+              <Button variant="text" className="min-h-9 px-3 text-muted" onClick={cancel}>
                 {text.trim() || !items.length ? 'Discard' : 'Done'}
               </Button>
               <span className="ml-auto hidden text-xs text-muted sm:inline">One item per line</span>
@@ -189,7 +189,7 @@ export function Checklist({
           <Button
             ref={trigger}
             variant="text"
-            className="mt-1 min-h-8 rounded-lg px-2 text-muted enabled:hover:bg-soft enabled:hover:no-underline"
+            className="mt-1 min-h-9 rounded-lg px-2.5 text-muted enabled:hover:bg-soft enabled:hover:no-underline"
             onClick={() => edit(true)}
           >
             <Plus size={15} /> Add item
@@ -233,7 +233,7 @@ function ChecklistRow({
       ref={setNodeRef}
       data-reordering={isDragging || undefined}
       className={twMerge(
-        'group relative flex items-center gap-2 rounded-lg py-0.5 pr-1 hover:bg-soft focus-within:bg-soft',
+        'group relative flex items-center rounded-[10px] py-0.5 pr-1.5 hover:bg-soft focus-within:bg-soft',
         isDragging && 'z-10 bg-white shadow-float ring-1 ring-line',
       )}
       style={{ transform: transform ? `translateY(${transform.y}px)` : undefined, transition }}
@@ -244,20 +244,21 @@ function ChecklistRow({
           ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          className="order-last w-6 cursor-grab touch-none text-stone-400 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 active:cursor-grabbing"
+          className="order-last ml-1 cursor-grab touch-none text-stone-400 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100 active:cursor-grabbing"
           aria-label={`Reorder ${item.text}`}
           title="Drag to reorder, or press Alt + ↑ or ↓ while editing"
         >
           <Grip />
         </Button>
       )}
-      <input
-        type="checkbox"
-        aria-label={item.done ? `Reopen ${item.text}` : `Complete ${item.text}`}
-        checked={item.done}
-        onChange={() => update({ done: !item.done })}
-        className="peer"
-      />
+      <label className="grid size-9 shrink-0 cursor-pointer place-items-center">
+        <input
+          type="checkbox"
+          aria-label={item.done ? `Reopen ${item.text}` : `Complete ${item.text}`}
+          checked={item.done}
+          onChange={() => update({ done: !item.done })}
+        />
+      </label>
       <textarea
         rows={1}
         required
@@ -265,7 +266,10 @@ function ChecklistRow({
         maxLength={240}
         aria-label={`Checklist item ${index + 1}`}
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-        className="field-sizing-content min-h-8 flex-1 resize-none rounded-md border-transparent bg-transparent px-1.5 py-1 peer-checked:text-muted peer-checked:line-through focus:bg-white"
+        className={twMerge(
+          'field-sizing-content min-h-8 flex-1 resize-none rounded-md border-transparent bg-transparent px-1 py-1 focus:bg-white',
+          item.done && 'text-muted line-through',
+        )}
         onChange={(e) => update({ text: e.target.value })}
         onKeyDown={(event) => {
           if (event.defaultPrevented) return
@@ -277,7 +281,7 @@ function ChecklistRow({
       />
       <Button
         variant="danger"
-        className="size-7 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100"
+        className="ml-1 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100"
         aria-label={`Remove ${item.text}`}
         onClick={remove}
       >

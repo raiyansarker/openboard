@@ -151,6 +151,10 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
     document.title = `${board.title} design · OpenBoard`
   }, [board.title])
 
+  const refreshRoster = roster.refresh
+  useEffect(() => {
+    void refreshRoster()
+  }, [refreshRoster])
   if (end) return <BoardUnavailable reason={end} />
 
   // Show choices immediately. While a request is in flight, merge newer choices
@@ -334,6 +338,35 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                   Save name
                 </Button>
               </form>
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                Board assignee
+                <select
+                  className="min-w-0"
+                  value={board.assigneeId ?? ''}
+                  disabled={!hydrated || busy || !roster.members}
+                  onChange={(event) => {
+                    const assigneeId = event.target.value || null
+                    void run(async () => {
+                      await submit({ type: 'board.assign', assigneeId })
+                    })
+                  }}
+                >
+                  <option value="">Unassigned</option>
+                  {board.assigneeId && !roster.members?.has(board.assigneeId) && (
+                    <option value={board.assigneeId}>{roster.name(board.assigneeId)}</option>
+                  )}
+                  {Array.from(roster.members?.values() ?? []).map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name} ({person.email})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {roster.failed && (
+                <Button variant="text" onClick={() => void roster.refresh()}>
+                  Retry loading members
+                </Button>
+              )}
               <Hint>Members of this organization can open and edit this board.</Hint>
             </Panel>
 
