@@ -99,14 +99,33 @@ func directory(ctx context.Context, r *web.Request) (models.Membership, error) {
 	return viewer, auth.Authorize(ctx, policies.ViewOrganization(viewer))
 }
 
+type ListSummary struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Color     string `json:"color"`
+	Total     int    `json:"total"`
+	Completed int    `json:"completed"`
+}
+
+type DirectoryEntry struct {
+	Board
+	Lists db.JSON[[]ListSummary] `json:"lists"`
+}
+
 func Index(r *web.Request) *web.Response {
-	var boards []Board
+	var boards []DirectoryEntry
 	err := db.Transaction(r, func(ctx context.Context) error {
 		viewer, err := directory(ctx, r)
 		if err != nil {
 			return err
 		}
-		boards, err = db.Select[Board](ctx, "SELECT * FROM boards WHERE organization_id=? ORDER BY updated_at DESC,id DESC", viewer.OrganizationID)
+		boards, err = db.Select[DirectoryEntry](ctx, `SELECT b.*,
+            (SELECT json_group_array(json_object('id',l.id,'title',l.title,'color',l.color,
+                'total',l.total,'completed',l.completed) ORDER BY l.position)
+                FROM (SELECT l.id,l.title,l.color,l.position,count(c.id) AS total,coalesce(sum(c.completed),0) AS completed
+                      FROM lists l LEFT JOIN cards c ON c.board_id=l.board_id AND c.list_id=l.id
+                      WHERE l.board_id=b.id GROUP BY l.id) l) AS lists
+            FROM boards b WHERE b.organization_id=? ORDER BY b.updated_at DESC,b.id DESC`, viewer.OrganizationID)
 		return err
 	})
 	return result(boards, err)
