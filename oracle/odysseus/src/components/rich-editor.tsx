@@ -1,4 +1,4 @@
-import { Node as TiptapNode, type Editor } from '@tiptap/core'
+import { Mark, Node as TiptapNode, type Editor } from '@tiptap/core'
 import {
   EditorContent,
   type NodeViewProps,
@@ -15,7 +15,18 @@ import { mentionQuery } from '../domain/chat-mentions'
 import { MentionTag, useMentionPicker } from './mentions'
 import type { usePhotos } from '../client/use-photos'
 import { type Photo, photoTypes, type RichDocument, type RichNode } from '../domain/rich-text'
-import { Bold, ImagePlus, Italic, ListBullet, ListOrdered, Strikethrough } from './icons'
+import {
+  Bold,
+  Code,
+  Underline,
+  Highlighter,
+  ClearFormatting,
+  ImagePlus,
+  Italic,
+  ListBullet,
+  ListOrdered,
+  Strikethrough,
+} from './icons'
 import { PhotoNode } from './photo-node'
 import { photoAlbum, PhotoPreview } from './photo-viewer'
 
@@ -66,13 +77,21 @@ function tokenAtCursor(editor: Editor | null) {
   if (token) return { query: token.query, from: $from.start() + token.start, to: $from.pos }
 }
 
+const Highlight = Mark.create({
+  name: 'highlight',
+  parseHTML: () => [{ tag: 'mark:not([data-mention])' }],
+  renderHTML: () => ['mark', { class: 'text-highlight' }, 0],
+  addKeyboardShortcuts() {
+    return { 'Mod-Shift-h': () => this.editor.commands.toggleMark(this.name) }
+  },
+})
+
 const baseExtensions = [
+  Highlight,
   StarterKit.configure({
     heading: false,
     blockquote: false,
     codeBlock: false,
-    code: false,
-    underline: false,
     link: false,
     horizontalRule: false,
     trailingNode: false,
@@ -84,7 +103,10 @@ const baseExtensions = [
 const formatting = [
   { name: 'Bold', mark: 'bold', action: 'toggleBold', icon: Bold },
   { name: 'Italic', mark: 'italic', action: 'toggleItalic', icon: Italic },
+  { name: 'Underline', mark: 'underline', action: 'toggleUnderline', icon: Underline },
   { name: 'Strikethrough', mark: 'strike', action: 'toggleStrike', icon: Strikethrough },
+  { name: 'Highlight', mark: 'highlight', action: 'toggleMark', icon: Highlighter },
+  { name: 'Inline code', mark: 'code', action: 'toggleCode', icon: Code },
   { name: 'Bulleted list', mark: 'bulletList', action: 'toggleBulletList', icon: ListBullet },
   { name: 'Numbered list', mark: 'orderedList', action: 'toggleOrderedList', icon: ListOrdered },
 ] as const
@@ -247,7 +269,10 @@ export function RichEditor({
           actions ? 'bg-white' : 'bg-soft/60',
         )}
       >
-        <fieldset aria-label={`${label} formatting`} className="flex items-center gap-0.5">
+        <fieldset
+          aria-label={`${label} formatting`}
+          className="flex min-w-0 flex-wrap items-center gap-0.5"
+        >
           {formatting.map(({ name, mark, action, icon: Icon }, index) => (
             <button
               key={mark}
@@ -257,11 +282,37 @@ export function RichEditor({
               aria-pressed={selection?.active[index] ?? false}
               className="grid size-7 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink aria-pressed:bg-violet-100 aria-pressed:text-accent"
               onMouseDown={(event) => event.preventDefault()}
-              onClick={() => editor?.chain().focus()[action]().run()}
+              onClick={() => {
+                if (!editor) return
+                const chain = editor.chain().focus()
+                if (action === 'toggleMark') chain.toggleMark(mark).run()
+                else chain[action]().run()
+              }}
             >
               <Icon size={15} />
             </button>
           ))}
+          <button
+            type="button"
+            title="Clear text formatting"
+            aria-label="Clear text formatting"
+            className="grid size-7 place-items-center rounded-md text-muted hover:bg-ink/5 hover:text-ink"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (!editor) return
+              const chain = editor.chain().focus()
+              if (editor.state.selection.empty) {
+                chain
+                  .command(({ tr }) => {
+                    tr.setStoredMarks([])
+                    return true
+                  })
+                  .run()
+              } else chain.unsetAllMarks().run()
+            }}
+          >
+            <ClearFormatting size={15} />
+          </button>
         </fieldset>
         <button
           type="button"
@@ -360,6 +411,9 @@ function renderNode(
       for (const mark of node.marks ?? []) {
         if (mark.type === 'bold') text = <strong>{text}</strong>
         if (mark.type === 'italic') text = <em>{text}</em>
+        if (mark.type === 'underline') text = <u>{text}</u>
+        if (mark.type === 'highlight') text = <mark className="text-highlight">{text}</mark>
+        if (mark.type === 'code') text = <code>{text}</code>
         if (mark.type === 'strike') text = <s>{text}</s>
       }
       return <Fragment key={index}>{text}</Fragment>

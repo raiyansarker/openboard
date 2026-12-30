@@ -1,9 +1,11 @@
 // The subset of ProseMirror JSON that OpenBoard accepts and renders.
+export const textMarks = ['bold', 'italic', 'strike', 'underline', 'code', 'highlight'] as const
+type TextMark = { type: (typeof textMarks)[number] }
 export type Photo = { type: 'image'; attrs: { id: string; alt: string }; content?: never }
 export type Mention = {
   type: 'mention'
   attrs: { memberId: string; name: string }
-  marks?: { type: 'bold' | 'italic' | 'strike' }[]
+  marks?: TextMark[]
   content?: never
 }
 export type RichNode =
@@ -12,7 +14,7 @@ export type RichNode =
   | {
       type: 'paragraph' | 'text' | 'hardBreak' | 'orderedList' | 'bulletList' | 'listItem'
       text?: string
-      marks?: { type: 'bold' | 'italic' | 'strike' }[]
+      marks?: TextMark[]
       attrs?: { start: number; type?: null }
       content?: RichNode[]
     }

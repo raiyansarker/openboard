@@ -642,3 +642,19 @@ export const Bell = (props: IconProps) => (
     <path d="M8 1.6a4.4 4.4 0 0 0-4.4 4.4c0 2.2-.5 3.2-1.3 4.4-.4.6 0 1.3.7 1.3h10c.7 0 1.1-.7.7-1.3-.8-1.2-1.3-2.2-1.3-4.4A4.4 4.4 0 0 0 8 1.6ZM6.4 13.6a2 2 0 0 0 3.2 0" />
   </Icon>
 )
+
+export const Underline = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M4 2.5v4.8a4 4 0 0 0 8 0V2.5M2.5 14h11" />
+  </Icon>
+)
+export const Highlighter = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="m9 11 5-5-4-4-5 5-.6 2.5 2.1 2.1L9 11ZM5 7l4 4M4.5 9.6 2 12.1h4l.6-.6M2 14.5h12" />
+  </Icon>
+)
+export const ClearFormatting = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M3 3h10M9 3 6 13M3.5 13h4M10 10l4 4m0-4-4 4" />
+  </Icon>
+)

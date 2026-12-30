@@ -1,13 +1,20 @@
 import { z } from 'zod'
 import { id } from './ids'
-import { maxPhotos, photosIn, plainText, type RichDocument, type RichNode } from './rich-text'
+import {
+  textMarks,
+  maxPhotos,
+  photosIn,
+  plainText,
+  type RichDocument,
+  type RichNode,
+} from './rich-text'
 
-const mark = z.strictObject({ type: z.enum(['bold', 'italic', 'strike']) })
+const mark = z.strictObject({ type: z.enum(textMarks) })
 const inline = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('text'),
     text: z.string().min(1),
-    marks: z.array(mark).max(3).optional(),
+    marks: z.array(mark).max(textMarks.length).optional(),
   }),
   z.strictObject({ type: z.literal('hardBreak') }),
   z.strictObject({
@@ -16,7 +23,7 @@ const inline = z.discriminatedUnion('type', [
       memberId: z.string().min(1).max(128),
       name: z.string().min(1).max(80),
     }),
-    marks: z.array(mark).max(3).optional(),
+    marks: z.array(mark).max(textMarks.length).optional(),
   }),
 ])
 const paragraph = z.strictObject({

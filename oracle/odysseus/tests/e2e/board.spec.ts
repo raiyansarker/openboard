@@ -236,7 +236,7 @@ test('rich descriptions and live formatted comments are independent', async ({
   const dialog = page.getByRole('dialog')
   const description = page.getByRole('textbox', { name: 'Description', exact: true })
   const toolbar = page.getByRole('group', { name: 'Description formatting' })
-  await expect(toolbar.getByRole('button')).toHaveCount(5)
+  await expect(toolbar.getByRole('button')).toHaveCount(9)
   const bounds = required((await dialog.boundingBox()) ?? undefined)
   expect(bounds.width).toBeGreaterThan(bounds.height)
   const right = required(
@@ -722,4 +722,44 @@ test('long board names keep the phone switcher centered and reachable', async ({
   await expect(picker.locator('button[aria-pressed=true]')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
+})
+
+test('inline formatting persists in descriptions and comments', async ({
+  page,
+  initial,
+  change,
+}) => {
+  await change({
+    type: 'card.create',
+    title: 'Review release',
+    listId: required(initial.lists[0]).id,
+  })
+  await page.goto(`/b/${initial.board.id}`)
+  await button(page, 'Review release').click()
+  const description = page.getByRole('textbox', { name: 'Description', exact: true })
+  const tools = page.getByRole('group', { name: 'Description formatting' })
+  const tool = (name: string) => tools.getByRole('button', { name, exact: true })
+  await description.click()
+  await tool('Underline').click()
+  await tool('Highlight').click()
+  await page.keyboard.type('Important')
+  await tool('Clear text formatting').click()
+  await page.keyboard.type(' update')
+  await expect(description.locator('u')).toHaveText('Important')
+  await expect(description.locator('mark')).toHaveText('Important')
+  await page.getByRole('textbox', { name: 'Comment', exact: true }).click()
+  await page
+    .getByRole('group', { name: 'Comment formatting' })
+    .getByRole('button', { name: 'Inline code' })
+    .click()
+  await page.keyboard.type('bun run check')
+  await button(page, 'Post').click()
+  await expect(page.locator('article code')).toHaveText('bun run check')
+  await button(page, 'Save changes').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.reload()
+  await button(page, 'Review release').click()
+  await expect(description.locator('u')).toHaveText('Important')
+  await expect(description.locator('mark')).toHaveText('Important')
+  await expect(page.locator('article code')).toHaveText('bun run check')
 })
