@@ -23,7 +23,7 @@ unset AGAMEMNON_EMAIL AGAMEMNON_PASSWORD
 go run . serve
 ```
 
-The installer already generated the ignored .env for the initial worktree. The API listens on port 8000. Laravel provides database sessions and CSRF protection. No Inertia, Redis, WebSocket server or queue worker is needed for these endpoints.
+The installer already generated the ignored .env for the initial worktree. The API listens on port 8000. Laravel provides database sessions and CSRF protection. No Redis, WebSocket server or queue worker is needed for these endpoints.
 
 ## Start Odysseus
 
