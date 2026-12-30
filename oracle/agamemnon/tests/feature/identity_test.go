@@ -85,11 +85,13 @@ func TestVerifiedEmailChangesRevokeOldSessions(t *testing.T) {
 	}
 }
 
-func TestOAuthOnlyReturnsToKnownULIDLinks(t *testing.T) {
+func TestOAuthOnlyReturnsToKnownLinks(t *testing.T) {
 	client := tests.New(t)
 	id := str.ULID()
 	for _, link := range []struct{ next, want string }{
 		{"/b/" + strings.ToUpper(id), "/b/" + id},
+		{"/agents/authorize", "/agents/authorize"},
+		{"/agents/authorize?redirect_uri=https://example.org", "/"},
 		{"/invitations/" + id, "/invitations/" + id},
 		{"/organizations/" + id, "/organizations/" + id},
 		{"/shared/" + id, "/shared/" + id},

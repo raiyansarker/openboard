@@ -50,6 +50,9 @@ func Redirect(r *web.Request) *web.Response {
 
 // Only return to a known application resource, never a URL supplied by a provider.
 func localPath(path string) string {
+	if path == "/agents/authorize" {
+		return path
+	}
 	for _, prefix := range []string{"/invitations/", "/organizations/", "/shared/"} {
 		if id, ok := strings.CutPrefix(path, prefix); ok && routing.ULID(id) {
 			return prefix + strings.ToLower(id)

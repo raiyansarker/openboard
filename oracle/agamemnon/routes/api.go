@@ -3,6 +3,7 @@ package routes
 import (
 	"strings"
 
+	"app/handlers/agents"
 	"app/handlers/boards"
 	"app/handlers/identity"
 	"app/handlers/notifications"
@@ -22,6 +23,10 @@ func API(route *routing.Router, cfg *config.Config) {
 	public.Get("/{key}/media/{file}", boards.PublicMedia)
 	public.Get("/{key}/cards/{card}/comments", boards.PublicComments).Where("card", routing.ULID)
 	signed := route.Middleware(private{}, auth.Authenticate{}).Where("board", routing.ULID)
+	signed.Get("/agents", agents.Index)
+	signed.Get("/agents/authorize", agents.Preview)
+	signed.Post("/agents/authorize", agents.Authorize)
+	signed.Delete("/agents/{grant}", agents.Revoke).Where("grant", routing.ULID)
 	signed.Get("/session", identity.Show)
 	signed.Patch("/session", identity.Update)
 	teams := signed.Prefix("/organizations").Where("organization", routing.ULID).Where("member", routing.ULID)

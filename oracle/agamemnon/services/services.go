@@ -18,7 +18,8 @@ type Services struct {
 	// Frontend is the origin the browser app is served from, when that is not
 	// the API's own origin. Empty means they share one, which is how a
 	// deployment serves the built SPA.
-	Frontend string
+	Frontend  string
+	MCPOrigin string
 }
 
 // Page returns a browser location for path. With a separate frontend the URL
@@ -33,10 +34,15 @@ func (s *Services) Page(path string) string {
 }
 
 func New(env *config.Env, app *laravel.App) Services {
+	origin := env.String("MCP_ORIGIN")
+	if origin == "" && app.Config().App.Env != config.Production {
+		origin = "http://localhost:8000"
+	}
 	return Services{
-		Live:     live.New(),
-		Mail:     mailer.New(env, app.Config()),
-		Frontend: Frontend(env.String("FRONTEND_URL")),
+		MCPOrigin: Frontend(origin),
+		Live:      live.New(),
+		Mail:      mailer.New(env, app.Config()),
+		Frontend:  Frontend(env.String("FRONTEND_URL")),
 	}
 }
 

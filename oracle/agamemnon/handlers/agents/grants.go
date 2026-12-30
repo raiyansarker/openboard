@@ -1,0 +1,162 @@
+package agents
+
+import (
+	"context"
+	"io"
+	"mime"
+	"net/url"
+	"regexp"
+
+	"app/models"
+	"app/services"
+	"app/workspace"
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+)
+
+type grant struct {
+	ID        string `json:"id"`
+	MemberID  string `json:"-"`
+	Client    string `json:"client"`
+	BoardID   string `json:"boardId"`
+	Title     string `json:"title"`
+	Scope     string `json:"scope"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
+
+func Index(r *web.Request) *web.Response {
+	type choice struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	}
+	user := models.CurrentUser(r)
+	boards, err := db.Select[choice](r, `SELECT b.id,b.title FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id ORDER BY b.title,b.id`, user.ID, workspace.Active(r))
+	if err != nil {
+		return web.Fail(err)
+	}
+	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.expires_at FROM mcp_grants g JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if boards == nil {
+		boards = []choice{}
+	}
+	if grants == nil {
+		grants = []grant{}
+	}
+	// Keep the owner's recent edit history available after disconnecting.
+	// Joining the current membership prevents a departed member from reading it.
+	type change struct {
+		BoardID   string  `json:"boardId"`
+		Title     string  `json:"title"`
+		Revision  int64   `json:"revision"`
+		Client    string  `json:"client"`
+		Tool      string  `json:"tool"`
+		Card      *string `json:"card"`
+		CreatedAt int64   `json:"createdAt"`
+	}
+	changes, err := db.Select[change](r, `SELECT c.board_id,b.title,c.revision,c.client,c.tool,k.title AS card,c.created_at
+ FROM mcp_changes c JOIN memberships m ON m.id=c.member_id
+ JOIN boards b ON b.id=c.board_id AND b.organization_id=m.organization_id
+ LEFT JOIN cards k ON k.board_id=b.id AND k.id=c.card_id
+ WHERE m.user_id=? ORDER BY c.created_at DESC,c.revision DESC LIMIT 20`, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if changes == nil {
+		changes = []change{}
+	}
+	server := origin(r)
+	if server != "" {
+		server += "/mcp"
+	}
+	return web.JSON(object{"boards": boards, "grants": grants, "serverUrl": server, "changes": changes})
+}
+
+func Revoke(r *web.Request) *web.Response {
+	board, err := db.SelectOne[string](r, `DELETE FROM mcp_grants WHERE id=? AND member_id IN (SELECT id FROM memberships WHERE user_id=?) RETURNING board_id`, r.PathValue("grant"), models.CurrentUser(r).ID)
+	if db.IsNotFound(err) {
+		return failure(404, "unknown_grant")
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	services.From(r).Live.Notify(board)
+	return web.NoContent()
+}
+
+var verifier = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
+
+// Both redemption and rotation replace credentials atomically. A spent
+// refresh token invalidates its family even if the caller lacks the new one.
+func Token(r *web.Request) *web.Response {
+	base := origin(r)
+	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if base == "" || media != "application/x-www-form-urlencoded" {
+		return failure(400, "invalid_request")
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 16385))
+	if err != nil || len(body) > 16384 {
+		return failure(400, "invalid_request")
+	}
+	p, err := url.ParseQuery(string(body))
+	if err != nil {
+		return failure(400, "invalid_request")
+	}
+	for _, v := range p {
+		if len(v) != 1 {
+			return failure(400, "invalid_request")
+		}
+	}
+	resource := base + "/mcp"
+	if p.Get("resource") != resource {
+		return failure(400, "invalid_target")
+	}
+	access, refresh := secret(), secret()
+	var scope, reused string
+	err = db.Transaction(r, func(ctx context.Context) error {
+		var condition string
+		args := []any{digest(access), digest(refresh), p.Get("client_id"), resource}
+		switch p.Get("grant_type") {
+		case "authorization_code":
+			if !verifier.MatchString(p.Get("code_verifier")) {
+				return errGrant
+			}
+			condition = "code_hash=? AND challenge=? AND redirect_uri=?"
+			args = append(args, digest(p.Get("code")), digest(p.Get("code_verifier")), p.Get("redirect_uri"))
+		case "refresh_token":
+			hash := digest(p.Get("refresh_token"))
+			var err error
+			reused, err = db.SelectOne[string](ctx, `DELETE FROM mcp_grants WHERE client_id=? AND id=(SELECT grant_id FROM mcp_used_refresh WHERE hash=?) RETURNING board_id`, p.Get("client_id"), hash)
+			if !db.IsNotFound(err) {
+				return err
+			}
+			condition = "refresh_hash=? AND (?='' OR scope=?)"
+			args = append(args, hash, p.Get("scope"), p.Get("scope"))
+			if _, err = db.Exec(ctx, `INSERT INTO mcp_used_refresh(hash,grant_id) SELECT refresh_hash,id FROM mcp_grants WHERE refresh_hash=?`, hash); err != nil {
+				return err
+			}
+		default:
+			return errGrant
+		}
+		var err error
+		scope, err = db.SelectOne[string](ctx, `UPDATE mcp_grants SET code_hash=NULL,challenge=NULL,redirect_uri=NULL,
+ access_hash=?,access_until=unixepoch()+900,refresh_hash=?,expires_at=unixepoch()+2592000
+ WHERE client_id=? AND resource=? AND expires_at>unixepoch() AND EXISTS(
+ SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN boards b ON b.organization_id=m.organization_id
+ WHERE m.id=mcp_grants.member_id AND b.id=mcp_grants.board_id AND u.email=mcp_grants.email)
+ AND `+condition+" RETURNING scope", args...)
+		return err
+	})
+	if reused != "" && err == nil {
+		services.From(r).Live.Notify(reused)
+		return failure(400, "invalid_grant")
+	}
+	if db.IsNotFound(err) || err == errGrant {
+		return failure(400, "invalid_grant")
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(object{"access_token": access, "token_type": "Bearer", "refresh_token": refresh, "scope": scope, "expires_in": 900})
+}
