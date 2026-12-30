@@ -7,13 +7,16 @@ import { useOperation } from '../components/primitives'
 import { Button, buttonStyle } from '../components/ui'
 import { listPalette } from '../domain/model'
 import { can } from '../domain/permissions'
-import { assignedCards } from '../server/queries'
+import { assignedBoards, assignedCards } from '../server/queries'
 
 export const Route = createFileRoute('/work')({
   head: () => ({ meta: [{ title: 'My work · OpenBoard' }] }),
   // On Back from a card, wait for current versions before enabling completion.
   // Otherwise a stale background read can race the first write and its refresh.
-  loader: { handler: () => assignedCards(), staleReloadMode: 'blocking' },
+  loader: {
+    handler: () => Promise.all([assignedCards(), assignedBoards()]),
+    staleReloadMode: 'blocking',
+  },
   component: MyWork,
 })
 
@@ -22,7 +25,7 @@ type Assignment = Awaited<ReturnType<typeof assignedCards>>[number]
 function MyWork() {
   const { viewer } = Route.useRouteContext()
   const canUpdate = can(viewer?.role, 'card.update')
-  const cards = Route.useLoaderData()
+  const [cards, boards] = Route.useLoaderData()
   const refreshing = Route.useMatch({ select: (match) => !!match.isFetching })
   const router = useRouter()
   const today = useToday()
@@ -31,6 +34,7 @@ function MyWork() {
   const [notice, setNotice] = useState('')
   const { busy, run, error } = useOperation()
   const query = search.trim().toLowerCase()
+  const assigned = boards.filter((board) => board.title.toLowerCase().includes(query))
   const open = cards.filter((card) => !card.completed).length
   const groups = new Map<string, Assignment[]>()
   for (const card of cards) {
@@ -54,14 +58,18 @@ function MyWork() {
     groups.set(label, group)
   }
 
-  // A single scoped query on return avoids one live connection per board.
+  // Refreshing on return avoids one live connection per board.
   useEffect(() => {
     function refresh() {
       void router.invalidate()
     }
+    const interval = window.setInterval(() => {
+      if (!document.hidden) refresh()
+    }, 30000)
     window.addEventListener('focus', refresh)
     window.addEventListener('online', refresh)
     return () => {
+      window.clearInterval(interval)
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', refresh)
     }
@@ -83,11 +91,12 @@ function MyWork() {
           await router.invalidate()
           throw new Error(
             'The card or your access changed. Check the updated list before trying again.',
+            { cause },
           )
         }
         throw cause
       }
-      await router.invalidate()
+      await router.invalidate({ sync: true })
       setNotice(`${card.title} marked ${card.completed ? 'incomplete' : 'complete'}.`)
     })
   }
@@ -96,7 +105,9 @@ function MyWork() {
     <div className="font-account">
       <main className="mx-auto max-w-[880px] px-4 pt-5 pb-16 sm:px-7 md:pt-10">
         <h1 className="text-[30px] font-[670] tracking-[-0.03em]">My work</h1>
-        <p className="mt-1 text-sm text-muted">Cards assigned to you in this organization.</p>
+        <p className="mt-1 text-sm text-muted">
+          Boards and cards assigned to you in this organization.
+        </p>
         <div className="mt-6 mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex gap-0.5 rounded-full bg-white/80 p-1 shadow-card">
             {['Open', 'Completed'].map((label, index) => (
@@ -107,7 +118,10 @@ function MyWork() {
                 className="flex min-h-9 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold text-muted hover:bg-soft aria-pressed:bg-charcoal aria-pressed:text-white"
                 onClick={() => setCompleted(!!index)}
               >
-                {label} <span className="tabular-nums">{index ? cards.length - open : open}</span>
+                {label}{' '}
+                <span className="tabular-nums">
+                  {index ? cards.length - open : open + boards.length}
+                </span>
               </button>
             ))}
           </div>
@@ -127,6 +141,25 @@ function MyWork() {
           {notice}
         </p>
         {error}
+        {!completed && assigned.length > 0 && (
+          <section aria-label="Assigned boards" className="mb-6">
+            <h2 className="mb-2 text-sm font-semibold">Assigned boards</h2>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {assigned.map((board) => (
+                <Link
+                  key={board.id}
+                  to="/b/$boardId"
+                  params={{ boardId: board.id }}
+                  className="flex items-center gap-3 rounded-2xl bg-white p-4 text-sm font-semibold shadow-card hover:text-accent"
+                >
+                  <ListTodo />
+                  <span className="truncate">{board.title}</span>
+                  <ChevronRight className="ml-auto" />
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
         <div className="space-y-6">
           {Array.from(groups, ([label, items]) => (
             <section key={label} aria-label={label}>
@@ -196,7 +229,7 @@ function MyWork() {
             </section>
           ))}
         </div>
-        {!groups.size && (
+        {!groups.size && (completed || !assigned.length) && (
           <div className="flex flex-col items-center gap-3 rounded-[22px] border border-ink/10 bg-white/80 px-4 py-12 text-center shadow-card">
             <ListTodo size={24} className="text-muted" />
             <p className="font-semibold">

@@ -55,7 +55,7 @@ function Login() {
     <AccountPage
       title="Welcome to OpenBoard"
       subtitle={
-        invite
+        invite || next?.startsWith('/shared/')
           ? 'Sign in with the email address on your invitation.'
           : next
             ? 'Sign in to open this board.'

@@ -23,8 +23,10 @@ if (!document.body) {
 }`
 
 export const Route = createFileRoute('/b/$boardId')({
-  validateSearch: (search): { card?: string } => ({
+  validateSearch: (search): { card?: string; chat?: boolean; comments?: boolean } => ({
     card: linkedCard(search.card),
+    chat: search.chat === true || undefined,
+    comments: search.comments === true || undefined,
   }),
   // The mounted board already receives live changes. Browsing its cards
   // only changes the search string and needs no second board snapshot.
@@ -50,11 +52,19 @@ export const Route = createFileRoute('/b/$boardId')({
 
 function BoardRoute() {
   const initial = Route.useLoaderData()
-  const { card } = Route.useSearch()
+  const { card, comments, chat } = Route.useSearch()
   useLayoutEffect(() => {
     // Let the layout commit the board's rail handlers before replaying an early click.
     queueMicrotask(() => document.dispatchEvent(new Event('openboard:ready')))
   }, [])
   if ('switchTo' in initial) return <BoardSwitch organization={initial.switchTo} />
-  return <BoardPage key={initial.board.id} initial={initial} linkedCard={card} />
+  return (
+    <BoardPage
+      key={initial.board.id}
+      initial={initial}
+      linkedCard={card}
+      linkedComments={comments}
+      linkedChat={chat}
+    />
+  )
 }
