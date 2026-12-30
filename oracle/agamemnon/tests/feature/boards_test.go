@@ -166,3 +166,24 @@ func TestExplicitBoardGuardsNeverFallBackToAnUnguardedRequest(t *testing.T) {
 	// Two: the fixture board, and the one the header selection created.
 	c.AssertDatabaseCount("boards", 2)
 }
+
+func TestPickerCreatesAndOpensBoardOnlyForMembers(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Atlas")
+	target := createTeam(t, owner, "Olympus")
+	createTeam(t, owner, "Troy")
+	current := createBoard(t, owner, "blank")
+	path := "/api/organizations/" + target.ID + "/boards"
+	outsider := owner.NewBrowser()
+	signIn(t, outsider, "Hermes")
+	outsider.PostJSON(path, payload{"title": "Denied"}).AssertNotFound()
+	owner.PostJSON(path, payload{"title": ""}).AssertStatus(400)
+	owner.GetJSON("/api/boards/" + current.Board.ID).AssertOK()
+	view := owner.PostJSON(path, payload{"title": "Launch"}).AssertStatus(201).JSON[boards.Snapshot]()
+	if view.OrganizationID != target.ID || len(view.Lists) != 4 {
+		t.Fatal("unexpected board destination or template")
+	}
+	owner.GetJSON("/api/boards/" + view.Board.ID).AssertOK()
+	owner.GetJSON("/api/boards/" + current.Board.ID).AssertNotFound()
+	owner.AssertDatabaseCount("boards", 2)
+}

@@ -90,15 +90,23 @@ func Contacts(r *web.Request) *web.Response {
 func Picker(r *web.Request) *web.Response {
 	var items []BoardSummary
 	err := db.Transaction(r, func(ctx context.Context) error {
-		viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM memberships WHERE organization_id=? AND user_id=?`, r.PathValue("organization"), models.CurrentUser(r).ID)
+		viewer, err := pickerMembership(ctx, r)
 		if err != nil {
-			return err
-		}
-		if err := auth.Authorize(ctx, policies.ViewOrganization(viewer)); err != nil {
 			return err
 		}
 		items, err = db.Select[BoardSummary](ctx, "SELECT id,title FROM boards WHERE organization_id=? ORDER BY updated_at DESC,id DESC", viewer.OrganizationID)
 		return err
 	})
 	return result(items, err)
+}
+
+func pickerMembership(ctx context.Context, r *web.Request) (models.Membership, error) {
+	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM memberships WHERE organization_id=? AND user_id=?`, r.PathValue("organization"), models.CurrentUser(r).ID)
+	if err != nil {
+		return models.Membership{}, err
+	}
+	if err := auth.Authorize(ctx, policies.ViewOrganization(viewer)); err != nil {
+		return models.Membership{}, err
+	}
+	return viewer, nil
 }

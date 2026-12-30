@@ -30,6 +30,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	teams.Post("/{organization}/activate", organizations.Switch)
 	teams.Patch("/{organization}", organizations.Rename)
 	teams.Get("/{organization}/boards", boards.Picker)
+	teams.Post("/{organization}/boards", boards.Store)
 	teams.Get("/{organization}/members", organizations.Members)
 	teams.Patch("/{organization}/members/{member}", organizations.SetRole)
 	teams.Delete("/{organization}/members/{member}", organizations.Remove)

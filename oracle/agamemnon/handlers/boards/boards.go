@@ -12,6 +12,7 @@ import (
 
 	"app/models"
 	"app/policies"
+	"app/services"
 	"app/workspace"
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -182,9 +183,16 @@ func Store(r *web.Request) *web.Response {
 	if !input.title(&title, 100) || !input.optional("template", &template) || len(input) > 0 || (template != "kanban" && template != "blank") {
 		return problem(400, "Invalid board title or template.")
 	}
+	// Only an explicit picker destination may select another workspace.
+	// The standard creation route still rejects stale organization headers.
+	membership := directory
+	destination := r.PathValue("organization")
+	if destination != "" {
+		membership = pickerMembership
+	}
 	snapshot := Snapshot{Lists: []List{}, Cards: []Card{}}
 	err := db.Transaction(r, func(ctx context.Context) error {
-		viewer, err := directory(ctx, r)
+		viewer, err := membership(ctx, r)
 		if err != nil {
 			return err
 		}
@@ -203,21 +211,29 @@ func Store(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		if template == "blank" {
-			return nil
-		}
-		_, err = db.Exec(ctx, `INSERT INTO lists(id,board_id,title,color,icon,position) VALUES
+		if template == "kanban" {
+			_, err = db.Exec(ctx, `INSERT INTO lists(id,board_id,title,color,icon,position) VALUES
             (?,?,'To do','gray','empty','a0'), (?,?,'In progress','orange','half','a1'),
             (?,?,'In review','violet','threequarter','a2'), (?,?,'Done','green','check','a3')`,
-			str.ULID(), board.ID, str.ULID(), board.ID, str.ULID(), board.ID, str.ULID(), board.ID)
-		if err != nil {
-			return err
+				str.ULID(), board.ID, str.ULID(), board.ID, str.ULID(), board.ID, str.ULID(), board.ID)
+			if err != nil {
+				return err
+			}
+			snapshot.Lists, err = listsFor(ctx, board.ID)
+			if err != nil {
+				return err
+			}
 		}
-		snapshot.Lists, err = listsFor(ctx, board.ID)
-		return err
+		if destination != "" {
+			return workspace.Activate(ctx, r, viewer.OrganizationID)
+		}
+		return nil
 	})
 	if err != nil {
-		return web.Fail(err)
+		return result(nil, err)
+	}
+	if destination != "" {
+		services.From(r).Live.Reauthorize()
 	}
 	return web.JSON(snapshot).WithStatus(201)
 }
