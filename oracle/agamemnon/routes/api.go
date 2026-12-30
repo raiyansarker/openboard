@@ -21,6 +21,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	public.Get("/{key}/cards/{card}/comments", boards.PublicComments).Where("card", routing.ULID)
 	signed := route.Middleware(private{}, auth.Authenticate{}).Where("board", routing.ULID)
 	signed.Get("/session", identity.Show)
+	signed.Patch("/session", identity.Update)
 	teams := signed.Prefix("/organizations").Where("organization", routing.ULID).Where("member", routing.ULID)
 	signed.Get("/organizations", organizations.Index)
 	signed.Post("/organizations", organizations.Store)

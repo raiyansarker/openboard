@@ -38,4 +38,5 @@ var All = []db.Migration{
 	{Name: "2026_12_30_000008_card_discussions", Run: cardDiscussions},
 	{Name: "2026_12_30_000009_board_publications", Run: publishing},
 	{Name: "2026_12_30_000010_board_guests", Run: guestAccess},
+	{Name: "2026_12_30_000011_profiles", Run: profiles},
 }

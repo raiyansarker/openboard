@@ -14,6 +14,7 @@ import (
 )
 
 type person struct {
+	Image     *string              `json:"image"`
 	OpenCards int                  `json:"openCards"`
 	UserID    string               `json:"-"`
 	Can       policies.Permissions `json:"can"`
@@ -25,7 +26,7 @@ type person struct {
 
 func Members(r *web.Request) *web.Response {
 	org, user := r.PathValue("organization"), models.CurrentUser(r)
-	people, err := db.Select[person](r, `SELECT m.id,m.user_id,u.name,u.email,m.role,
+	people, err := db.Select[person](r, `SELECT m.id,m.user_id,u.name,u.email,u.image,m.role,
         (SELECT count(*) FROM cards c JOIN boards b ON b.id=c.board_id
             WHERE c.assignee_id=m.id AND c.completed=0 AND b.organization_id=m.organization_id) AS open_cards
 		FROM memberships m JOIN users u ON u.id=m.user_id

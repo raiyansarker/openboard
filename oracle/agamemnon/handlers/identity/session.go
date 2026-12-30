@@ -152,7 +152,7 @@ func Callback(r *web.Request) *web.Response {
 
 func Show(r *web.Request) *web.Response {
 	user := models.CurrentUser(r)
-	return web.JSON(map[string]any{"id": user.AuthIdentifier(), "name": user.Name, "email": user.Email})
+	return web.JSON(map[string]any{"id": user.AuthIdentifier(), "name": user.Name, "email": user.Email, "image": user.Image})
 }
 
 func Logout(r *web.Request) *web.Response {

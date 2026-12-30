@@ -2,9 +2,11 @@ package organizations
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
+	"app/media"
 	"app/models"
 	"app/policies"
 	"app/services"
@@ -16,6 +18,10 @@ import (
 )
 
 type Organization struct {
+	Slug     string               `json:"slug"`
+	Logo     *string              `json:"logo"`
+	Members  int                  `json:"members"`
+	Boards   int                  `json:"boards"`
 	Can      policies.Permissions `json:"can"`
 	ID       string               `json:"id"`
 	Name     string               `json:"name"`
@@ -26,7 +32,9 @@ type Organization struct {
 
 func Index(r *web.Request) *web.Response {
 	user := models.CurrentUser(r).ID
-	list, err := db.Select[Organization](r, `SELECT o.id,o.name,m.id AS member_id,m.role,
+	list, err := db.Select[Organization](r, `SELECT o.id,o.name,o.slug,o.logo,m.id AS member_id,m.role,
+  (SELECT count(*) FROM memberships WHERE organization_id=o.id) AS members,
+  (SELECT count(*) FROM boards WHERE organization_id=o.id) AS boards,
 	  m.id=(SELECT id FROM (`+workspace.Current+`) selected) AS active
 	  FROM organizations o JOIN memberships m ON m.organization_id=o.id
 	  WHERE m.user_id=? ORDER BY o.name,o.id`, r.Session().ID(), user, user)
@@ -54,39 +62,46 @@ func Index(r *web.Request) *web.Response {
 	return web.JSON(list)
 }
 
-func name(r *web.Request) (string, *web.Response) {
-	type input struct {
-		Name string `json:"name"`
-	}
-	data, err := r.Bind[input]()
+type profile struct {
+	Name string       `json:"name"`
+	Slug *string      `json:"slug"`
+	Logo media.Avatar `json:"logo"`
+}
+
+var handle = regexp.MustCompile("^[a-z0-9]+(-[a-z0-9]+)*$")
+
+func settings(r *web.Request) (profile, *web.Response) {
+	data, err := r.JSON[profile]()
 	if err != nil {
-		return "", web.Fail(err)
+		return profile{}, web.Fail(err)
 	}
-	value := strings.TrimSpace(data.Name)
-	if value == "" || utf8.RuneCountInString(value) > 100 || strings.ContainsRune(value, 0) {
-		return "", web.JSON(map[string]string{"error": "Enter an organization name of 1 to 100 characters."}).WithStatus(400)
+	data.Name = strings.TrimSpace(data.Name)
+	if data.Name == "" || utf8.RuneCountInString(data.Name) > 100 || strings.ContainsRune(data.Name, 0) {
+		return profile{}, web.JSON(map[string]string{"error": "Enter an organization name of 1 to 100 characters."}).WithStatus(400)
 	}
-	return value, nil
+	if data.Slug != nil && (len(*data.Slug) > 48 || !handle.MatchString(*data.Slug)) {
+		return profile{}, web.JSON(map[string]string{"error": "Use lowercase letters, numbers and single hyphens in the handle."}).WithStatus(400)
+	}
+	return data, nil
 }
 
 func Store(r *web.Request) *web.Response {
-	title, failure := name(r)
+	data, failure := settings(r)
 	if failure != nil {
 		return failure
 	}
-	return activate(r, "", title)
+	return activate(r, "", data)
 }
 
 func Switch(r *web.Request) *web.Response {
-	id := r.PathValue("organization")
-	return activate(r, id, "")
+	return activate(r, r.PathValue("organization"), profile{})
 }
 
-func activate(r *web.Request, id, title string) *web.Response {
+func activate(r *web.Request, id string, data profile) *web.Response {
 	err := db.Transaction(r, func(ctx context.Context) error {
 		if id == "" {
 			id = str.ULID()
-			if _, err := db.Exec(ctx, "INSERT INTO organizations(id,name) VALUES (?,?)", id, title); err != nil {
+			if _, err := db.Exec(ctx, "INSERT INTO organizations(id,name,slug,logo) VALUES (?,?,coalesce(?,?),?)", id, data.Name, data.Slug, id, data.Logo.URL); err != nil {
 				return err
 			}
 			_, err := db.Exec(ctx, `INSERT INTO memberships(id,user_id,organization_id,role)
@@ -104,6 +119,9 @@ func activate(r *web.Request, id, title string) *web.Response {
 		}
 		return workspace.Activate(ctx, r, id)
 	})
+	if db.IsUniqueViolation(err) {
+		return web.JSON(map[string]string{"error": "That organization handle is taken.", "code": "ORGANIZATION_ALREADY_EXISTS"}).WithStatus(409)
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -112,7 +130,7 @@ func activate(r *web.Request, id, title string) *web.Response {
 }
 
 func Rename(r *web.Request) *web.Response {
-	title, failure := name(r)
+	data, failure := settings(r)
 	if failure != nil {
 		return failure
 	}
@@ -120,7 +138,10 @@ func Rename(r *web.Request) *web.Response {
 		if err := auth.Authorize(ctx, policies.UpdateOrganization(actor)); err != nil {
 			return err
 		}
-		_, err := db.Exec(ctx, "UPDATE organizations SET name=? WHERE id=?", title, org)
+		_, err := db.Exec(ctx, `UPDATE organizations SET name=?,slug=coalesce(?,slug),logo=CASE WHEN ? THEN ? ELSE logo END WHERE id=?`, data.Name, data.Slug, data.Logo.Set, data.Logo.URL, org)
+		if db.IsUniqueViolation(err) {
+			return web.Errorf(409, "That organization handle is taken. Try another one.")
+		}
 		return err
 	})
 }
