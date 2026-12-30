@@ -10,6 +10,8 @@ import (
 	"go.laravel.com/web"
 )
 
+const historySize = 100
+
 type Card struct {
 	ID               string            `json:"id"`
 	BoardID          string            `json:"boardId"`
@@ -111,5 +113,8 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 		return event{}, err
 	}
 	_, err = db.Exec(ctx, "INSERT INTO board_events(board_id,revision,payload) VALUES (?,?,?::jsonb)", board.ID, board.Revision, string(data))
+	if err == nil && board.Revision > historySize {
+		_, err = db.Exec(ctx, "DELETE FROM board_events WHERE board_id=? AND revision<=?", board.ID, board.Revision-historySize)
+	}
 	return updated, err
 }
