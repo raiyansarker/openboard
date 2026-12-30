@@ -6,7 +6,13 @@ import { ArrowLeft } from '../board/icons'
 import { Presence } from '../presence'
 import { useBoardLive } from '../use-board-live'
 
-export const Route = createFileRoute('/b/$boardId')({ component: BoardRoute })
+export const Route = createFileRoute('/b/$boardId')({
+  component: BoardRoute,
+  validateSearch: (search: Record<string, unknown>): { card?: string } =>
+    typeof search.card === 'string' && /^[0-7][0-9a-hjkmnp-tv-z]{25}$/i.test(search.card)
+      ? { card: search.card.toLowerCase() }
+      : {},
+})
 
 function BoardRoute() {
   const { boardId } = Route.useParams()
@@ -23,6 +29,8 @@ function BoardRoute() {
 }
 
 function Board({ id }: { id: string }) {
+  const { card } = Route.useSearch()
+  const navigate = Route.useNavigate()
   const { board, view, submit, people, status } = useBoardLive(id)
   return (
     <main className="board-screen">
@@ -46,7 +54,14 @@ function Board({ id }: { id: string }) {
             <BoardTitle title={view.board.title} submit={submit} />
             <Presence people={people} status={status} self={view.access.id} />
           </div>
-          <Canvas view={view} submit={submit} />
+          <Canvas
+            view={view}
+            submit={submit}
+            editing={card}
+            select={(id) =>
+              void navigate({ search: { card: id }, replace: true, resetScroll: false })
+            }
+          />
         </>
       )}
     </main>

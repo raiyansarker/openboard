@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
-import type { Snapshot } from '../api'
+import { lazy, Suspense, useRef, useState } from 'react'
+import type { Card, Snapshot } from '../api'
 import type { Submit } from '../board-events'
 import { CardComposer } from './composer'
 import { useRoster } from './card-fields'
@@ -71,8 +71,31 @@ export function BoardTitle({ title, submit }: { title: string; submit: Submit })
   )
 }
 
-export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
+const CardEditor = lazy(() => import('./card-editor'))
+
+export function Canvas({
+  view,
+  submit,
+  editing,
+  select,
+}: {
+  view: Snapshot
+  submit: Submit
+  editing?: string
+  select: (id?: string) => void
+}) {
   const roster = useRoster(view.board.id)
+  const people = new Map(roster.data?.map((person) => [person.id, person]))
+  const selected = view.cards.find((card) => card.id === editing)
+  const toggle = useMutation({
+    mutationFn: (card: Card) =>
+      submit({
+        type: 'card.update',
+        id: card.id,
+        version: card.version,
+        fields: { completed: !card.completed },
+      }),
+  })
   const actions = useMovement(view, submit)
   const groups = new Map<string, Snapshot['cards']>()
   for (const card of view.cards) {
@@ -83,6 +106,33 @@ export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
   return (
     <>
       {actions.dialog}
+      {selected && (
+        <Suspense fallback={<span role="status">Opening card…</span>}>
+          <CardEditor
+            key={selected.id}
+            card={selected}
+            submit={submit}
+            roster={roster}
+            close={() => select()}
+          />
+        </Suspense>
+      )}
+      {editing && !selected && (
+        <p role="status">
+          This card is no longer available.{' '}
+          <button className="quiet" onClick={() => select()}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {toggle.error && (
+        <p role="alert">
+          {toggle.error.message}{' '}
+          <button className="quiet" onClick={() => toggle.reset()}>
+            Dismiss
+          </button>
+        </p>
+      )}
       <span className="visually-hidden" role="status">
         {actions.notice}
       </span>
@@ -113,7 +163,15 @@ export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
               }
             >
               {cards.map((card) => (
-                <DraggableCard key={card.id} card={card} actions={actions} />
+                <DraggableCard
+                  key={card.id}
+                  card={card}
+                  actions={actions}
+                  assignee={people.get(card.assigneeId ?? '')}
+                  open={() => select(card.id)}
+                  toggle={() => toggle.mutate(card)}
+                  busy={toggle.isPending}
+                />
               ))}
               <CardComposer list={list} submit={submit} roster={roster} />
             </DraggableList>

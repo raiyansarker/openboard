@@ -14,6 +14,9 @@ import type { BoardList, Card, Snapshot } from '../api'
 import { destination, MoveButton, type Movement, type Item } from './movement'
 import { ListIconGlyph } from './list-icons'
 import { listPalette } from './palette'
+import { CardFace } from './card-face'
+import { Check } from './icons'
+import type { Participant } from '../board-events'
 
 // Measure unmodified, visible slots. A thin insertion line leaves their
 // positions stable even while the board or a long column is scrolling.
@@ -162,7 +165,21 @@ export function DraggableList({
   )
 }
 
-export function DraggableCard({ card, actions }: { card: Card; actions: Movement }) {
+export function DraggableCard({
+  card,
+  actions,
+  assignee,
+  open,
+  toggle,
+  busy,
+}: {
+  card: Card
+  actions: Movement
+  assignee?: Participant
+  open: () => void
+  toggle: () => void
+  busy: boolean
+}) {
   const data = { kind: 'card', title: card.title }
   const drag = useDraggable({ id: card.id, disabled: actions.busy, data })
   const drop = useDroppable({ id: card.id, data })
@@ -170,14 +187,34 @@ export function DraggableCard({ card, actions }: { card: Card; actions: Movement
     <article
       className="task"
       data-card={card.id}
+      data-completed={card.completed}
       data-lifted={drag.isDragging}
       data-before-card={drop.isOver}
       ref={drop.setNodeRef}
     >
-      <span className="card-grip" ref={drag.setNodeRef} {...drag.listeners}>
-        {card.title}
-      </span>
-      <MoveButton item={card} actions={actions} />
+      <button
+        type="button"
+        className="card-grip"
+        ref={drag.setNodeRef}
+        {...drag.listeners}
+        onClick={open}
+      >
+        <CardFace card={card} assignee={assignee} />
+      </button>
+      <div className="task-actions">
+        <button
+          type="button"
+          className="quiet toggle-card"
+          disabled={busy}
+          aria-pressed={card.completed}
+          aria-label={'Complete ' + card.title}
+          title={card.completed ? 'Reopen card' : 'Mark complete'}
+          onClick={toggle}
+        >
+          <span>{card.completed && <Check size={12} />}</span>
+        </button>
+        <MoveButton item={card} actions={actions} />
+      </div>
     </article>
   )
 }

@@ -1,0 +1,98 @@
+.card-dialog {
+  width: min(590px, 94vw);
+  max-height: min(94dvh, 920px);
+  padding: clamp(16px, 4vw, 26px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.card-draft {
+  display: grid;
+  gap: 16px;
+}
+.card-draft textarea {
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+  field-sizing: content;
+  min-height: 48px;
+  max-height: 200px;
+  padding: 10px;
+  border: 1px solid #dfdfda;
+  border-radius: 10px;
+}
+.card-draft textarea:focus-visible {
+  outline: 2px solid #6850ba;
+}
+.card-dialog .toolbar {
+  position: sticky;
+  bottom: -1px;
+  padding: 12px 0;
+  background: white;
+  box-shadow: 0 14px white;
+}
+.card-dialog .complete-field,
+.checklist > div {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.card-dialog input[type="checkbox"] {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: #6850ba;
+  margin: 0;
+}
+.checklist > div {
+  margin-bottom: 6px;
+}
+.checklist button:not(.add-field) {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+.checklist input[type="text"] {
+  padding: 7px;
+}
+.checklist :checked + input {
+  color: #6b6d67;
+  text-decoration: line-through;
+}
+.checklist progress {
+  width: 100%;
+  height: 6px;
+  accent-color: #6850ba;
+  display: block;
+  margin-bottom: 12px;
+}
+.card-conflict {
+  background: #fff5dc;
+  border-radius: 12px;
+  padding: 14px;
+}
+.card-conflict > div {
+  white-space: pre-wrap;
+  margin-top: 10px;
+  max-height: 200px;
+  overflow: auto;
+}
+.card-conflict strong {
+  display: block;
+  font-size: 13px;
+  color: #826020;
+}
+@media (max-width: 530px) {
+  .card-dialog .toolbar button {
+    padding: 9px 7px;
+    font-size: 13px;
+  }
+  .card-dialog .toolbar .remove {
+    margin-right: auto;
+  }
+  .card-dialog input,
+  .card-dialog textarea,
+  .rich-editor .rich-text {
+    font-size: 16px;
+  }
+}

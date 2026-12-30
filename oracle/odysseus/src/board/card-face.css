@@ -1,0 +1,135 @@
+.lane .task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 30px;
+  gap: 0;
+  padding: 0 6px 0 0;
+  transition: border-color 120ms;
+}
+.lane .task:is(:hover, :focus-within) {
+  border-color: #c9c3dc;
+}
+.task button.card-grip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 13px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.card-grip:focus-visible {
+  outline-offset: -2px;
+}
+.task-title {
+  line-height: 1.38;
+}
+.task[data-completed="true"] .task-title {
+  color: #71726d;
+  text-decoration: line-through;
+}
+.task-cover {
+  object-fit: cover;
+  height: 84px;
+  border-radius: 8px;
+  width: 100%;
+}
+.task-labels,
+.task-meta,
+.task-meta > span,
+.due {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.task-labels span {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--label) 18%, white);
+  color: color-mix(in srgb, var(--label) 52%, #111);
+}
+.task-meta {
+  gap: 10px;
+  color: #66655e;
+  font-size: 12px;
+  font-weight: 550;
+}
+.task-meta:empty {
+  display: none;
+}
+.task-meta .task-person {
+  margin-left: auto;
+}
+.task-person .avatar {
+  width: 23px;
+  height: 23px;
+  font-size: 10px;
+}
+.due[data-state="late"] {
+  color: #ab3041;
+}
+.due[data-state="today"] {
+  color: #874407;
+}
+.task-meta [data-complete="true"] {
+  color: #28775b;
+}
+.task-actions {
+  display: flex;
+  padding-block: 4px;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.toggle-card {
+  padding: 7px;
+  display: grid;
+  place-items: center;
+  color: #757671;
+}
+.toggle-card > span {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid #c1c3bb;
+}
+.toggle-card:hover > span {
+  border-color: #6850ba;
+}
+.toggle-card[aria-pressed="true"] > span {
+  color: white;
+  background: #328368;
+  border-color: #328368;
+}
+@media (hover: hover) and (pointer: fine) {
+  .task-actions button {
+    padding: 5px;
+  }
+  .task:not(:hover):not(:focus-within) .move-handle {
+    pointer-events: none;
+  }
+}
+@media (pointer: coarse) {
+  .lane .task {
+    grid-template-columns: minmax(0, 1fr) 40px;
+  }
+  .task-actions {
+    padding: 0;
+  }
+  .toggle-card {
+    width: 40px;
+    height: 40px;
+  }
+}
