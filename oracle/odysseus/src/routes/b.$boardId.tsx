@@ -23,7 +23,7 @@ function BoardRoute() {
 }
 
 function Board({ id }: { id: string }) {
-  const { board, view, submit, people, status, access } = useBoardLive(id)
+  const { board, view, submit, people, status } = useBoardLive(id)
   return (
     <main className="board-screen">
       <Link className="board-back" to="/">
@@ -44,13 +44,9 @@ function Board({ id }: { id: string }) {
         <>
           <div className="toolbar">
             <BoardTitle title={view.board.title} submit={submit} />
-            <Presence people={people} status={status} self={access?.memberId} />
+            <Presence people={people} status={status} self={view.access.id} />
           </div>
-          <Canvas
-            view={view}
-            submit={submit}
-            canManage={(access?.role ?? view.access.role) !== 'member'}
-          />
+          <Canvas view={view} submit={submit} />
         </>
       )}
     </main>

@@ -4,6 +4,15 @@ import { queryOptions } from '@tanstack/react-query'
 export type Session = { id: string; name: string; email: string }
 export type Role = 'member' | 'admin' | 'owner'
 export type Organization = {
+  can: Record<
+    | 'rename'
+    | 'createBoard'
+    | 'inviteMember'
+    | 'inviteAdmin'
+    | 'revokeInvitation'
+    | 'viewInvitations',
+    boolean
+  >
   id: string
   memberId: string
   name: string
@@ -60,10 +69,21 @@ export type CardFields = CardDetails & {
   checklist: CheckItem[]
 }
 export type Card = CardFields & { id: string; listId: string; position: string; version: number }
-export type Person = { id: string; name: string; email: string; role: Role }
+export type Person = {
+  id: string
+  name: string
+  email: string
+  role: Role
+  can: Record<'setMember' | 'setAdmin' | 'setOwner' | 'remove', boolean> & { leave?: boolean }
+}
+export type BoardAccess = {
+  id: string
+  role: Role
+  can: Record<'deleteList' | 'deleteBoard', boolean>
+}
 export type Snapshot = {
   organizationId: string
-  access: { id: string; role: Role }
+  access: BoardAccess
   board: Board
   lists: BoardList[]
   cards: Card[]

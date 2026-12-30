@@ -1,4 +1,4 @@
-import type { Board, BoardList, Card, CardDetails, CardFields, Role, Snapshot } from './api'
+import type { Board, BoardAccess, BoardList, Card, CardDetails, CardFields, Snapshot } from './api'
 
 export type BoardCommand =
   | { type: 'board.rename'; title: string }
@@ -33,7 +33,7 @@ export type RoomMessage =
   | BoardEvent
   | { type: 'ready'; revision: number }
   | { type: 'refresh' }
-  | { type: 'access'; memberId: string; role: Role }
+  | ({ type: 'access'; memberId: string } & Omit<BoardAccess, 'id'>)
   | { type: 'presence'; people: Participant[] }
 
 function put<T extends { id: string; position: string }>(items: T[], item: T) {

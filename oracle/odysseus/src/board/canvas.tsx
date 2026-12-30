@@ -70,15 +70,7 @@ export function BoardTitle({ title, submit }: { title: string; submit: Submit })
   )
 }
 
-export function Canvas({
-  view,
-  submit,
-  canManage,
-}: {
-  view: Snapshot
-  submit: Submit
-  canManage: boolean
-}) {
+export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
   const actions = useMovement(view, submit)
   const groups = new Map<string, Snapshot['cards']>()
   for (const card of view.cards) {
@@ -114,7 +106,7 @@ export function Canvas({
                   list={list}
                   count={cards.length}
                   submit={submit}
-                  canDelete={canManage}
+                  canDelete={view.access.can.deleteList}
                 />
               }
             >

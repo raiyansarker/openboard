@@ -24,33 +24,35 @@ export function ManageInvitations({ team }: { team: Organization }) {
   return (
     <section aria-labelledby="invite">
       <h2 id="invite">Invite people</h2>
-      <form
-        className="invite-form"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const form = event.currentTarget
-          const data = new FormData(form)
-          create.mutate(
-            { email: String(data.get('email')).trim(), role: String(data.get('role')) },
-            { onSuccess: () => form.reset() },
-          )
-        }}
-      >
-        <input
-          name="email"
-          type="email"
-          required
-          disabled={create.isPending}
-          maxLength={254}
-          aria-label="Email to invite"
-          placeholder="teammate@example.com"
-        />
-        <select name="role" aria-label="Invitation role" disabled={create.isPending}>
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </select>
-        <button disabled={create.isPending}>Create invitation</button>
-      </form>
+      {(team.can.inviteMember || team.can.inviteAdmin) && (
+        <form
+          className="invite-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const form = event.currentTarget
+            const data = new FormData(form)
+            create.mutate(
+              { email: String(data.get('email')).trim(), role: String(data.get('role')) },
+              { onSuccess: () => form.reset() },
+            )
+          }}
+        >
+          <input
+            name="email"
+            type="email"
+            required
+            disabled={create.isPending}
+            maxLength={254}
+            aria-label="Email to invite"
+            placeholder="teammate@example.com"
+          />
+          <select name="role" aria-label="Invitation role" disabled={create.isPending}>
+            {team.can.inviteMember && <option value="member">Member</option>}
+            {team.can.inviteAdmin && <option value="admin">Admin</option>}
+          </select>
+          <button disabled={create.isPending}>Create invitation</button>
+        </form>
+      )}
       <p className="subtle">
         Everyone who joins can edit all boards in {team.name}. Invitations appear in OpenBoard for
         48 hours. Share the link yourself if needed.
@@ -78,16 +80,18 @@ export function ManageInvitations({ team }: { team: Organization }) {
                 </div>
                 <div className="row-actions">
                   <CopyLink offer={offer} />
-                  <button
-                    className="quiet remove"
-                    aria-label={'Revoke invitation for ' + offer.email}
-                    onClick={() => {
-                      cancel.reset()
-                      setRevoke(offer)
-                    }}
-                  >
-                    Revoke
-                  </button>
+                  {team.can.revokeInvitation && (
+                    <button
+                      className="quiet remove"
+                      aria-label={'Revoke invitation for ' + offer.email}
+                      onClick={() => {
+                        cancel.reset()
+                        setRevoke(offer)
+                      }}
+                    >
+                      Revoke
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

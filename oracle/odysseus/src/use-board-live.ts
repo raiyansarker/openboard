@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
-import { api, ApiError, type Role, type Snapshot } from './api'
+import { api, ApiError, type Snapshot } from './api'
 import {
   applyEvent,
   type BoardCommand,
@@ -19,7 +19,6 @@ export function useBoardLive(id: string) {
   const cache = useQueryClient()
   const path = 'boards/' + encodeURIComponent(id)
   const [people, setPeople] = useState<Participant[]>([])
-  const [access, setAccess] = useState<{ memberId: string; role: Role }>()
   const [status, setStatus] = useState<Connection>('connecting')
   const board = useQuery({
     queryKey: ['board', id],
@@ -27,7 +26,9 @@ export function useBoardLive(id: string) {
       const next = await api<Snapshot>(path)
       // A newer acknowledgment may already have landed while this snapshot was in flight.
       const current = cache.getQueryData<Snapshot>(['board', id])
-      return current && current.board.revision > next.board.revision ? current : next
+      return current && current.board.revision > next.board.revision
+        ? { ...current, access: next.access }
+        : next
     },
     staleTime: Infinity,
     gcTime: 0,
@@ -68,7 +69,6 @@ export function useBoardLive(id: string) {
       socket = undefined
       closing?.close()
       setPeople([])
-      setAccess(undefined)
     }
 
     async function reconnect(refresh = false) {
@@ -126,9 +126,17 @@ export function useBoardLive(id: string) {
           return
         }
         switch (message.type) {
-          case 'access':
-            setAccess(message)
+          case 'access': {
+            const snapshot = cache.getQueryData<Snapshot>(key)
+            if (!snapshot) break
+            const { memberId, role, can } = message
+            if (snapshot.access.role !== role || snapshot.access.id !== memberId) {
+              void cache.invalidateQueries({ queryKey: ['organizations'] })
+              void cache.invalidateQueries({ queryKey: ['members', snapshot.organizationId] })
+            }
+            cache.setQueryData(key, { ...snapshot, access: { id: memberId, role, can } })
             break
+          }
           case 'presence':
             setPeople(message.people)
             break
@@ -184,5 +192,5 @@ export function useBoardLive(id: string) {
       throw error
     }
   }
-  return { board, view, submit, people, status, access }
+  return { board, view, submit, people, status }
 }

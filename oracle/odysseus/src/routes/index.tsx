@@ -92,7 +92,7 @@ function Directory() {
           </div>
           <details key={active?.id ?? 'new'} open={!active}>
             <summary>Organization settings</summary>
-            {active && active.role !== 'member' && (
+            {active?.can.rename && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault()
@@ -133,32 +133,34 @@ function Directory() {
           {active && (
             <>
               <h2>Your boards</h2>
-              <form
-                className="create-board"
-                key={active.id}
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  const form = new FormData(event.currentTarget)
-                  board.mutate({
-                    organizationId: active.id,
-                    title: String(form.get('title')),
-                    template: String(form.get('template')),
-                  })
-                }}
-              >
-                <input
-                  name="title"
-                  required
-                  maxLength={100}
-                  placeholder="Board name"
-                  aria-label="Board name"
-                />
-                <select name="template" aria-label="Board template" disabled={busy}>
-                  <option value="kanban">Kanban</option>
-                  <option value="blank">Blank</option>
-                </select>
-                <button disabled={busy}>Create board</button>
-              </form>
+              {active.can.createBoard && (
+                <form
+                  className="create-board"
+                  key={active.id}
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const form = new FormData(event.currentTarget)
+                    board.mutate({
+                      organizationId: active.id,
+                      title: String(form.get('title')),
+                      template: String(form.get('template')),
+                    })
+                  }}
+                >
+                  <input
+                    name="title"
+                    required
+                    maxLength={100}
+                    placeholder="Board name"
+                    aria-label="Board name"
+                  />
+                  <select name="template" aria-label="Board template" disabled={busy}>
+                    <option value="kanban">Kanban</option>
+                    <option value="blank">Blank</option>
+                  </select>
+                  <button disabled={busy}>Create board</button>
+                </form>
+              )}
               {board.error && <p role="alert">{board.error.message}</p>}
               {boards.isPending && <p role="status">Fetching boards…</p>}
               {boards.error && (

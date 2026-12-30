@@ -56,7 +56,7 @@ function People({ team }: { team: Organization }) {
   const options = membersQuery(team.id)
   const queryKey = options.queryKey
   const roster = useQuery(options)
-  const owners = roster.data?.filter((person) => person.role === 'owner').length
+  const me = roster.data?.find((person) => person.id === team.memberId)
   const filtered = roster.data?.filter((person) =>
     (person.name + ' ' + person.email).toLowerCase().includes(search.trim().toLowerCase()),
   )
@@ -90,7 +90,7 @@ function People({ team }: { team: Organization }) {
   return (
     <>
       <h1>{team.name}</h1>
-      {team.role !== 'member' && <ManageInvitations team={team} />}
+      {team.can.viewInvitations && <ManageInvitations team={team} />}
       <section aria-labelledby="members">
         <div className="toolbar">
           <h2 id="members">
@@ -114,11 +114,7 @@ function People({ team }: { team: Organization }) {
           <ul className="people">
             {filtered?.map((person) => {
               const self = team.memberId === person.id
-              const canManage =
-                !self &&
-                team.role !== 'member' &&
-                (person.role !== 'owner' || team.role === 'owner')
-              const canLeave = person.role !== 'owner' || (owners ?? 0) > 1
+              const { can } = person
               return (
                 <li key={person.id}>
                   <Avatar id={person.id} name={person.name} />
@@ -128,35 +124,33 @@ function People({ team }: { team: Organization }) {
                     <div className="subtle">{person.email}</div>
                   </div>
                   <div className="row-actions">
-                    {canManage ? (
-                      <>
-                        <select
-                          value={person.role}
-                          aria-label={'Role for ' + person.email}
-                          disabled={change.isPending}
-                          onChange={(event) => ask(person, event.target.value as Role)}
-                        >
-                          <option value="member">Member</option>
-                          <option value="admin">Admin</option>
-                          {team.role === 'owner' && <option value="owner">Owner</option>}
-                        </select>
-                        <button
-                          className="quiet remove"
-                          aria-label={'Remove ' + person.email}
-                          onClick={() => ask(person, 'remove')}
-                        >
-                          Remove
-                        </button>
-                      </>
+                    {can.setMember || can.setAdmin || can.setOwner ? (
+                      <select
+                        value={person.role}
+                        aria-label={'Role for ' + person.email}
+                        disabled={change.isPending}
+                        onChange={(event) => ask(person, event.target.value as Role)}
+                      >
+                        {can.setMember && <option value="member">Member</option>}
+                        {can.setAdmin && <option value="admin">Admin</option>}
+                        {can.setOwner && <option value="owner">Owner</option>}
+                      </select>
                     ) : (
-                      <>
-                        <span className="role">{roles[person.role]}</span>
-                        {self && canLeave && (
-                          <button className="quiet remove" onClick={() => ask(person, 'leave')}>
-                            Leave
-                          </button>
-                        )}
-                      </>
+                      <span className="role">{roles[person.role]}</span>
+                    )}
+                    {can.remove && (
+                      <button
+                        className="quiet remove"
+                        aria-label={'Remove ' + person.email}
+                        onClick={() => ask(person, 'remove')}
+                      >
+                        Remove
+                      </button>
+                    )}
+                    {can.leave && (
+                      <button className="quiet remove" onClick={() => ask(person, 'leave')}>
+                        Leave
+                      </button>
                     )}
                   </div>
                 </li>
@@ -165,7 +159,7 @@ function People({ team }: { team: Organization }) {
             {!filtered?.length && <li>No matching members.</li>}
           </ul>
         )}
-        {team.role === 'owner' && owners === 1 && (
+        {me?.role === 'owner' && !me.can.leave && (
           <p className="subtle">
             You’re the only owner. Make another member an owner before leaving.
           </p>
