@@ -12,11 +12,12 @@ function attributes(link: CompactLink) {
     rel: 'noopener noreferrer',
     className: 'compact-link',
     'data-site': link.site,
+    'aria-label': link.label ? link.site + ' · ' + link.label : link.site,
   }
 }
 
 function caption(link: CompactLink) {
-  return link.label ? link.site + ' · ' + link.label : link.site
+  return link.label || link.site
 }
 
 export function LinkedText({ text }: { text: string }) {
@@ -55,9 +56,10 @@ export function linkDecorations({ doc, selection }: EditorState) {
           from,
           () => {
             const element = document.createElement('a')
-            const { 'data-site': site, ...attrs } = attributes(link)
+            const { 'data-site': site, 'aria-label': label, ...attrs } = attributes(link)
             Object.assign(element, attrs)
             element.dataset.site = site
+            element.setAttribute('aria-label', label)
             element.textContent = caption(link)
             return element
           },

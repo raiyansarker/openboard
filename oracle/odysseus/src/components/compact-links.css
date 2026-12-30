@@ -14,6 +14,19 @@
   color: #36333f;
   cursor: pointer;
 }
+.compact-link::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+  background: center / contain no-repeat url("./github.svg");
+}
+.compact-link[data-site="YouTube"]::before {
+  width: 16px;
+  background-image: url("./youtube.svg");
+}
 .compact-link[data-site="YouTube"] {
   background: #fff0ee;
   color: #a42322;

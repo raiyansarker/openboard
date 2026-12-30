@@ -29,6 +29,7 @@ test('only YouTube and GitHub become compact links, preserving saved text', asyn
     github,
   )
   await expect(description.getByRole('link', { name: /YouTube/ })).toHaveAttribute('href', youtube)
+  await expect(description.getByRole('link', { name: /GitHub/ })).toHaveText('alpha/demo PR #25')
   await expect(description.getByText(other, { exact: false })).toBeVisible()
   const comment = page.getByRole('textbox', { name: 'Comment', exact: true })
   await comment.click()
@@ -41,6 +42,7 @@ test('only YouTube and GitHub become compact links, preserving saved text', asyn
   await page.reload()
   await card.click()
   await expect(description.getByRole('link')).toHaveCount(2)
+  await expect(page.locator('article a')).toHaveText('Video · abcdefghijk')
   await page
     .context()
     .route('https://github.com/**', (route) => route.fulfill({ body: 'Repository' }))
