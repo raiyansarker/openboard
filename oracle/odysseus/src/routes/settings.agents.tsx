@@ -48,7 +48,7 @@ function ConnectedAgents() {
           <p className="text-sm leading-6 text-muted">
             Add this MCP server URL to your agent, then approve access to a board in OpenBoard.
           </p>
-          <code className="mt-2 block select-all rounded-xl border border-line bg-white px-4 py-3 text-[13px] wrap-anywhere">
+          <code className="mt-3 block select-all rounded-xl bg-soft px-4 py-3 text-[13px] wrap-anywhere">
             {serverUrl}
           </code>
         </>
@@ -58,11 +58,13 @@ function ConnectedAgents() {
           connecting an agent.
         </p>
       )}
-      <h2 className="mt-8 mb-3 font-semibold">Board access</h2>
+      <h2 className="mt-6 mb-3 border-t border-line pt-5 section-title">Board access</h2>
       {connections.length === 0 ? (
-        <p className="text-sm text-muted">No agents are connected.</p>
+        <p className="flex items-center gap-3 rounded-2xl bg-soft p-4 text-sm text-muted">
+          <Sparkles className="text-accent" size={19} /> No agents are connected.
+        </p>
       ) : (
-        <ul className="divide-y divide-line rounded-2xl border border-line bg-white px-4 shadow-card">
+        <ul className="divide-y divide-line rounded-2xl bg-soft px-4">
           {connections.map((grant) => (
             <li className="flex flex-wrap items-center gap-3 py-4" key={grant.id}>
               <Sparkles size={20} className="text-accent" />
@@ -103,7 +105,9 @@ function ConnectedAgents() {
       )}
       {changes.length > 0 && (
         <>
-          <h2 className="mt-8 mb-3 font-semibold">Recent changes made for you</h2>
+          <h2 className="mt-6 mb-3 border-t border-line pt-5 section-title">
+            Recent changes made for you
+          </h2>
           <ol className="divide-y divide-line text-sm">
             {changes.map((change) => (
               <li key={change.boardId + ':' + change.revision} className="py-3 wrap-anywhere">

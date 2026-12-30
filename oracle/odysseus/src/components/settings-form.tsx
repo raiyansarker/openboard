@@ -4,21 +4,27 @@ import { useOperation } from './primitives'
 import { useSettingsDraft } from './settings-draft'
 import { Button } from './ui'
 
-// The sticky row or an inline validation message can appear after focus has moved.
+// Keep nearby fields above the floating actions when validation or the viewport changes.
 function keepFieldVisible(bar: HTMLDivElement | null) {
   const form = bar?.closest('form')
   if (!bar || !form) return
   function reveal() {
     const field = form?.querySelector('label:focus-within')
-    if (!bar || !field) return
-    const overlap = field.getBoundingClientRect().bottom + 12 - bar.getBoundingClientRect().top
-    if (overlap > 0) window.scrollBy(0, Math.ceil(overlap))
+    if (!bar || !field || !form) return
+    const limit = bar.getBoundingClientRect().top - 12
+    const bounds = field.getBoundingClientRect()
+    const bottom = form.getBoundingClientRect().bottom
+    const target = bottom - bounds.top < limit - 12 ? bottom : bounds.bottom
+    if (target > limit) window.scrollBy(0, Math.ceil(target - limit))
   }
   const observer = new ResizeObserver(reveal)
   observer.observe(form)
+  observer.observe(bar)
+  window.addEventListener('resize', reveal)
   form.addEventListener('focusin', reveal)
   return () => {
     observer.disconnect()
+    window.removeEventListener('resize', reveal)
     form.removeEventListener('focusin', reveal)
   }
 }
@@ -71,23 +77,28 @@ export function useSettingsForm<T extends { name: string }>(initial: T) {
       return (
         <div
           ref={keepFieldVisible}
-          className="sticky bottom-0 z-10 space-y-2 border-t border-line bg-ground/95 py-3 backdrop-blur-sm"
+          className="fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 mx-auto w-fit max-w-[calc(100%-1.5rem)] space-y-2 rounded-[28px] bg-charcoal/95 p-2 text-white shadow-panel ring-1 ring-inset ring-white/10 backdrop-blur-xl motion-safe:transition-opacity motion-safe:starting:opacity-0 [&_[role=alert]]:max-w-sm [&_[role=alert]]:px-4 [&_[role=alert]]:pt-2 [&_[role=alert]]:text-rose-200 [&_:focus-visible]:outline-violet-200"
         >
           {error}
           <div className="flex items-center justify-between gap-3">
-            <span className="hidden items-center gap-2 text-[13px] text-muted sm:flex">
-              <span className="size-1.5 rounded-full bg-accent" /> Unsaved changes
+            <span className="hidden items-center gap-2 border-r border-white/15 pr-5 pl-3 text-[13px] font-medium text-stone-100 sm:flex">
+              <span className="size-1.5 rounded-full bg-violet-300" /> Unsaved changes
             </span>
-            <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:gap-5">
+            <div className="flex w-full items-center justify-between gap-2 sm:w-auto">
               <Button
                 variant="text"
-                className="min-h-10 text-muted"
+                className="min-h-10 rounded-full px-3 text-white enabled:hover:bg-white/10 enabled:hover:no-underline max-sm:text-xs"
                 disabled={busy || preparing}
                 onClick={() => update(baseline)}
               >
                 Discard changes
               </Button>
-              <Button type="submit" disabled={busy || preparing || invalid || !normalized.name}>
+              <Button
+                type="submit"
+                variant="secondary"
+                className="min-w-28 px-4 text-charcoal max-sm:px-3"
+                disabled={busy || preparing || invalid || !normalized.name}
+              >
                 {busy ? 'Saving…' : 'Save changes'}
               </Button>
             </div>

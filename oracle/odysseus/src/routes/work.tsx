@@ -104,7 +104,7 @@ function MyWork() {
   return (
     <div className="font-account">
       <main className="mx-auto max-w-[880px] px-4 pt-5 pb-16 sm:px-7 md:pt-10">
-        <h1 className="text-[30px] font-[670] tracking-[-0.03em]">My work</h1>
+        <h1 className="page-title">My work</h1>
         <p className="mt-1 text-sm text-muted">
           Boards and cards assigned to you in this organization.
         </p>

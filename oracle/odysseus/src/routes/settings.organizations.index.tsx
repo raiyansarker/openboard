@@ -35,7 +35,7 @@ function Organizations() {
         </Link>
       }
     >
-      <p className="-mt-3 mb-5 text-sm leading-relaxed text-muted">
+      <p className="-mt-1 mb-5 text-sm leading-relaxed text-muted">
         {organizations.length > 1 ? (
           <>
             Open <strong className="font-medium text-ink">Settings</strong> to manage an
@@ -55,9 +55,9 @@ function Organizations() {
           onChange={(e) => setSearch(e.target.value)}
         />
       )}
-      <ul className="divide-y divide-line">
+      <ul className="space-y-3">
         {matches.map((org) => (
-          <li key={org.id} className="py-1.5">
+          <li key={org.id}>
             <OrganizationEntry org={org} active={org.id === organizationId} />
           </li>
         ))}

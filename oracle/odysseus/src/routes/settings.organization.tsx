@@ -87,7 +87,9 @@ function OrganizationDetails({
           </h2>
           <div className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted">
             <span className="truncate">@{org.slug}</span>
-            <span className="shrink-0 font-medium capitalize">{role}</span>
+            <span className="shrink-0 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-accent capitalize">
+              {role}
+            </span>
           </div>
         </div>
         {id !== organizationId && <OpenOrganization id={id} name={org.name} />}

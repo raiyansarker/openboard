@@ -1,12 +1,13 @@
 @import "tailwindcss" source('./');
-@import "@fontsource-variable/dm-sans/wght.css";
 @import "@fontsource-variable/roboto-flex/standard.css";
-@import "@fontsource-variable/space-grotesk/wght.css";
 
 @theme {
-  --font-sans: "DM Sans Variable", system-ui, sans-serif;
-  --font-account: "Roboto Flex Variable", system-ui, sans-serif;
-  --font-display: "Space Grotesk Variable", var(--font-sans);
+  --font-sans: "Roboto Flex Variable", system-ui, sans-serif;
+  --font-account: var(--font-sans);
+  --font-display: var(--font-sans);
+  --font-weight-medium: 510;
+  --font-weight-semibold: 610;
+  --font-weight-bold: 690;
   --color-ground: #f3f3f0;
   --color-ink: #252523;
   --color-muted: #676862;
@@ -24,6 +25,13 @@
 }
 
 @layer components {
+  .page-title {
+    @apply text-[26px] leading-tight font-[675] tracking-[-0.032em] sm:text-[30px];
+    font-stretch: 104%;
+  }
+  .section-title {
+    @apply text-[17px]/6 font-[640] tracking-[-0.02em];
+  }
   .list-menu {
     @apply max-h-(--available-height) max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-white text-ink shadow-panel [scrollbar-width:thin];
   }
@@ -99,10 +107,24 @@
 @layer base {
   body {
     @apply min-h-dvh bg-ground font-sans text-sm text-ink antialiased;
+    letter-spacing: -0.008em;
     background-image: radial-gradient(circle, #d7d7d1 0.9px, transparent 1.2px);
     background-size: 21px 21px;
   }
 
+  :is(h1, h2, h3, [role="heading"]) {
+    letter-spacing: -0.022em;
+    font-weight: 640;
+  }
+  :is(button, input, textarea, select, [role="menuitem"]) {
+    letter-spacing: -0.006em;
+  }
+  :where(time, kbd) {
+    font-variant-numeric: tabular-nums;
+  }
+  :where(code, pre, kbd) {
+    letter-spacing: normal;
+  }
   button,
   a {
     -webkit-tap-highlight-color: transparent;
@@ -158,7 +180,10 @@
 }
 
 [data-settings-page] {
-  & input:is(:not([type]), [type="text"], [type="email"], [type="search"], [type="url"]),
+  & input:is(:not([type]), [type="text"], [type="email"], [type="url"]) {
+    @apply min-h-11 rounded-xl;
+  }
+  & input[type="search"],
   & .pressable {
     @apply rounded-full;
   }
@@ -181,11 +206,8 @@
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   [data-settings-page] .pressable {
-    transition-property: background-color, color, border-color, box-shadow, scale, translate;
+    transition-property: background-color, color, border-color, box-shadow, scale;
     transition-duration: 150ms;
-  }
-  [data-settings-page] .pressable:not(:disabled, :active):hover {
-    translate: 0 -2px;
   }
 }
 
@@ -205,6 +227,17 @@
   }
   .pressable:active:not(:disabled) {
     scale: 0.975;
+  }
+  [data-settings-page] > section {
+    animation: settings-enter 150ms ease-out;
+  }
+  @keyframes settings-enter {
+    from {
+      opacity: 0.45;
+    }
+    to {
+      opacity: 1;
+    }
   }
   .popup-surface {
     transform-origin: var(--transform-origin, top center);

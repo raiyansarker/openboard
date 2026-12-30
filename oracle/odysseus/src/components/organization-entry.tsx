@@ -70,16 +70,21 @@ export function OpenOrganization({ id, name }: { id: string; name: string }) {
 type Summary = Awaited<ReturnType<typeof organizationDirectory>>[number]
 export function OrganizationEntry({ org, active }: { org: Summary; active: boolean }) {
   return (
-    <div className="relative -mx-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl px-3 py-3 motion-safe:transition has-[a:hover]:bg-white has-[a:hover]:shadow-card has-[a:focus-visible]:bg-white sm:flex-nowrap">
+    <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-soft p-3 transition-colors has-[a:hover]:bg-stone-100 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-accent sm:flex-nowrap sm:p-4">
       <div className="flex w-full min-w-0 items-start gap-3 sm:flex-1">
-        <Avatar square name={org.name} image={org.logo} className="size-11 text-lg" />
+        <Avatar
+          square
+          name={org.name}
+          image={org.logo}
+          className="size-11 text-lg ring-2 ring-white"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <strong className="truncate text-base font-semibold" title={org.name}>
               {org.name}
             </strong>
             {active && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-accent">
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-semibold text-accent">
                 <span className="size-1.5 rounded-full bg-accent" />
                 Active
               </span>
@@ -93,11 +98,11 @@ export function OrganizationEntry({ org, active }: { org: Summary; active: boole
           </p>
         </div>
       </div>
-      <div className="ml-14 flex flex-wrap items-center gap-2 sm:ml-0">
+      <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
         <Link
           to="/settings/organization"
           search={{ org: active ? undefined : org.id }}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-muted transition-colors before:absolute before:inset-0 before:rounded-2xl hover:bg-accent/10 hover:text-accent focus-visible:text-accent"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-charcoal shadow-card transition-colors before:absolute before:inset-0 before:rounded-2xl hover:bg-accent/10 hover:text-accent focus-visible:text-accent"
           aria-label={`Settings for ${org.name}`}
         >
           <SettingsIcon size={15} /> Settings

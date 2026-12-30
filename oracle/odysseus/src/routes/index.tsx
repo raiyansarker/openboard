@@ -72,7 +72,7 @@ function WorkspaceHome({ boards }: { boards: GalleryBoard[] }) {
         <InvitationInbox />
         <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex items-center gap-4">
-            <h1 className="flex items-center gap-3 text-[30px] font-[670] tracking-[-0.03em] [font-stretch:105%]">
+            <h1 className="flex items-center gap-3 page-title">
               Boards{' '}
               <span className="rounded-lg bg-ink/[0.07] px-2 py-0.5 text-sm font-semibold tracking-normal text-muted">
                 {boards.length}
