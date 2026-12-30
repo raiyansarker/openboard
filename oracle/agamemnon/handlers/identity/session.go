@@ -159,6 +159,11 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Logout(r *web.Request) *web.Response {
+	// The connection rows used to disappear with the session row they pointed
+	// at. Nothing deletes the session now, so the leases go explicitly.
+	if _, err := db.Exec(r, "DELETE FROM board_connections WHERE session_id=?", r.Session().ID()); err != nil {
+		return web.Fail(err)
+	}
 	if err := auth.LogoutCurrentDevice(r); err != nil {
 		return web.Fail(err)
 	}

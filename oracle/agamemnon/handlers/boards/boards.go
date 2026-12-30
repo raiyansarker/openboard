@@ -93,7 +93,7 @@ func directory(ctx context.Context, r *web.Request) (models.Membership, error) {
 	if err != nil || !optionalQuery(r, "organizationId", query.OrganizationID) || query.OrganizationID != nil && !validID(*query.OrganizationID) {
 		return models.Membership{}, web.Errorf(400, "Invalid organization.")
 	}
-	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`, r.Session().ID(), models.CurrentUser(r).ID)
+	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`, models.CurrentUser(r).ID, workspace.Active(r))
 	if err != nil {
 		return models.Membership{}, err
 	}
@@ -216,7 +216,7 @@ func listsFor(ctx context.Context, boardID string) ([]List, error) {
 func scoped(ctx context.Context, r *web.Request) (Board, error) {
 	board, err := db.SelectOne[Board](ctx, `SELECT b.*,viewer.id AS member_id,viewer.user_id AS viewer_id,viewer.role FROM boards b
         JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id WHERE b.id=?`,
-		r.Session().ID(), models.CurrentUser(r).ID, r.PathValue("board"))
+		models.CurrentUser(r).ID, workspace.Active(r), r.PathValue("board"))
 	if err != nil {
 		return Board{}, err
 	}

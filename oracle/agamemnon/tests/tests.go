@@ -49,7 +49,7 @@ func environment(database string) laraveltest.Option {
 		"OTEL_SDK_DISABLED":    "true",
 		"QUEUE_CONNECTION":     "sync",
 		"SEARCH_ENGINE":        "database",
-		"SESSION_DRIVER":       "database",
+		"SESSION_DRIVER":       "cookie",
 		"SESSION_TABLE":        "sessions",
 		"DATABASE_URL":         database,
 		"DB_CONNECTION":        "",

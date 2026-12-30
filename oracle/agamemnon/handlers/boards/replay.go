@@ -2,7 +2,6 @@ package boards
 
 import (
 	"context"
-	"time"
 
 	"app/workspace"
 
@@ -42,9 +41,9 @@ func (s liveSession) reconcile(ctx context.Context, conn *websocket.Conn, cursor
 		FROM board_events e JOIN boards b ON b.id=e.board_id
 		JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
 		JOIN board_connections c ON c.member_id=viewer.id AND c.board_id=b.id
-		WHERE c.id=? AND viewer.last_activity>? AND c.expires_at>unixepoch()
+		WHERE c.id=? AND c.expires_at>unixepoch()
 			AND e.revision>? AND e.revision<=? ORDER BY e.revision`,
-		s.session, s.user.ID, s.connection, time.Now().Add(-s.lifetime), *cursor, current)
+		s.user.ID, s.member, s.connection, *cursor, current)
 	if err != nil {
 		return err
 	}

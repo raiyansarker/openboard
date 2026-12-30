@@ -155,8 +155,8 @@ func (s liveSession) replayChat(ctx context.Context, conn *websocket.Conn, after
  FROM board_chat msg JOIN boards b ON b.id=msg.board_id
  JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
  JOIN board_connections c ON c.board_id=b.id AND c.member_id=viewer.id
- WHERE c.id=? AND c.expires_at>unixepoch() AND viewer.last_activity>?
- AND msg.sequence>? AND msg.sequence<=? ORDER BY msg.sequence`, s.session, s.user.ID, s.connection, time.Now().Add(-s.lifetime), after, until)
+ WHERE c.id=? AND c.expires_at>unixepoch()
+ AND msg.sequence>? AND msg.sequence<=? ORDER BY msg.sequence`, s.user.ID, s.member, s.connection, after, until)
 	if err != nil {
 		return err
 	}

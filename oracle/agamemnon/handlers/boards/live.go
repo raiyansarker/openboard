@@ -12,11 +12,11 @@ import (
 	"app/models"
 	"app/policies"
 	"app/services"
+	"app/workspace"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"go.laravel.com/auth"
-	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
@@ -43,7 +43,7 @@ func Live(r *web.Request) *web.Response {
 		return result(nil, err)
 	}
 
-	actor := liveSession{board: id, user: models.CurrentUser(r), session: r.Session().ID(), lifetime: config.From(r).Session.Lifetime}
+	actor := liveSession{board: id, user: models.CurrentUser(r), session: r.Session().ID(), member: workspace.Active(r)}
 	hub := services.From(r).Live
 	// The socket library accepts only the origin that served the page. When
 	// the app is served from its own origin, as a dev server is, that origin

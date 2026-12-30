@@ -37,7 +37,7 @@ func Index(r *web.Request) *web.Response {
   (SELECT count(*) FROM boards WHERE organization_id=o.id) AS boards,
 	  m.id=(SELECT id FROM (`+workspace.Current+`) selected) AS active
 	  FROM organizations o JOIN memberships m ON m.organization_id=o.id
-	  WHERE m.user_id=? ORDER BY o.name,o.id`, r.Session().ID(), user, user)
+	  WHERE m.user_id=? ORDER BY o.name,o.id`, user, workspace.Active(r), user)
 	if err != nil {
 		return web.Fail(err)
 	}

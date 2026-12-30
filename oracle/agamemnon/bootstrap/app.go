@@ -14,6 +14,7 @@ import (
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
+	"app/handlers/identity"
 	"app/jobs"
 	"app/listeners"
 	"app/mail/loops"
@@ -31,7 +32,13 @@ func Options() laravel.Options {
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Web.Append(auth.Session[models.User]{})
+			// The guard runs after the session guard has loaded the user: it
+			// signs out a session the provider has since moved to another
+			// address, which used to be done by deleting the user's sessions.
+			m.Web.Append(auth.Session[models.User]{}, identity.Guard{})
+			// API routes get the session middleware and the guard it derives,
+			// not the rest of the web group, so the same check goes here.
+			m.API.Append(identity.Guard{})
 
 			m.StatefulAPI = true
 		},

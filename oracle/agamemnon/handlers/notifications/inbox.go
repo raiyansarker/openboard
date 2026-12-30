@@ -56,7 +56,7 @@ func (f filter) valid(r *web.Request) bool {
 }
 
 func current(ctx context.Context, r *web.Request) (models.Membership, error) {
-	viewer, err := db.SelectOne[models.Membership](ctx, "SELECT id,user_id,organization_id,role FROM ("+workspace.Current+") selected", r.Session().ID(), models.CurrentUser(r).ID)
+	viewer, err := db.SelectOne[models.Membership](ctx, "SELECT id,user_id,organization_id,role FROM ("+workspace.Current+") selected", models.CurrentUser(r).ID, workspace.Active(r))
 	if err != nil {
 		return viewer, err
 	}

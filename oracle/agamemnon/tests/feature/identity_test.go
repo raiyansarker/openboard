@@ -41,7 +41,8 @@ func TestSessionBoundariesAndSignOut(t *testing.T) {
 	}
 	user := signIn(t, client, "Athena")
 	client.GetJSON("/api/session").AssertHeader("Cache-Control", "private, no-store")
-	client.AssertDatabaseHas("sessions", db.Values{"user_id": user.ID})
+	// The session lives in its cookie: there is no row to read or to prune.
+	client.AssertDatabaseCount("sessions", 0)
 	client.AssertDatabaseHas("accounts", db.Values{"user_id": user.ID, "provider": "google", "subject": "provider-Athena"})
 	client.WithHeader("Sec-Fetch-Site", "cross-site").GetJSON("/api/session").AssertUnauthorized()
 	other := client.NewBrowser()

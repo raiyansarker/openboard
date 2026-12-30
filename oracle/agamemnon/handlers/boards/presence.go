@@ -15,7 +15,7 @@ type liveSession struct {
 	board      string
 	session    string
 	user       *models.User
-	lifetime   time.Duration
+	member     string
 	connection string
 }
 
@@ -29,8 +29,8 @@ func (s *liveSession) join(ctx context.Context) error {
 	s.connection, err = db.SelectOne[string](ctx, `INSERT INTO board_connections(id,board_id,member_id,session_id,expires_at)
 		SELECT ?,b.id,m.id,?,unixepoch()+60 FROM boards b
 		JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id
-		WHERE b.id=? AND m.last_activity>? RETURNING id`,
-		str.ULID(), s.session, s.session, s.user.ID, s.board, time.Now().Add(-s.lifetime))
+		WHERE b.id=? RETURNING id`,
+		str.ULID(), s.session, s.user.ID, s.member, s.board)
 	return err
 }
 
@@ -60,8 +60,9 @@ type roomState struct {
 
 // Read only names and membership IDs. A user's browser tabs share one person.
 // Both access and attendance are read at the same database snapshot.
+// A lease is the only proof of attendance: the session that opened it is not
+// in the database any more, and a closed tab stops renewing within a minute.
 func (s liveSession) room(ctx context.Context) (roomState, error) {
-	cutoff := time.Now().Add(-s.lifetime)
 	return db.SelectOne[roomState](ctx, `SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
  (SELECT coalesce(max(sequence),0) FROM board_chat WHERE board_id=b.id) AS chat_sequence,
 		(SELECT json_group_array(json_object('id',p.id,'name',p.name)) FROM (
@@ -69,15 +70,13 @@ func (s liveSession) room(ctx context.Context) (roomState, error) {
                 THEN 'Member' ELSE substr(trim(u.name),1,80) END AS name
 			FROM board_connections c
 			JOIN memberships m ON m.id=c.member_id
-			JOIN sessions other ON other.id=c.session_id AND other.user_id=m.user_id
 			JOIN users u ON u.id=m.user_id
 			WHERE c.board_id=b.id AND m.organization_id=b.organization_id
-				AND c.expires_at>unixepoch() AND other.last_activity>?
-				AND (other.active_membership_id IS NULL OR other.active_membership_id=m.id)
+				AND c.expires_at>unixepoch()
             ORDER BY m.id
 		) p) AS people
 		FROM boards b JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id
 		JOIN board_connections mine ON mine.board_id=b.id AND mine.member_id=viewer.id
-		WHERE mine.id=? AND mine.expires_at>unixepoch() AND viewer.last_activity>?`,
-		cutoff, s.session, s.user.ID, s.connection, cutoff)
+		WHERE mine.id=? AND mine.expires_at>unixepoch()`,
+		s.user.ID, s.member, s.connection)
 }

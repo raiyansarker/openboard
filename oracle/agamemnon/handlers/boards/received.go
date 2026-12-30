@@ -13,13 +13,13 @@ import (
 )
 
 // Guest access follows the verified account, independently of its current
-// workspace. Recheck the session and address on the same connection as the write.
+// workspace. The request carrying a session is the proof of who is asking, so
+// the address on the account is all that is left to check.
 const recipient = ` FROM board_guests g JOIN users u ON lower(u.email)=g.email
- JOIN sessions s ON s.user_id=u.id
  JOIN boards b ON b.id=g.board_id JOIN organizations o ON o.id=b.organization_id
  LEFT JOIN memberships inviter ON inviter.id=g.inviter_id
  LEFT JOIN users sender ON sender.id=inviter.user_id
- WHERE s.id=? AND u.id=? AND u.email_verified_at IS NOT NULL AND
+ WHERE u.id=? AND u.email_verified_at IS NOT NULL AND
  (g.user_id=u.id OR (g.user_id IS NULL AND g.expires_at>?))`
 
 type received struct {
@@ -31,12 +31,12 @@ type received struct {
 }
 
 func Received(r *web.Request) *web.Response {
-	offers, err := db.Select[received](r, `SELECT g.id,b.title,o.name AS organization,g.role,g.user_id IS NOT NULL AS accepted`+recipient+` ORDER BY accepted,o.name,b.title,g.id`, r.Session().ID(), models.CurrentUser(r).ID, date.Now(r).UnixMilli())
+	offers, err := db.Select[received](r, `SELECT g.id,b.title,o.name AS organization,g.role,g.user_id IS NOT NULL AS accepted`+recipient+` ORDER BY accepted,o.name,b.title,g.id`, models.CurrentUser(r).ID, date.Now(r).UnixMilli())
 	return result(offers, err)
 }
 
 func offer(ctx context.Context, r *web.Request) (models.BoardGuest, error) {
-	grant, err := db.SelectOne[models.BoardGuest](ctx, "SELECT g.*"+recipient+" AND g.id=?", r.Session().ID(), models.CurrentUser(r).ID, date.Now(ctx).UnixMilli(), r.PathValue("guest"))
+	grant, err := db.SelectOne[models.BoardGuest](ctx, "SELECT g.*"+recipient+" AND g.id=?", models.CurrentUser(r).ID, date.Now(ctx).UnixMilli(), r.PathValue("guest"))
 	if err != nil {
 		return grant, err
 	}
@@ -70,7 +70,7 @@ func Guest(r *web.Request) *web.Response {
 			return err
 		}
 		if grant.UserID == nil {
-			row, err := db.SelectOne[struct{ Title, Organization, InvitedBy string }](ctx, `SELECT b.title,o.name AS organization,sender.name AS invited_by`+recipient+` AND g.id=?`, r.Session().ID(), models.CurrentUser(r).ID, date.Now(ctx).UnixMilli(), grant.ID)
+			row, err := db.SelectOne[struct{ Title, Organization, InvitedBy string }](ctx, `SELECT b.title,o.name AS organization,sender.name AS invited_by`+recipient+` AND g.id=?`, models.CurrentUser(r).ID, date.Now(ctx).UnixMilli(), grant.ID)
 			if err != nil {
 				return err
 			}

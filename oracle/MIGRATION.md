@@ -215,3 +215,38 @@ Deliberately preserved from the original: the origin in a link comes from
 `APP_URL` and never from a request header, display names are collapsed, bounded
 and broken at dots so they cannot auto-link a domain, and provider errors never
 carry the recipient address into a log.
+
+## Sessions live in the cookie
+
+`SESSION_DRIVER=cookie`, which is the framework's default. The session is
+encrypted into the cookie by `EncryptCookies`, so a request reads no database
+row, and the browser carries the selected organization instead of the server
+remembering it.
+
+Three things used to hang off the `sessions` row, and each moved rather than
+disappeared:
+
+- **The selected organization** is a value in the session, written by
+  `workspace.Activate` after it checks the membership still exists. It used to
+  be the `sessions.active_membership_id` column, chosen by an `ORDER BY` in the
+  fragment every scoped query embeds.
+- **Presence** is the lease a socket renews while it is open. The foreign key
+  from `board_connections` to `sessions` is gone, together with the trigger that
+  dropped a session's sockets when its organization changed: `Activate` deletes
+  the leases for the membership it is leaving, in the same transaction, and the
+  handler wakes the rooms after committing. Logging out deletes the session's
+  leases the same way. A lease that stops renewing disappears on its own.
+- **Signing out after the provider changes the address** was
+  `DELETE FROM sessions WHERE user_id=?`. A session that lives in the browser
+  cannot be deleted from the server, so it records the address it was opened
+  with and `identity.Guard` signs it out when the account's address no longer
+  matches. The invitation inbox still follows the verified address on the
+  account.
+
+The trade is worth stating: two tabs writing the session at once overwrite each
+other, because last write wins on a cookie. Only login and switching organization
+write, and both are followed by a reload, so the window is one request wide.
+
+Migration `2026_12_31_000001_detach_sessions` rebuilds `board_connections`
+without the foreign key and drops the trigger, the index and the column. It runs
+in place on an existing database; `go run . migrate` applies it.
