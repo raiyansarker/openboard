@@ -13,7 +13,7 @@ cd apps/agamemnon
 [ -f .env ] || go run . key:generate
 ```
 
-Set DATABASE_URL and configure at least one provider in .env. Register the corresponding callback URL with the provider. Keep secrets out of the frontend.
+Set DATABASE_URL and configure at least one provider in .env. Keep SESSION_DRIVER=database and SESSION_TABLE=sessions on the same PostgreSQL connection as the workspace tables. Register the corresponding callback URL with the provider. Keep secrets out of the frontend.
 
 | Credentials | Local callback |
 | --- | --- |
@@ -29,7 +29,7 @@ go run . serve
 
 ## Start Odysseus
 
-In another terminal at the worktree root, using Bun 1.5+ and Node 24:
+Use Bun 1.5+ and Node 24 in another terminal at the worktree root.
 
 ```sh
 cd apps/odysseus
@@ -47,16 +47,25 @@ GET /api/auth/providers lists configured providers. Navigate to /api/auth/{provi
 | --- | --- |
 | GET /api/organizations | Memberships, roles and active organization |
 | POST /api/organizations | Create and activate an organization with the caller as owner |
-| POST /api/organizations/{id}/activate | Switch the active organization for this account across sessions |
+| POST /api/organizations/{id}/activate | Switch the active organization for this browser session, including other tabs |
 | PATCH /api/organizations/{id} | Owners and admins can rename an organization |
+| GET /api/organizations/{id}/members | Roster for organization members |
+| PATCH or DELETE /api/organizations/{id}/members/{member} | Change a role or remove another member |
+| POST /api/organizations/{id}/leave | Leave with at least one owner remaining |
+| GET or POST /api/organizations/{id}/invitations | List pending invitations or invite a member or admin |
+| DELETE /api/organizations/{id}/invitations/{invitation} | Revoke an invitation |
+| GET /api/invitations | Inbox for the verified account email |
+| POST /api/invitations/{id}/accept or /decline | Consume an invitation. Acceptance activates the organization |
 | GET /api/boards | Active organization's board directory |
 | POST /api/boards | 201 snapshot with board, lists and cards |
 | GET /api/boards/{id} | Consistent snapshot |
 | POST /api/boards/{id} | Change event with board revision and change |
 
+Owners and admins can manage people. Only owners can change ownership. An invitation lasts 48 hours and expires early if the issuer loses manager access. Share the link from the People page or have the recipient open their inbox. There is no outgoing invitation email. Signing in from a board, organization or invitation link returns to that page.
+
 Create a board with `{"title":"Launch","template":"kanban"}`. The template defaults to kanban. A blank template creates no lists.
 
-Supported commands include
+These JSON commands illustrate the board write endpoint.
 
 ```json
 {"type":"board.rename","title":"Release"}
@@ -64,8 +73,22 @@ Supported commands include
 {"type":"card.create","listId":"<UUID from the snapshot>","title":"Review release notes"}
 ```
 
-Each write locks one board and commits the change, revision and event together in PostgreSQL. The event table is currently append-only. Odysseus reloads the snapshot after a card write. GET /api/boards/{id}/live upgrades to a same-origin WebSocket. Each connection receives the current revision and subsequent revision changes. The client fetches a fresh authorized snapshot. The server checks database sessions and active membership before sending revisions and every 20 seconds. Other API instances pick up changes on the heartbeat. Presence and incremental replay remain pending.
+## Live boards
+
+Each write locks one board and commits the change, revision and event together in PostgreSQL. The API keeps the last 100 events per board. Open a same-origin WebSocket at `/api/boards/{id}/live?since={revision}` with the snapshot revision. All edits use HTTP. The server sends the following frames.
+
+| Frame | Meaning |
+| --- | --- |
+| access | This connection's membership ID and role |
+| presence | Connected members by ID and name, with multiple tabs counted once |
+| change | The same revisioned change returned by the write endpoint |
+| ready | Caught up through this revision, also sent every 20 seconds |
+| refresh | Fetch a new snapshot and reconnect because the cursor is outside the replay window |
+
+Without a cursor the server sends revision numbers in place of changes. Odysseus ignores duplicate acknowledgments and reloads on gaps. The server rechecks access when the board changes and on each heartbeat. A dropped connection disappears when closed or when its 60-second lease expires.
+
+One Agamemnon process wakes local connections after a write. For multiple processes, set LIVE_LISTEN_URL on each instance to a PostgreSQL URL for the same database that supports a persistent LISTEN connection. Each instance opens one listener while it has connected users. Notifications contain only the board ID. The heartbeat still picks up remote changes when the listener is off or reconnecting. Keep the same APP_KEY across instances and forward WebSocket upgrades with the original Host and Origin.
 
 ## Migration scope
 
-This is a first implementation of the board flow. Existing D1 data, Better Auth accounts and sessions are separate. Membership administration, invitations, advanced card fields, edits and moves, comments, uploads, sharing, notifications, presence and MCP remain on the migration roadmap. Compare against ../../src/domain/commands.ts and ../../docs/architecture.md before adding commands.
+Existing D1 data, Better Auth accounts and sessions are separate. Advanced card fields, edits and moves, comments, uploads, sharing, notifications and MCP remain on the migration roadmap. Compare against `../src/domain/commands.ts` and `../docs/architecture.md` before adding commands.
