@@ -23,15 +23,14 @@ import {
 } from '../domain/model'
 import { can } from '../domain/permissions'
 import {
-  ArrowLeft,
-  ArrowRight,
+  AddCard,
   Ban,
   Check,
   ChevronDown,
   ChevronRight,
-  Edit,
+  EditList,
   MoreHorizontal,
-  Plus,
+  MoveColumn,
   Shapes,
   Trash,
 } from './icons'
@@ -189,7 +188,7 @@ export function ListAppearance({ nested = false, ...options }: Options & { neste
         preview={
           <span
             aria-hidden="true"
-            className="size-4 shrink-0 rounded-[4px] ring-1 ring-black/5 ring-inset"
+            className="size-[18px] shrink-0 rounded-full border-2 border-white ring-1 ring-ink/20"
             style={{ backgroundColor: listPalette[color] }}
           />
         }
@@ -199,7 +198,7 @@ export function ListAppearance({ nested = false, ...options }: Options & { neste
       <Picker
         label="List icon"
         nested={nested}
-        preview={icon === 'none' ? <Shapes size={16} /> : <ListIconGlyph icon={icon} size={16} />}
+        preview={icon === 'none' ? <Shapes size={18} /> : <ListIconGlyph icon={icon} size={18} />}
       >
         <IconChoices {...options} />
       </Picker>
@@ -231,22 +230,28 @@ export function ListMenu({
       <MenuTrigger
         aria-label={`List actions for ${list.title}`}
         title="List actions"
-        className={buttonStyle('icon', 'aria-expanded:bg-ink/10 aria-expanded:text-ink')}
+        className={buttonStyle(
+          'icon',
+          'group/more rounded-full aria-expanded:bg-charcoal aria-expanded:text-white enabled:aria-expanded:hover:bg-charcoal enabled:aria-expanded:hover:text-white',
+        )}
       >
-        <MoreHorizontal size={19} />
+        <MoreHorizontal
+          size={17}
+          className="motion-safe:transition-transform motion-safe:duration-150 group-aria-expanded/more:rotate-90"
+        />
       </MenuTrigger>
       <MenuContent
-        className="list-menu w-52 p-1.5"
+        className="list-menu w-52 p-1.5 font-account"
         align="end"
         sideOffset={5}
         collisionPadding={8}
         aria-label={`List actions for ${list.title}`}
       >
         <MenuItem className="list-action" onSelect={add}>
-          <Plus size={16} /> Add card
+          <AddCard size={18} /> Add card
         </MenuItem>
         <MenuItem className="list-action" onSelect={() => show({ kind: 'list', id: list.id })}>
-          <Edit size={16} /> Edit list
+          <EditList size={18} /> Edit list
         </MenuItem>
         <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
         <ListAppearance nested color={list.color} icon={list.icon} change={change} />
@@ -258,14 +263,14 @@ export function ListMenu({
               disabled={disabled || index === 0}
               onSelect={() => move(index - 1)}
             >
-              <ArrowLeft size={16} /> Move left
+              <MoveColumn size={18} className="-scale-x-100" /> Move left
             </MenuItem>
             <MenuItem
               className="list-action"
               disabled={disabled || index === lists.length - 1}
               onSelect={() => move(index + 1)}
             >
-              <ArrowRight size={16} /> Move right
+              <MoveColumn size={18} /> Move right
             </MenuItem>
           </>
         )}
@@ -277,7 +282,7 @@ export function ListMenu({
               destructive
               onSelect={() => show({ kind: 'delete-list', id: list.id })}
             >
-              <Trash size={16} /> Delete list
+              <Trash size={18} fill="currentColor" fillOpacity={0.09} /> Delete list
             </MenuItem>
           </>
         )}

@@ -210,6 +210,49 @@
     transform-origin: var(--transform-origin, top center);
     animation: popup-enter 155ms ease-out;
   }
+  [data-inbox] {
+    transform-origin: var(--transform-origin, left center);
+    transition:
+      opacity 150ms ease-out,
+      scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  [data-inbox]:is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+    scale: 0.975;
+  }
+  [data-inbox][data-ending-style] {
+    transition-duration: 110ms;
+  }
+  .inbox-state {
+    animation: inbox-arrive 170ms ease-out both;
+  }
+  /* Fast responses should never flash the loading label. */
+  .inbox-state[role="status"] {
+    animation-delay: 180ms;
+  }
+  @supports (interpolate-size: allow-keywords) {
+    [data-inbox] details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      opacity: 0;
+      transition:
+        block-size 190ms cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 150ms ease-out,
+        content-visibility 190ms allow-discrete;
+    }
+    [data-inbox] details[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+}
+
+@keyframes inbox-arrive {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
 }
 
 @keyframes popup-enter {

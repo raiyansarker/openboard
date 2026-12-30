@@ -65,6 +65,36 @@ export const ChevronRight = (props: IconProps) => (
   </Icon>
 )
 
+export const AddCard = (props: IconProps) => (
+  <Icon {...props}>
+    <path
+      d="M8 13H4a2.25 2.25 0 0 1-2.25-2.25v-6A2.25 2.25 0 0 1 4 2.5h7.5a2.25 2.25 0 0 1 2.25 2.25V7"
+      fill="currentColor"
+      fillOpacity=".07"
+    />
+    <path d="M4.5 5.5h5M4.5 8h2.25M12 9v5m-2.5-2.5h5" />
+  </Icon>
+)
+
+export const EditList = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M2 3.25h7M2 6.5h4.5M2 9.75h2" />
+    <path
+      d="m6.5 13.75.55-2.7 5.1-5.1a1.52 1.52 0 0 1 2.15 2.15l-5.1 5.1z"
+      fill="currentColor"
+      fillOpacity=".1"
+    />
+    <path d="m11.25 6.85 2.15 2.15" />
+  </Icon>
+)
+
+export const MoveColumn = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="1.75" y="2" width="5" height="12" rx="1.5" fill="currentColor" fillOpacity=".12" />
+    <path d="M9 8h5.25m-2.5-2.75L14.25 8l-2.5 2.75" />
+  </Icon>
+)
+
 export const MoreHorizontal = (props: IconProps) => (
   <Icon {...props}>
     <circle cx="3" cy="8" r="1.25" fill="currentColor" fillRule="evenodd" stroke="none" />

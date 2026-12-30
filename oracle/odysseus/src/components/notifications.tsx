@@ -2,14 +2,18 @@ import { Link, useLocation, useRouteContext } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useRef, useState } from 'react'
 import { liveInbox } from '../client/live-inbox'
+import { initials } from '../domain/model'
 import { activity, isAssignment, notificationSearch } from '../domain/notifications'
 import { getNotifications, readNotifications, unreadCount } from '../server/notifications'
 import {
   ArrowLeft,
   ArrowRight,
+  AtSign,
   Bell,
   Check,
   ChevronDown,
+  Close,
+  Inbox as InboxIcon,
   ListTodo,
   Message,
   SettingsIcon,
@@ -51,6 +55,54 @@ function groupActivity(items: Feed['items']) {
     else groups.push([item])
   }
   return groups
+}
+
+type Notice = Feed['items'][number]
+
+function ActivityIcon({ item }: { item: Notice }) {
+  const assignment = isAssignment(item.kind)
+  const chat = item.kind === 'chat'
+  const Icon = assignment ? ListTodo : chat ? Message : AtSign
+  const tint = assignment ? 'bg-emerald-200' : chat ? 'bg-sky-200' : 'bg-violet-200'
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative mt-0.5 grid size-9 shrink-0 place-items-center rounded-full text-[13px] font-[650] text-charcoal ${tint}`}
+    >
+      {initials(item.actor)}
+      <span className="absolute -right-1 -bottom-1 grid size-4.5 place-items-center rounded-full bg-charcoal text-white ring-1 ring-charcoal">
+        <Icon size={12} />
+      </span>
+    </span>
+  )
+}
+
+function ActivityText({ item }: { item: Notice }) {
+  return (
+    <span className="block min-w-0 flex-1 text-[13px] leading-[18px] text-stone-300">
+      <span className="line-clamp-3 wrap-anywhere">
+        <strong className="font-[640] text-white">{item.actor}</strong> {activity[item.kind]}
+      </span>
+      <span className="mt-1 line-clamp-2 text-[15px] leading-5 font-[570] tracking-[-0.012em] text-white wrap-anywhere">
+        {item.cardTitle ?? item.boardName}
+      </span>
+      {item.cardTitle && (
+        <span className="mt-0.5 block truncate text-xs text-stone-300">{item.boardName}</span>
+      )}
+    </span>
+  )
+}
+
+function Timestamp({ item }: { item: Notice }) {
+  return (
+    <time
+      className="shrink-0 text-xs leading-[18px] text-stone-300 tabular-nums"
+      title={date.format(item.createdAt)}
+      dateTime={new Date(item.createdAt).toISOString()}
+    >
+      {age(item.createdAt)}
+    </time>
+  )
 }
 
 export function NotificationButton(props: Props) {
@@ -176,14 +228,13 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
     }
   }
 
-  function renderItem(item: Feed['items'][number]) {
+  function renderItem(item: Notice) {
     const isUnread = item.readAt === null
-    const assignment = isAssignment(item.kind)
     const toggle = isUnread ? 'Mark as read' : 'Mark as unread'
     return (
       <div
         key={item.id}
-        className="group relative flex items-start rounded-xl hover:bg-soft focus-within:bg-soft"
+        className="group relative rounded-2xl motion-safe:transition-colors focus-within:bg-white/8 hover:bg-white/8"
       >
         <Link
           to="/b/$boardId"
@@ -194,42 +245,11 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
             if (isUnread) void mark({ ids: [item.id], read: true })
             close()
           }}
-          className="flex min-w-0 flex-1 items-start gap-2.5 rounded-xl py-3 pr-9 pl-2.5 text-[13px] leading-5 data-unread:[&_strong]:text-accent"
+          className="flex items-start gap-3.5 rounded-2xl px-3 py-3.5 motion-safe:transition-colors data-unread:bg-white/5"
         >
-          <span
-            aria-hidden="true"
-            className={
-              'mt-0.5 grid size-8 shrink-0 place-items-center rounded-full ' +
-              (assignment
-                ? 'bg-emerald-50 text-emerald-800'
-                : 'bg-violet-50 font-semibold text-accent')
-            }
-          >
-            {assignment ? (
-              <ListTodo size={16} />
-            ) : item.kind === 'chat' ? (
-              <Message size={16} />
-            ) : (
-              '@'
-            )}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <strong className="truncate font-semibold">{item.actor}</strong>
-              <time
-                className="shrink-0 text-[11px] text-muted"
-                title={date.format(item.createdAt)}
-                dateTime={new Date(item.createdAt).toISOString()}
-              >
-                {age(item.createdAt)}
-              </time>
-            </div>
-            <p className="text-muted">{activity[item.kind]}</p>
-            <p className="mt-0.5 line-clamp-2 font-medium wrap-anywhere">
-              {item.cardTitle ?? item.boardName}
-            </p>
-            {item.cardTitle && <p className="truncate text-xs text-muted">{item.boardName}</p>}
-          </div>
+          <ActivityIcon item={item} />
+          <ActivityText item={item} />
+          <Timestamp item={item} />
         </Link>
         <button
           type="button"
@@ -237,13 +257,13 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
           title={toggle}
           disabled={saving}
           onClick={() => void mark({ ids: [item.id], read: isUnread })}
-          className="absolute top-2 right-0.5 grid size-8 place-items-center rounded-full hover:bg-ink/5"
+          className="absolute top-8 right-1 grid size-9 place-items-center rounded-full hover:bg-white/10"
         >
           <span
             className={
               'size-2 rounded-full ' +
               (isUnread
-                ? 'bg-accent'
+                ? 'bg-violet-200 ring-4 ring-violet-200/10'
                 : 'border border-stone-400 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:group-focus-within:opacity-100')
             }
           />
@@ -291,21 +311,31 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
         align="center"
         sideOffset={10}
         collisionPadding={8}
-        className="popup-surface z-[60] flex max-h-[min(34rem,var(--available-height),94dvh)] w-[min(24rem,var(--available-width),calc(100vw-1rem))] flex-col overflow-hidden rounded-[20px] bg-white font-account text-ink shadow-panel ring-1 ring-ink/10"
+        className="z-[60] flex h-[min(32rem,var(--available-height),94dvh)] w-[min(25rem,var(--available-width),calc(100vw-1rem))] flex-col overflow-hidden rounded-[24px] bg-charcoal/95 font-account text-white shadow-panel selection:bg-violet-200 selection:text-charcoal ring-1 ring-white/10 ring-inset backdrop-blur-xl [color-scheme:dark] [&_:focus-visible]:outline-offset-[-2px] [&_:focus-visible]:outline-violet-200"
       >
-        <div className="flex items-center justify-between px-4 pt-3 pb-2">
-          <h2 className="font-display text-[17px] font-semibold tracking-tight">Notifications</h2>
+        <div className="flex shrink-0 items-center gap-1 pt-3 pr-3 pl-5">
+          <h2 className="mr-auto text-[19px] sm:text-[21px] font-[660] tracking-[-0.035em]">
+            Notifications
+          </h2>
           <Link
             to="/settings/notifications"
             onClick={close}
             aria-label="Notification settings"
             title="Notification settings"
-            className="grid size-8 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink"
+            className="grid size-9 place-items-center rounded-full text-stone-300 hover:bg-white/10 hover:text-white"
           >
-            <SettingsIcon size={17} />
+            <SettingsIcon size={18} />
           </Link>
+          <button
+            type="button"
+            aria-label="Close notifications"
+            onClick={() => setOpenedAt(undefined)}
+            className="grid size-9 place-items-center rounded-full text-stone-300 hover:bg-white/10 hover:text-white"
+          >
+            <Close size={17} />
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-1 border-b border-line/70 px-3 pb-3">
+        <div className="flex shrink-0 items-center gap-4 border-b border-white/10 px-5 pt-1">
           {[false, true].map((onlyUnread) => (
             <button
               key={String(onlyUnread)}
@@ -317,10 +347,14 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
                   setUnreadOnly(onlyUnread)
                 }
               }}
-              className="flex min-h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-muted hover:bg-soft aria-pressed:bg-charcoal aria-pressed:text-white"
+              className="relative -mb-px flex min-h-11 items-center gap-1.5 px-0.5 text-sm font-[580] text-stone-300 hover:text-white aria-pressed:text-white after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:scale-x-0 after:rounded-full after:bg-violet-200 motion-safe:after:transition-transform aria-pressed:after:scale-x-100"
             >
               {onlyUnread ? 'Unread' : 'All'}
-              {onlyUnread && unread > 0 && <span className="text-xs tabular-nums">{unread}</span>}
+              {onlyUnread && unread > 0 && (
+                <span className="rounded-full bg-violet-200 px-1.5 text-[11px] leading-4 font-semibold text-charcoal tabular-nums">
+                  {unread}
+                </span>
+              )}
             </button>
           ))}
           {newest && unread > 0 && (
@@ -330,103 +364,109 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
               aria-label="Mark all as read"
               title="Mark all as read"
               onClick={() => void mark({ through: newest.createdAt })}
-              className="ml-auto flex min-h-8 items-center gap-1 rounded-full px-2 text-xs font-semibold text-accent hover:bg-violet-50"
+              className="ml-auto flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium text-violet-200 hover:text-white"
             >
               <Check size={15} />
-              <span className="hidden min-[420px]:inline">Mark all as read</span>
+              <span className="hidden sm:inline">Mark all as read</span>
             </button>
           )}
         </div>
         <div
           ref={scroll}
-          className="min-h-0 overflow-y-auto overscroll-contain p-1.5 [scrollbar-width:thin]"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 [scrollbar-width:thin] [scrollbar-gutter:stable]"
+          aria-busy={!feed && !failed}
         >
           {failed && (
             <button
               type="button"
-              className="w-full rounded-lg bg-soft p-3 text-[13px] text-danger"
+              className="inbox-state w-full rounded-lg bg-white/5 p-3 text-sm text-rose-200 hover:bg-white/10"
               onClick={() => retry.current?.()}
             >
               Couldn’t refresh. Retry
             </button>
           )}
           {writeFailed && (
-            <p role="alert" className="p-3 text-sm text-danger">
+            <p role="alert" className="p-3 text-sm text-rose-200">
               Read status wasn’t saved. Please try again.
             </p>
           )}
           {!feed ? (
             !failed && (
-              <p role="status" className="p-6 text-center text-sm text-muted">
+              <p
+                role="status"
+                className="inbox-state grid h-full place-items-center text-center text-sm text-stone-300"
+              >
                 Checking for updates…
               </p>
             )
           ) : !feed.items.length ? (
-            <div className="mx-auto flex max-w-60 flex-col items-center gap-2 px-2 py-9 text-center text-sm">
-              <span className="mb-1 grid size-11 place-items-center rounded-full bg-violet-50 text-accent">
-                {unreadOnly ? <Check size={20} /> : <Bell size={20} />}
+            <div className="inbox-state mx-auto flex min-h-full max-w-64 flex-col items-center justify-center gap-1.5 px-2 py-5 text-center">
+              <span className="mb-2 grid size-12 place-items-center rounded-2xl bg-white/10 text-violet-200">
+                {unreadOnly ? <Check size={24} /> : <InboxIcon size={25} />}
               </span>
-              <strong>{unreadOnly ? 'You’re all caught up' : 'No notifications yet'}</strong>
-              <p className="text-[13px] leading-5 text-muted">
+              <strong className="text-[17px] font-[620] tracking-tight">
+                {unreadOnly ? 'You’re all caught up' : 'No notifications yet'}
+              </strong>
+              <p className="text-sm leading-5 text-stone-300">
                 {unreadOnly
-                  ? 'New activity will appear here.'
-                  : 'Find mentions and assignments from your team here.'}
+                  ? 'You’ve read all your notifications.'
+                  : 'Mentions and assignments will appear here.'}
               </p>
             </div>
           ) : (
-            groupActivity(feed.items).map((items) => {
-              const first = items[0]
-              if (!first) return null
-              if (items.length === 1) return renderItem(first)
-              const unreadIds = items.filter((item) => !item.readAt).map((item) => item.id)
-              return (
-                <details key={first.id} className="group/thread rounded-xl open:bg-soft/60">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-2.5 py-3 hover:bg-soft [&::-webkit-details-marker]:hidden">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-violet-100 text-[13px] font-semibold text-accent">
-                      {items.length}
-                    </span>
-                    <span className="min-w-0 flex-1 text-[13px] leading-5">
-                      <span className="block truncate font-semibold">
-                        {first.cardTitle ?? first.boardName}
+            <div className="inbox-state space-y-1">
+              {groupActivity(feed.items).map((items) => {
+                const first = items[0]
+                if (!first) return null
+                if (items.length === 1) return renderItem(first)
+                const unreadIds = items.filter((item) => !item.readAt).map((item) => item.id)
+                return (
+                  <details
+                    key={first.id}
+                    data-has-unread={unreadIds.length > 0 || undefined}
+                    className="group/thread rounded-2xl data-has-unread:bg-white/5 open:bg-black/15"
+                  >
+                    <summary className="flex cursor-pointer list-none items-start gap-3.5 rounded-2xl px-3 py-3.5 hover:bg-white/8 [&::-webkit-details-marker]:hidden">
+                      <ActivityIcon item={first} />
+                      <span className="min-w-0 flex-1">
+                        <ActivityText item={first} />
+                        <span className="mt-1 block text-xs text-stone-300">
+                          {items.length} updates
+                          {unreadIds.length > 0 && (
+                            <span className="text-violet-200"> · {unreadIds.length} unread</span>
+                          )}
+                        </span>
                       </span>
-                      <span className="block truncate text-muted">
-                        {first.actor} {activity[first.kind]}
+                      <span className="flex flex-col items-end gap-2">
+                        <Timestamp item={first} />
+                        <ChevronDown
+                          size={16}
+                          className="text-stone-300 motion-safe:transition-transform group-open/thread:rotate-180"
+                        />
                       </span>
-                      <span className="flex items-center gap-2 text-xs text-muted">
-                        <time
-                          title={date.format(first.createdAt)}
-                          dateTime={new Date(first.createdAt).toISOString()}
-                        >
-                          {age(first.createdAt)}
-                        </time>
-                        {unreadIds.length > 0 && (
-                          <span className="font-medium text-accent">{unreadIds.length} unread</span>
-                        )}
-                      </span>
-                    </span>
-                    <ChevronDown size={15} className="text-muted group-open/thread:rotate-180" />
-                  </summary>
-                  {unreadIds.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={saving}
-                      className="ml-12 min-h-8 px-1 text-xs font-semibold text-accent hover:underline"
-                      onClick={() => void mark({ ids: unreadIds, read: true })}
-                    >
-                      Mark group as read
-                    </button>
-                  )}
-                  {items.map(renderItem)}
-                </details>
-              )
-            })
+                    </summary>
+                    {unreadIds.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        className="ml-14 min-h-9 px-1 text-[13px] font-semibold text-violet-200 hover:underline"
+                        onClick={() => void mark({ ids: unreadIds, read: true })}
+                      >
+                        Mark group as read
+                      </button>
+                    )}
+                    {items.map(renderItem)}
+                  </details>
+                )
+              })}
+            </div>
           )}
         </div>
         {(before || feed?.hasMore) && (
-          <div className="flex items-center justify-between border-t border-line px-3 py-2 text-[13px] font-semibold text-accent">
+          <div className="flex shrink-0 items-center justify-between border-t border-white/10 px-3 py-2 text-[13px] font-semibold text-violet-200">
             <button
               type="button"
-              className="flex items-center gap-1 rounded-lg p-2 hover:bg-soft disabled:invisible"
+              className="flex items-center gap-1 rounded-lg p-2 hover:bg-white/10 disabled:invisible"
               disabled={!before}
               onClick={() => show(pages.slice(0, -1))}
             >
@@ -434,7 +474,7 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
             </button>
             <button
               type="button"
-              className="flex items-center gap-1 rounded-lg p-2 hover:bg-soft disabled:invisible"
+              className="flex items-center gap-1 rounded-lg p-2 hover:bg-white/10 disabled:invisible"
               disabled={!last || !feed?.hasMore}
               onClick={() => last && show([...pages, { createdAt: last.createdAt, id: last.id }])}
             >
