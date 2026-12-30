@@ -40,6 +40,9 @@ func (c *Card) defaults() {
 }
 
 type command struct {
+	ID       string     `json:"id"`
+	BeforeID moveTarget `json:"beforeId"`
+
 	Type   string `json:"type"`
 	Title  string `json:"title"`
 	ListID string `json:"listId"`
@@ -60,6 +63,7 @@ func Update(r *web.Request) *web.Response {
 	if failure := body(r, &cmd); failure != nil {
 		return failure
 	}
+	cmd.ID = strings.ToLower(cmd.ID)
 	cmd.Title = strings.TrimSpace(cmd.Title)
 	cmd.ListID = strings.ToLower(cmd.ListID)
 	if !cmd.valid() {
@@ -86,6 +90,26 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 	case "board.rename":
 		board.Title = cmd.Title
 		change = map[string]any{"kind": "board.update"}
+	case "list.move", "card.move":
+		key, err := position(ctx, board.ID, cmd.ListID, cmd.ID, cmd.BeforeID.id)
+		if err != nil {
+			return event{}, err
+		}
+		if cmd.Type == "list.move" {
+			list, err := db.SelectOne[List](ctx, `UPDATE lists SET position=? WHERE board_id=? AND id=? RETURNING *`, key, board.ID, cmd.ID)
+			if err != nil {
+				return event{}, err
+			}
+			change = map[string]any{"kind": "list.put", "list": list}
+		} else {
+			card, err := db.SelectOne[Card](ctx, `UPDATE cards SET list_id=?,position=?
+ WHERE board_id=? AND id=? AND EXISTS (SELECT 1 FROM lists WHERE board_id=? AND id=?) RETURNING *`, cmd.ListID, key, board.ID, cmd.ID, board.ID, cmd.ListID)
+			if err != nil {
+				return event{}, err
+			}
+			card.defaults()
+			change = map[string]any{"kind": "card.put", "card": card}
+		}
 	case "list.create":
 		key, err := position(ctx, board.ID, "", "", "")
 		if err != nil {
