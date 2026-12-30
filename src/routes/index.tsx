@@ -16,6 +16,7 @@ import {
   ChevronDown,
   Copy,
   HelpIcon,
+  ListTodo,
   MoreHorizontal,
   Plus,
   PlusSquare,
@@ -23,6 +24,7 @@ import {
   SettingsIcon,
 } from '../components/icons'
 import { InvitationInbox } from '../components/invitations'
+import { LandingPage } from '../components/landing-page'
 import { Modal } from '../components/primitives'
 import { Button } from '../components/ui'
 import { useNavigationSlots } from '../components/workspace-layout'
@@ -30,16 +32,31 @@ import { listPalette } from '../domain/model'
 import { boardDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/')({
-  head: () => ({ meta: [{ title: 'Home · OpenBoard' }] }),
-  loader: () => boardDirectory(),
-  component: WorkspaceHome,
+  head: ({ loaderData }) => ({
+    meta: loaderData
+      ? [{ title: 'Home · OpenBoard' }]
+      : [
+          { title: 'OpenBoard · A shared Kanban board for your team' },
+          {
+            name: 'description',
+            content:
+              'Plan projects on a live Kanban board. Share work with your team, invite guests, and publish a view-only link.',
+          },
+        ],
+  }),
+  loader: ({ context }) => (context.viewer ? boardDirectory() : null),
+  component: Home,
 })
 
 type GalleryBoard = Awaited<ReturnType<typeof boardDirectory>>[number]
 
-function WorkspaceHome() {
-  const hydrated = useHydrated()
+function Home() {
   const boards = Route.useLoaderData()
+  return boards ? <WorkspaceHome boards={boards} /> : <LandingPage />
+}
+
+function WorkspaceHome({ boards }: { boards: GalleryBoard[] }) {
+  const hydrated = useHydrated()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState('recent')
   const [panel, setPanel] = useState<'create' | 'help' | null>(null)
@@ -74,12 +91,20 @@ function WorkspaceHome() {
       <main className="mx-auto max-w-[1240px] px-4 pt-6 pb-14 sm:px-8 md:px-20 md:pt-12">
         <InvitationInbox />
         <div className="mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h1 className="flex items-center gap-3 text-[30px] font-[670] tracking-[-0.03em] [font-stretch:105%]">
-            Boards{' '}
-            <span className="rounded-lg bg-ink/[0.07] px-2 py-0.5 text-sm font-semibold tracking-normal text-muted">
-              {boards.length}
-            </span>
-          </h1>
+          <div className="flex items-center gap-4">
+            <h1 className="flex items-center gap-3 text-[30px] font-[670] tracking-[-0.03em] [font-stretch:105%]">
+              Boards{' '}
+              <span className="rounded-lg bg-ink/[0.07] px-2 py-0.5 text-sm font-semibold tracking-normal text-muted">
+                {boards.length}
+              </span>
+            </h1>
+            <Link
+              to="/work"
+              className="flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-[13px] font-semibold shadow-card hover:text-accent"
+            >
+              <ListTodo size={16} /> My work
+            </Link>
+          </div>
           <div className="flex flex-1 basis-full flex-wrap items-center gap-2 sm:basis-auto sm:flex-none">
             <label className="relative min-w-0 flex-1 sm:flex-none">
               <Search className="absolute top-1/2 -translate-y-1/2 left-3.5 text-muted" />

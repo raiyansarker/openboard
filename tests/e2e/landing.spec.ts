@@ -1,0 +1,35 @@
+import { expect, test } from './fixtures'
+
+test.use({ storageState: { cookies: [], origins: [] } })
+
+test('the signed-out homepage has a responsive, local-only sample board', async ({ page }) => {
+  const writes: string[] = []
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' || request.url().includes('/api/boards'))
+      writes.push(request.url())
+  })
+  const response = await page.goto('/')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['cache-control']).toContain('no-store')
+  await expect(page.getByRole('heading', { name: 'From idea to done' })).toBeVisible()
+  const sample = page.getByRole('region', { name: 'Try the sample board' })
+  const card = sample.getByRole('button', { name: /Scout the mountain trail/ })
+  const done = sample.getByRole('region', { name: 'Done' })
+  await page.getByRole('link', { name: 'Try the board' }).click()
+  await expect(page).toHaveURL('/#demo')
+  await card.dragTo(done)
+  await expect(done).toContainText('Scout the mountain trail')
+  await sample.getByRole('button', { name: 'Reset board' }).click()
+  await expect(done).not.toContainText('Scout the mountain trail')
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await card.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  await expect(done).toContainText('Scout the mountain trail')
+  await expect(card).toBeInViewport()
+  expect(writes).toEqual([])
+  await page.reload()
+  await expect(done).not.toContainText('Scout the mountain trail')
+  await page.getByRole('link', { name: 'Get started' }).click()
+  await expect(page).toHaveURL('/login')
+})
