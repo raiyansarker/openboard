@@ -105,7 +105,9 @@ func TestDiscussionReactionsAndDeparture(t *testing.T) {
 	owner.DeleteJSON("/api/organizations/" + team.ID + "/members/" + member.MemberID).AssertNoContent()
 	peer.GetJSON(comments).AssertNotFound()
 	after := owner.GetJSON(path).AssertOK().JSON[boards.Snapshot]()
-	if after.Board.Revision != 8 || after.Cards[0].Version != 3 || after.Cards[0].CommentsRevision != 8 {
+	// The board moves once so subscribers refetch, and each thread keeps its
+	// place in the log, but the cards themselves are not rewritten.
+	if after.Board.Revision != 8 || after.Cards[0].Version != 2 || after.Cards[0].CommentsRevision != 8 {
 		t.Fatalf("departure should invalidate each affected board once %+v", after)
 	}
 	comment = owner.GetJSON(comments).AssertOK().JSON[boards.CommentPage]().Items[0]

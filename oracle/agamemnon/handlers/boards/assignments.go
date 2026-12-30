@@ -79,6 +79,32 @@ func OpenAssignments(r *web.Request) *web.Response {
 	return result(cards, err)
 }
 
+// FormerCards lists the work a departure left behind. A card keeps the
+// membership it was given to, and no membership answers to it any more, so the
+// set belongs to the organization rather than to a person: an owner reviews it
+// and reassigns each card deliberately.
+func FormerCards(r *web.Request) *web.Response {
+	var cards []AssignedCard
+	err := db.Transaction(r, func(ctx context.Context) error {
+		viewer, err := directory(ctx, r)
+		if err != nil {
+			return err
+		}
+		if err := auth.Authorize(ctx, policies.ViewOrganization(viewer)); err != nil {
+			return err
+		}
+		cards, err = db.Select[AssignedCard](ctx, `SELECT c.id,c.title,c.due_date,c.completed,c.version,
+            b.id AS board_id,b.title AS board,l.title AS list,l.color
+            FROM cards c JOIN boards b ON b.id=c.board_id
+            JOIN lists l ON l.board_id=b.id AND l.id=c.list_id
+            WHERE c.completed=0 AND b.organization_id=? AND c.assignee_id IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.id=c.assignee_id AND m.organization_id=b.organization_id)
+            ORDER BY b.title COLLATE NOCASE,b.id,l.position,c.position,c.id`, viewer.OrganizationID)
+		return err
+	})
+	return result(cards, err)
+}
+
 func assignedCards(ctx context.Context, member models.Membership, openOnly bool) ([]AssignedCard, error) {
 	return db.Select[AssignedCard](ctx, `SELECT c.id,c.title,c.due_date,c.completed,c.version,b.id AS board_id,
         b.title AS board,l.title AS list,l.color

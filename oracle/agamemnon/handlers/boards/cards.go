@@ -40,6 +40,16 @@ type Card struct {
 	Checklist        db.JSON[[]CheckItem] `json:"checklist"`
 }
 
+// sameRef reports whether a value is kept as it was. A card whose assignee has
+// left keeps that id, and saving the card again must not read as a fresh
+// assignment, or the board would refuse every edit an owner makes to it.
+func sameRef(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
 func checkAssignee(ctx context.Context, team string, id *string) error {
 	if id == nil {
 		return nil
@@ -78,8 +88,13 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 	if err := cmd.Fields.applyTo(&card, creating); err != nil {
 		return Card{}, err
 	}
-	if err := checkAssignee(ctx, board.OrganizationID, card.AssigneeID); err != nil {
-		return Card{}, err
+	// Only a new assignment is checked against the roster. A patch that sends
+	// back the id already stored keeps whatever the card held, so the departure
+	// of that person does not block the rest of the edit.
+	if creating || !sameRef(card.AssigneeID, previous.AssigneeID) {
+		if err := checkAssignee(ctx, board.OrganizationID, card.AssigneeID); err != nil {
+			return Card{}, err
+		}
 	}
 	if creating {
 		key, err := position(ctx, board.ID, card.ListID, "", "")

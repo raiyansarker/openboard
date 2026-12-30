@@ -56,15 +56,19 @@ func TestMembershipRemovalRefreshesAffectedBoardsAndInvalidatesOldEditors(t *tes
 	owner.DeleteJSON("/api/organizations/" + team.ID + "/members/" + member.MemberID).AssertNoContent()
 	readFrame(t, socket, "refresh")
 	fresh := owner.GetJSON(path).AssertOK().JSON[boards.Snapshot]()
-	if fresh.Board.Revision != 4 || fresh.Board.AssigneeID != nil || len(fresh.Cards) != 2 {
-		t.Fatalf("incorrect assignment cleanup %+v", fresh)
+	// The board still names the person who left, and every card they held keeps
+	// its id: the work is reviewed and reassigned rather than silently dropped.
+	if fresh.Board.Revision != 4 || fresh.Board.AssigneeID == nil || *fresh.Board.AssigneeID != member.MemberID || len(fresh.Cards) != 2 {
+		t.Fatalf("a departure should keep the assignments it left behind %+v", fresh)
 	}
 	for _, card := range fresh.Cards {
-		if card.AssigneeID != nil || card.Version != 2 {
-			t.Fatalf("stale assignment %+v", card)
+		if card.AssigneeID == nil || *card.AssigneeID != member.MemberID || card.Version != 1 {
+			t.Fatalf("card should keep its former assignee %+v", card)
 		}
 	}
-	owner.PostJSON(path, patch(last, payload{"description": "Old editor"})).AssertStatus(409)
+	// The assignment did not change the card, so an editor holding version 1 is
+	// not stale and the board stays editable after the departure.
+	owner.PostJSON(path, patch(last, payload{"description": "Old editor"})).AssertOK()
 	owner.AssertDatabaseHas("boards", db.Values{"id": other.Board.ID, "revision": 0})
 	_, again := join(t, owner, team, "Hector", "member")
 	if again.MemberID == member.MemberID {

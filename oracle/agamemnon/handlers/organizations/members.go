@@ -66,7 +66,30 @@ func Members(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	}
-	return web.JSON(people)
+	// The work a departure left behind has no member row to count against, so it
+	// travels with the roster under a null id and the page can offer it up for
+	// review. It carries no name or role, so nothing else reads it.
+	former, err := db.SelectOne[int](r, `SELECT count(*) FROM cards c JOIN boards b ON b.id=c.board_id
+        WHERE c.completed=0 AND b.organization_id=? AND c.assignee_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.id=c.assignee_id AND m.organization_id=b.organization_id)`, org)
+	if err != nil {
+		return web.Fail(err)
+	}
+	rows := make([]any, 0, len(people)+1)
+	for _, person := range people {
+		rows = append(rows, person)
+	}
+	if former > 0 {
+		rows = append(rows, formerCards{OpenCards: former})
+	}
+	return web.JSON(rows)
+}
+
+// formerCards is the roster entry that counts the open cards whose assignee is
+// no longer a member. Its id is null because no membership answers to it.
+type formerCards struct {
+	OpenCards int     `json:"openCards"`
+	ID        *string `json:"id"`
 }
 
 func (p person) membership(org string) models.Membership {

@@ -142,12 +142,16 @@ export const authClient = {
           getSession(),
         ])
         const self = teams.find((team) => team.id === organizationId)?.memberId
-        const members = people.map((person) => ({
-          id: person.id,
-          userId: person.id === self && me ? me.user.id : '',
-          role: person.role,
-          user: { name: person.name, email: person.email, image: person.image },
-        }))
+        // The roster also counts the work a departure left behind, under a row
+        // with no id. That row feeds the card counts, not the people list.
+        const members = people
+          .filter((person) => person.id)
+          .map((person) => ({
+            id: person.id,
+            userId: person.id === self && me ? me.user.id : '',
+            role: person.role,
+            user: { name: person.name, email: person.email, image: person.image },
+          }))
         return { members, total: members.length }
       }),
     getActiveMemberRole: ({ query: { organizationId } }: { query: { organizationId: string } }) =>

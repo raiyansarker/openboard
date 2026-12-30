@@ -18,8 +18,6 @@ type Team = {
   boards: number
 }
 type Account = { id: string; name: string; email: string; image: string | null }
-type ApiBoard = Omit<Board, 'publicId'> & { published: boolean }
-type ApiSnapshot = { board: ApiBoard; lists: BoardList[]; cards: Card[] }
 type Assignment = Pick<Card, 'id' | 'title' | 'dueDate' | 'completed' | 'version' | 'boardId'> & {
   board: string
   list: string
@@ -116,7 +114,7 @@ async function requireMembershipTeams() {
 export async function boardDirectory() {
   const { organizationId } = await requireMembership()
   const entries = await request<
-    (ApiBoard & {
+    (Board & {
       lists: {
         id: string
         title: string
@@ -126,11 +124,8 @@ export async function boardDirectory() {
       }[]
     })[]
   >(directoryPath(organizationId))
-  // A directory preview never carries the publication key: the sharing panel
-  // is the only place that asks for it.
   return entries.map((entry) => ({
     ...entry,
-    publicId: null,
     lists: entry.lists.map((list) => ({ ...list, boardId: entry.id })),
   }))
 }
@@ -154,7 +149,11 @@ export async function assignedCards() {
 export async function assignmentCounts({ data }: { data: string }) {
   const { organizationId } = await requireMembership()
   if (organizationId !== data) return null
-  const people = await request<{ id: string; openCards: number }[]>(teamPath(data) + '/members')
+  // A person who left keeps the cards they held, and the roster reports those
+  // under a null id so the page can offer them for review.
+  const people = await request<{ id: string | null; openCards: number }[]>(
+    teamPath(data) + '/members',
+  )
   return people.map((person) => ({ id: person.id, total: person.openCards }))
 }
 
@@ -165,9 +164,9 @@ export async function openAssignments({
 }) {
   const { organizationId } = await requireMembership()
   if (organizationId !== data.organizationId) return null
-  // A card whose assignee left is unassigned by the foreign key, so there is
-  // no former-member bucket to fetch.
-  if (!data.memberId) return []
+  // A card keeps the id of the person it was given to, so the work a departure
+  // left behind belongs to the team: no member answers for those ids any more.
+  if (!data.memberId) return request<Assignment[]>(teamPath(data.organizationId) + '/former-cards')
   return request<Assignment[]>(
     teamPath(data.organizationId) + '/members/' + data.memberId + '/work',
   )
@@ -188,16 +187,8 @@ export async function pickerBoards({ data }: { data: string }) {
 
 export async function boardSnapshot({ data }: { data: string }) {
   if (!id.safeParse(data).success) return null
-  const snapshot = await optional(request<ApiSnapshot>('/api/boards/' + data))
-  if (snapshot) {
-    // The publication key only belongs in the sharing panel, so it is fetched
-    // here instead of travelling in every board projection.
-    const publicId = snapshot.board.published
-      ? ((await optional(request<{ publicKey: string | null }>('/api/boards/' + data + '/sharing')))
-          ?.publicKey ?? null)
-      : null
-    return { ...snapshot, board: { ...snapshot.board, publicId } } as Snapshot
-  }
+  const snapshot = await optional(request<Snapshot>('/api/boards/' + data))
+  if (snapshot) return snapshot
   // A shared link may point into a different team. Reveal only a team the
   // viewer already belongs to. Opening a link never changes the session.
   const switchTo = await optional(

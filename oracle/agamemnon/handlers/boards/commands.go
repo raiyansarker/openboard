@@ -121,6 +121,7 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 		}
 		change = map[string]any{"kind": "board.update"}
 	case "board.assign":
+		// Naming a lead is explicit, so it always resolves against the roster.
 		if err := checkAssignee(ctx, board.OrganizationID, cmd.AssigneeID); err != nil {
 			return event{}, err
 		}
