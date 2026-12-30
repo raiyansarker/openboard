@@ -4,12 +4,12 @@ Agamemnon is the Laravel Go JSON API. Odysseus is the TanStack Start client in S
 
 ## Start Agamemnon
 
-Use Go 1.27 and a separate local PostgreSQL database. The default connection expects an empty database named `openboard` on 127.0.0.1 as the postgres user. Adjust `DATABASE_URL` in `apps/agamemnon/.env` for your local credentials. Keep this separate from any existing application database.
+Use Go 1.27 and a separate local PostgreSQL database. The default connection expects an empty database named `openboard` on 127.0.0.1 as the postgres user. Adjust `DATABASE_URL` in `oracle/agamemnon/.env` for your local credentials. Keep this separate from any existing application database.
 
 From the worktree root, run these commands to prepare the local environment.
 
 ```sh
-cd apps/agamemnon
+cd oracle/agamemnon
 [ -f .env ] || go run . key:generate
 ```
 
@@ -32,7 +32,7 @@ go run . serve
 Use Bun 1.5+ and Node 24 in another terminal at the worktree root.
 
 ```sh
-cd apps/odysseus
+cd oracle/odysseus
 bun install --frozen-lockfile
 bun run dev
 ```
