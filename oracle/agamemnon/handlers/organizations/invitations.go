@@ -155,3 +155,15 @@ func respond(r *web.Request, accept bool) *web.Response {
 	}
 	return web.NoContent()
 }
+
+// Managers can always copy a link, including when outbound mail is off.
+func InvitationMail(r *web.Request) *web.Response {
+	actor, err := actorFor(r, r.PathValue("organization"), models.CurrentUser(r).ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Authorize(r, policies.ViewInvitations(actor)); err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(map[string]any{"enabled": false, "deliveries": []any{}})
+}

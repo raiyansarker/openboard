@@ -37,3 +37,27 @@ func TestDirectoryHasOrderedListCountsIncludingEmptyLists(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectoryAndContactsRespectOrganizationBoundaries(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	peer, member := join(t, owner, team, "Hermes", "member")
+	view := createBoard(t, owner, "kanban")
+	path := "/api/organizations/" + team.ID
+	roster := "/api/boards/" + view.Board.ID + "/roster"
+	peer.GetJSON(roster).AssertOK().AssertJSON([]payload{{"id": member.MemberID, "email": "hermes@example.org", "role": "member"}, {"id": team.MemberID, "name": "Athena"}})
+	peer.GetJSON(path + "/invitations/mail").AssertForbidden()
+	owner.GetJSON(path + "/invitations/mail").AssertOK().AssertJSON(payload{"enabled": false})
+	other := createTeam(t, peer, "Troy")
+	peer.GetJSON(roster).AssertNotFound()
+	peer.GetJSON(path + "/boards").AssertOK().AssertJSON([]payload{{"id": view.Board.ID, "title": view.Board.Title}}).AssertDontSee("revision")
+	if activeTeam(t, peer).ID != other.ID {
+		t.Fatal("picker changed the active team")
+	}
+	owner.GetJSON("/api/organizations/" + other.ID + "/boards").AssertNotFound()
+	outsider := owner.NewBrowser()
+	signIn(t, outsider, "Paris")
+	outsider.GetJSON(roster).AssertNotFound()
+	outsider.GetJSON(path + "/boards").AssertNotFound()
+}

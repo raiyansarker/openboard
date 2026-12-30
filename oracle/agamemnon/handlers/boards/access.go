@@ -58,3 +58,47 @@ func Roster(r *web.Request) *web.Response {
 	})
 	return result(people, err)
 }
+
+// The mention and assignment pickers also search by email. This directory
+// is available only to selected team members, never to shared board links.
+func Contacts(r *web.Request) *web.Response {
+	type contact struct {
+		ID    string      `json:"id"`
+		Name  string      `json:"name"`
+		Email string      `json:"email"`
+		Image *string     `json:"image"`
+		Role  models.Role `json:"role"`
+	}
+	var people []contact
+	err := db.Transaction(r, func(ctx context.Context) error {
+		board, err := scoped(ctx, r)
+		if err != nil {
+			return err
+		}
+		people, err = db.Select[contact](ctx, `SELECT m.id,u.name,u.email,u.image,m.role FROM memberships m
+    JOIN users u ON u.id=m.user_id WHERE m.organization_id=? ORDER BY m.id=? DESC,u.name COLLATE NOCASE,m.id`,
+			board.OrganizationID, board.MemberID)
+		for i, p := range people {
+			people[i].Name = displayName(&models.User{Name: p.Name, Email: p.Email})
+		}
+		return err
+	})
+	return result(people, err)
+}
+
+// Browsing a different team's board titles never switches the session.
+func Picker(r *web.Request) *web.Response {
+	var items []BoardSummary
+	err := db.Transaction(r, func(ctx context.Context) error {
+		viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM memberships WHERE organization_id=? AND user_id=?`, r.PathValue("organization"), models.CurrentUser(r).ID)
+		if err != nil {
+			return err
+		}
+		if err := auth.Authorize(ctx, policies.ViewOrganization(viewer)); err != nil {
+			return err
+		}
+		items, err = db.Select[BoardSummary](ctx, "SELECT id,title FROM boards WHERE organization_id=? ORDER BY updated_at DESC,id DESC", viewer.OrganizationID)
+		return err
+	})
+	return result(items, err)
+}
