@@ -35,6 +35,8 @@ When reusing an existing OpenBoard checkout, transfer only the two provider ID a
 | GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET | http://localhost:8000/api/auth/callback/google |
 | GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET | http://localhost:8000/api/auth/callback/github |
 
+Register those exact URLs in the provider consoles. A checkout that used the dev server's origin until now has the wrong one registered, and the provider says so before any code runs: Google answers `Error 400: redirect_uri_mismatch`, GitHub that the `redirect_uri` must match the callback URL. Google keeps several redirect URIs for one client, so add the API's beside the old one. A GitHub OAuth app holds a single callback URL, so replace it.
+
 Use your deployed HTTPS origin for `APP_URL`, `GOOGLE_REDIRECT_URI` and `GITHUB_REDIRECT_URI` outside development.
 
 ## Verify the backend
