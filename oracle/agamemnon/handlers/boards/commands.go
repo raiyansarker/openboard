@@ -1,6 +1,7 @@
 package boards
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 
@@ -15,6 +16,9 @@ import (
 const historySize = 100
 
 type command struct {
+	Pattern, Tone              string
+	AssigneeID, Cover          *string
+	HasCover                   bool
 	Type, ID, ListID, BeforeID string
 	Title, Color, Icon         string
 	Version                    int64
@@ -76,6 +80,19 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 			return event{}, err
 		}
 		change = map[string]any{"kind": cmd.Type, "id": id}
+	case "board.assign":
+		if err := checkAssignee(ctx, board.OrganizationID, cmd.AssigneeID); err != nil {
+			return event{}, err
+		}
+		board.AssigneeID = cmd.AssigneeID
+		change = map[string]any{"kind": "board.update"}
+	case "board.design":
+		board.Pattern = cmp.Or(cmd.Pattern, board.Pattern)
+		board.Tone = cmp.Or(cmd.Tone, board.Tone)
+		if cmd.HasCover {
+			board.Cover = cmd.Cover
+		}
+		change = map[string]any{"kind": "board.update"}
 	case "board.rename":
 		board.Title = cmd.Title
 		change = map[string]any{"kind": "board.update"}
@@ -133,7 +150,8 @@ func apply(ctx context.Context, board Board, cmd command) (event, error) {
 	if err != nil {
 		return event{}, err
 	}
-	if _, err = db.Exec(ctx, "UPDATE boards SET title=?,revision=?,updated_at=? WHERE id=?", board.Title, board.Revision, board.UpdatedAt, board.ID); err != nil {
+	if _, err = db.Exec(ctx, `UPDATE boards SET title=?,revision=?,updated_at=?,pattern=?,tone=?,cover=?,assignee_id=? WHERE id=?`,
+		board.Title, board.Revision, board.UpdatedAt, board.Pattern, board.Tone, board.Cover, board.AssigneeID, board.ID); err != nil {
 		return event{}, err
 	}
 	_, err = db.Exec(ctx, "INSERT INTO board_events(id,board_id,revision,payload) VALUES (?,?,?,?)", str.ULID(), board.ID, board.Revision, string(data))

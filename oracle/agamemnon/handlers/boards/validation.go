@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+var patterns = strings.Fields("dots grid rules cross none")
+var tones = strings.Fields("paper sand blush mist sky lilac")
 var colors = strings.Fields("blush peach butter pear mint ice lavender mist pink coral honey lime aqua sky lilac silver rose orange amber grass teal blue violet gray red rust gold green ocean cobalt purple slate berry brick bronze olive pine navy plum charcoal")
 var icons = strings.Fields("none inbox list backlog calendar clock flag play progress empty quarter half threequarter full pause warning lock eye check star heart bookmark tag pin target bolt spark lightbulb bug code rocket chat people edit image globe send home folder box archive coffee trophy")
 
@@ -61,6 +63,25 @@ func (cmd *command) parse(o object) bool {
 		return len(o) == 0
 	case "list.delete", "card.delete":
 		if !o.id("id", &cmd.ID) {
+			return false
+		}
+	case "board.assign":
+		_, ok := o["assigneeId"]
+		if !ok || !o.nullable("assigneeId", &cmd.AssigneeID, validID) {
+			return false
+		}
+	case "board.design":
+		if len(o) == 0 {
+			return false
+		}
+		if _, ok := o["pattern"]; ok && (!o.read("pattern", &cmd.Pattern) || !slices.Contains(patterns, cmd.Pattern)) {
+			return false
+		}
+		if _, ok := o["tone"]; ok && (!o.read("tone", &cmd.Tone) || !slices.Contains(tones, cmd.Tone)) {
+			return false
+		}
+		_, cmd.HasCover = o["cover"]
+		if !o.nullable("cover", &cmd.Cover, validCover) {
 			return false
 		}
 	case "board.rename":
