@@ -1,12 +1,14 @@
 package identity
 
 import (
+	"os"
 	"strings"
 
 	"app/models"
 	"app/workspace"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
@@ -29,7 +31,11 @@ func DevSession(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	email := strings.ToLower(strings.TrimSpace(data.Email))
-	if email == "" || !strings.HasSuffix(email, "@example.com") {
+	// The route is only registered outside production, where it exists for the
+	// UI suite's fixture accounts. A local check against the real database can
+	// opt in with DEV_SESSION_ANY=1 so a tool can act as the developer.
+	any := os.Getenv("DEV_SESSION_ANY") == "1" && config.From(r).App.Env != config.Production
+	if email == "" || (!any && !strings.HasSuffix(email, "@example.com")) {
 		return web.Abortf(400, "Only a seeded account can sign in this way.")
 	}
 	// An unverified fixture signs in too: the app, not the harness, is what

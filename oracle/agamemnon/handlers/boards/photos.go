@@ -27,31 +27,28 @@ type photo struct {
 	Mime string
 	Data []byte
 	Key  *string
-	URL  *string
 }
 
-// mediaURL places a stored object where the browser can fetch it. A public
-// disk answers with its own address; a private one answers with a link that
-// expires. Either way the bytes travel from the bucket to the browser, never
-// through this process.
+// mediaURL places a stored object where the browser can fetch it. A link is
+// signed when the disk can sign, because a bucket is private by default and an
+// unsigned address would answer 400; a public disk still answers with its own
+// address. Either way the bytes travel from the bucket to the browser, never
+// through this process, and the signature is minted when it is needed rather
+// than stored, so a row never holds an expired link.
 func mediaURL(ctx context.Context, key string) (string, error) {
 	disk := storage.From(ctx)
-	if link, err := disk.URL(ctx, key); err == nil {
+	if link, err := disk.TemporaryURL(ctx, key, mediaLinkLifetime); err == nil {
 		return link, nil
 	}
-	return disk.TemporaryURL(ctx, key, mediaLinkLifetime)
+	return disk.URL(ctx, key)
 }
 
 // mediaLinkLifetime outlives a board a person leaves open.
 const mediaLinkLifetime = 12 * time.Hour
 
-// putMedia stores an upload and answers where it can be read.
-func putMedia(ctx context.Context, key string, data []byte) (string, error) {
-	disk := storage.From(ctx)
-	if err := disk.Put(ctx, key, data); err != nil {
-		return "", err
-	}
-	return mediaURL(ctx, key)
+// putMedia stores an upload under key.
+func putMedia(ctx context.Context, key string, data []byte) error {
+	return storage.From(ctx).Put(ctx, key, data)
 }
 
 func (cmd *command) load(r *web.Request) *web.Response {
@@ -136,12 +133,11 @@ func (cmd command) storePhotos(ctx context.Context, cardID string, commentID *st
 			return web.Errorf(400, "Remove unreferenced uploads.")
 		}
 		key := "photos/" + cardID + "/" + upload.ID
-		link, err := putMedia(ctx, key, upload.Data)
-		if err != nil {
+		if err := putMedia(ctx, key, upload.Data); err != nil {
 			return err
 		}
-		_, err = db.Exec(ctx, "INSERT INTO photos(id,card_id,comment_id,mime,key,url) VALUES(?,?,?,?,?,?)",
-			upload.ID, cardID, commentID, upload.Mime, key, link)
+		_, err := db.Exec(ctx, "INSERT INTO photos(id,card_id,comment_id,mime,key) VALUES(?,?,?,?,?)",
+			upload.ID, cardID, commentID, upload.Mime, key)
 		if db.IsUniqueViolation(err) {
 			return web.Errorf(409, "This photo ID is already in use.")
 		}
@@ -221,13 +217,12 @@ func (cmd command) changeCover(ctx context.Context, board *Board) error {
 	board.CoverVersion = &version
 	file := cmd.photos[0]
 	key := "covers/" + board.ID + "/" + str.ULID()
-	link, err := putMedia(ctx, key, file.Data)
-	if err != nil {
+	if err := putMedia(ctx, key, file.Data); err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `INSERT INTO board_covers(id,board_id,mime,key,url) VALUES(?,?,?,?,?)
- ON CONFLICT(board_id) DO UPDATE SET mime=excluded.mime,key=excluded.key,url=excluded.url`,
-		str.ULID(), board.ID, file.Mime, key, link)
+	_, err := db.Exec(ctx, `INSERT INTO board_covers(id,board_id,mime,key) VALUES(?,?,?,?)
+ ON CONFLICT(board_id) DO UPDATE SET mime=excluded.mime,key=excluded.key`,
+		str.ULID(), board.ID, file.Mime, key)
 	return err
 }
 
@@ -254,9 +249,9 @@ func imageResponse(r *web.Request, lookup shareLookup, file, card string) *web.R
 			return err
 		}
 		if file == "cover" {
-			image, err = db.SelectOne[photo](ctx, "SELECT mime,data,url FROM board_covers WHERE board_id=?", board.ID)
+			image, err = db.SelectOne[photo](ctx, "SELECT mime,data,key FROM board_covers WHERE board_id=?", board.ID)
 		} else {
-			image, err = db.SelectOne[photo](ctx, `SELECT p.mime,p.data,p.url FROM photos p JOIN cards c ON c.id=p.card_id
+			image, err = db.SelectOne[photo](ctx, `SELECT p.mime,p.data,p.key FROM photos p JOIN cards c ON c.id=p.card_id
        WHERE p.id=? AND c.board_id=? AND (?='' OR p.card_id=?)`, file, board.ID, card, card)
 		}
 		return err
@@ -264,10 +259,14 @@ func imageResponse(r *web.Request, lookup shareLookup, file, card string) *web.R
 	if err != nil {
 		return result(nil, err)
 	}
-	// A row written to the disk answers with its address; only rows from before
-	// the disk existed still carry their bytes.
-	if image.URL != nil {
-		return web.Redirect(*image.URL)
+	// A row written to the disk answers with a signed address; only rows from
+	// before the disk existed still carry their bytes.
+	if image.Key != nil {
+		link, err := mediaURL(r, *image.Key)
+		if err != nil {
+			return web.Fail(err)
+		}
+		return web.Redirect(link)
 	}
 	return web.Stream(func(w io.Writer) error { _, err := w.Write(image.Data); return err }).
 		WithHeader("Content-Type", image.Mime).WithHeader("X-Content-Type-Options", "nosniff").

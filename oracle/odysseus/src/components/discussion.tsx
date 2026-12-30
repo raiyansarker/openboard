@@ -402,7 +402,13 @@ export function Discussion({
         <CommentForm
           cardId={id}
           focusOnMount={openComments === 'write'}
-          onDone={() => feed.current?.scrollTo({ top: 0 })}
+          onDone={() => {
+            // The posted comment is on the server, and the board snapshot the
+            // page holds may not have caught up yet, so read the thread again
+            // rather than trusting a local copy of what was just sent.
+            feed.current?.scrollTo({ top: 0 })
+            setRetry((count) => count + 1)
+          }}
         />
       </div>
       <section
