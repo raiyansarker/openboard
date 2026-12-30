@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { apiGet, apiPost, create, expect, state, test } from './fixtures'
+import { apiGet, apiPost, create, expect, state, teamId, test } from './fixtures'
 
 async function setSession(page: Page, key: 'invited' | 'first' | 'profile' | 'settings') {
   const { cookies } = JSON.parse(readFileSync(state(key), 'utf8'))
@@ -231,11 +231,8 @@ test('organization switcher, creation link and independent settings on mobile', 
   const planning = picker.getByRole('button', { name: other.board.title })
   await expect(planning).toBeVisible()
   // Keep the picker open while another session action changes membership.
-  const leave = await apiPost(page.request, '/api/auth/organization/leave', {
-    headers: { origin: new URL(page.url()).origin },
-    data: { organizationId: 'two' },
-  })
-  expect(leave.ok()).toBe(true)
+  const leave = await apiPost(page.request, `/api/organizations/${teamId('two')}/leave`)
+  expect(leave.status()).toBe(204)
   await planning.click()
   await expect(picker.getByRole('alert')).toContainText('no longer have access')
   await expect(planning).toHaveCount(0)
