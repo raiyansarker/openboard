@@ -22,6 +22,7 @@ import (
 const historySize = 100
 
 type command struct {
+	inboxes                    inboxes
 	Enabled                    bool
 	CardID, ParentID, Emoji    string
 	On                         bool
@@ -53,6 +54,7 @@ func Update(r *web.Request) *web.Response {
 	if !cmd.parse(input) {
 		return problem(400, "Unsupported or invalid board command.")
 	}
+	cmd.inboxes = inboxes{}
 	var updated event
 	err := db.Transaction(r, func(ctx context.Context) error {
 		board, err := scoped(ctx, r)
@@ -64,6 +66,7 @@ func Update(r *web.Request) *web.Response {
 	})
 	if err == nil {
 		services.From(r).Live.Notify(updated.Board.ID)
+		cmd.inboxes.notify(services.From(r).Live)
 	}
 	return result(updated, err)
 }
@@ -81,6 +84,9 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 		ability = policies.DeleteComment(board.actor(), board.OrganizationID, author)
 	}
 	if err := auth.Authorize(ctx, ability); err != nil {
+		return event{}, err
+	}
+	if err := cmd.inboxes.affected(ctx, board.ID, cmd); err != nil {
 		return event{}, err
 	}
 	var change map[string]any
@@ -118,6 +124,9 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 		change = map[string]any{"kind": "board.update"}
 	case "board.assign":
 		if err := checkAssignee(ctx, board.OrganizationID, cmd.AssigneeID); err != nil {
+			return event{}, err
+		}
+		if err := cmd.inboxes.assigned(ctx, board, nil, board.AssigneeID, cmd.AssigneeID); err != nil {
 			return event{}, err
 		}
 		board.AssigneeID = cmd.AssigneeID

@@ -165,10 +165,19 @@ func postComment(ctx context.Context, board Board, cmd command) error {
 		}
 		parent = &root
 	}
+	id := str.ULID()
+	author := displayName(models.CurrentUser(ctx))
 	_, err = db.Exec(ctx, `INSERT INTO comments(id,card_id,member_id,author,parent_id,body,revision,created_at)
-        VALUES (?,?,?,?,?,?,?,?)`, str.ULID(), cmd.CardID, board.MemberID, displayName(models.CurrentUser(ctx)), parent,
+        VALUES (?,?,?,?,?,?,?,?)`, id, cmd.CardID, board.MemberID, author, parent,
 		db.JSON[Document]{V: doc}, board.Revision+1, date.Now(ctx).UnixMilli())
-	return err
+	if err != nil {
+		return err
+	}
+	kind := "comment"
+	if parent != nil {
+		kind = "reply"
+	}
+	return cmd.inboxes.record(ctx, activity{board: board.ID, actor: board.MemberID, name: author, kind: kind, card: &cmd.CardID, comment: &id, recipients: doc.mentions()})
 }
 
 func react(ctx context.Context, board Board, cmd command) error {

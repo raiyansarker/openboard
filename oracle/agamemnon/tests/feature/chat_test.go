@@ -83,6 +83,7 @@ func TestBoardChatHeartbeatIdentityMentionsAndReconnect(t *testing.T) {
 	if !routing.ULID(echo.ID) || echo.ID != broadcast.ID || echo.MemberID != team.MemberID || echo.Name != "Athena" || echo.Text != "🦉 @Hector @Other" || len(echo.Mentions) != 1 || echo.Mentions[0].MemberID != other.MemberID || echo.Mentions[0].Start != 3 {
 		t.Fatalf("unexpected chat frame %+v", echo)
 	}
+	peer.GetJSON("/api/notifications?member=" + other.MemberID).AssertOK().AssertJSON(payload{"unread": 1, "items": []payload{{"kind": "chat", "actor": "Athena"}}})
 	third := connect(t, c, base, path)
 	ready(t, third)
 	_, history := chatFrame(t, third)

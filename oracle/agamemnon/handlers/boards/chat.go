@@ -113,7 +113,7 @@ func (msg chatInput) resolve(ctx context.Context, org string) ([]mentionRange, e
 	return valid, nil
 }
 
-func (s liveSession) postChat(ctx context.Context, msg chatInput) error {
+func (s liveSession) postChat(ctx context.Context, msg chatInput, targets inboxes) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		room, err := s.room(ctx)
 		if err != nil {
@@ -136,7 +136,14 @@ func (s liveSession) postChat(ctx context.Context, msg chatInput) error {
 		if err == nil && next > chatWindow {
 			_, err = db.Exec(ctx, "DELETE FROM board_chat WHERE board_id=? AND sequence<=?", s.board, next-chatWindow)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		ids := make([]string, 0, len(mentions))
+		for _, hit := range mentions {
+			ids = append(ids, hit.MemberID)
+		}
+		return targets.record(ctx, activity{board: s.board, actor: actor.ID, name: displayName(&user), kind: "chat", recipients: ids})
 	})
 }
 

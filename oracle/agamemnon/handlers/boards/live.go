@@ -94,12 +94,14 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 			return ctx.Err()
 		case message := <-incoming:
 			write, stop := context.WithTimeout(ctx, liveTimeout)
-			err = s.postChat(write, message)
+			targets := inboxes{}
+			err = s.postChat(write, message, targets)
 			stop()
 			if err != nil {
 				return err
 			}
 			hub.Notify(s.board)
+			targets.notify(hub)
 			continue
 		case <-wake:
 		case <-tick.C:

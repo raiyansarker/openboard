@@ -51,6 +51,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed.Patch("/notifications/preferences", notifications.Preference)
 	signed.Patch("/notifications/preferences/digest", notifications.Digest)
 	signed.Patch("/notifications/preferences/board", notifications.Board)
+	signed.Get("/inbox/live", notifications.Live)
 	signed.Get("/notifications", notifications.Index)
 	signed.Get("/notifications/unread", notifications.Unread)
 	signed.Post("/notifications/read", notifications.Mark)

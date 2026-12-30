@@ -72,7 +72,6 @@ export function liveInbox(member: string, refresh: () => void) {
           changed()
           interval = window.setInterval(() => {
             if (Date.now() - last > 40000 || ws.readyState !== WebSocket.OPEN) reconnect()
-            else ws.send('ping')
           }, 18000)
         })
         ws.addEventListener('message', ({ data }) => {

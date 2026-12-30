@@ -119,6 +119,7 @@ func Respond(r *web.Request) *web.Response {
 	if !response.parse(input) {
 		return problem(400, "Invalid response to this board invitation.")
 	}
+	response.command.inboxes = inboxes{}
 	var edited string
 	err := db.Transaction(r, func(ctx context.Context) error {
 		grant, err := offer(ctx, r)
@@ -149,6 +150,7 @@ func Respond(r *web.Request) *web.Response {
 	})
 	if err == nil && edited != "" {
 		services.From(r).Live.Notify(edited)
+		response.command.inboxes.notify(services.From(r).Live)
 	}
 	return result(map[string]bool{"ok": true}, err)
 }

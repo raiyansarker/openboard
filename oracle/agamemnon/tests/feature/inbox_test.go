@@ -2,10 +2,12 @@ package feature_test
 
 import (
 	"app/tests"
+	"context"
 	"fmt"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"testing"
+	"time"
 )
 
 type inboxResult struct {
@@ -88,4 +90,73 @@ func TestNotificationSettingsArePersonalAndBoardScoped(t *testing.T) {
 	c.AssertDatabaseCount("board_notification_settings", 0)
 	createTeam(t, peer, "Troy")
 	peer.PatchJSON(path+"/board", mute).AssertNotFound()
+}
+
+func TestInAppNotificationsUseVerifiedMentionsAndNewAssignments(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	team := createTeam(t, c, "Olympus")
+	peer, member := join(t, c, team, "Hector", "member")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	inbox := "/api/notifications?member=" + member.MemberID
+	assign := payload{"type": "board.assign", "assigneeId": member.MemberID}
+	c.PostJSON(path, assign).AssertOK()
+	c.PostJSON(path, assign).AssertOK()
+	card := c.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[0].ID, "title": "Test", "assigneeId": member.MemberID}).AssertOK().JSON[frame]().Change.Card
+	doc := document(paragraph(mention(team.MemberID, "Athena"), mention(member.MemberID, "Hector"), mention(member.MemberID, "Hector"), mention(str.ULID(), "Hidden")))
+	updated := c.PostJSON(path, patch(card, payload{"description": doc})).AssertOK().JSON[frame]().Change.Card
+	c.PostJSON(path, patch(updated, payload{"description": doc})).AssertOK()
+	c.PostJSON(path, payload{"type": "comment.create", "cardId": card.ID, "body": doc}).AssertOK()
+	list := peer.GetJSON(inbox).AssertOK().JSON[inboxResult]()
+	types := map[string]int{}
+	for _, entry := range list.Items {
+		if entry.Actor != "Athena" {
+			t.Fatalf("wrong notification author %+v", entry)
+		}
+		types[entry.Kind]++
+	}
+	if list.Unread != 4 || types["board"] != 1 || types["card"] != 1 || types["description"] != 1 || types["comment"] != 1 {
+		t.Fatalf("wrong notices %+v", list)
+	}
+	c.GetJSON("/api/notifications?member=" + team.MemberID).AssertJSON(payload{"unread": 0})
+	peer.PatchJSON("/api/notifications/preferences/board", payload{"boardId": view.Board.ID, "muteAssignments": true, "muteEmails": false}).AssertNoContent()
+	c.PostJSON(path, payload{"type": "board.assign", "assigneeId": nil}).AssertOK()
+	c.PostJSON(path, assign).AssertOK()
+	c.PostJSON(path, payload{"type": "comment.create", "cardId": card.ID, "body": doc}).AssertOK()
+	peer.GetJSON(inbox).AssertJSON(payload{"unread": 5})
+	c.PostJSON(path, payload{"type": "card.delete", "id": card.ID}).AssertOK()
+	peer.GetJSON(inbox).AssertJSON(payload{"unread": 1})
+	c.PostJSON(path, payload{"type": "board.delete"}).AssertOK()
+	peer.GetJSON(inbox).AssertJSON(payload{"unread": 0})
+}
+
+func TestLiveInboxOnlySendsInvalidationsToTheCurrentMembership(t *testing.T) {
+	owner, base := tests.Server(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	peer, member := join(t, owner, team, "Hector", "member")
+	view := createBoard(t, owner, "blank")
+	path := "/api/inbox/live?member=" + member.MemberID
+	owner.GetJSON(path).AssertForbidden()
+	owner.WithHeader("Origin", base).GetJSON(path).AssertStatus(409)
+	socket := connect(t, peer, base, path)
+	changed := func() {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if _, body, err := socket.Read(ctx); err != nil || string(body) != "changed" {
+			t.Fatalf("inbox signal %q, %v", body, err)
+		}
+	}
+	changed()
+	owner.PostJSON("/api/boards/"+view.Board.ID, payload{"type": "board.assign", "assigneeId": member.MemberID}).AssertOK()
+	changed()
+	feed := peer.GetJSON("/api/notifications?member=" + member.MemberID).AssertOK().JSON[inboxResult]()
+	if feed.Unread != 1 {
+		t.Fatal("expected a committed notification")
+	}
+	peer.PostJSON("/api/notifications/read", payload{"member": member.MemberID, "through": feed.Items[0].CreatedAt}).AssertNoContent()
+	changed()
+	createTeam(t, peer, "Troy")
+	closedForPolicy(t, socket)
 }
