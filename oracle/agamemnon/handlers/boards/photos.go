@@ -117,7 +117,11 @@ func (cmd command) storePhotos(ctx context.Context, cardID string, commentID *st
 		if !slices.Contains(keep, upload.ID) {
 			return web.Errorf(400, "Remove unreferenced uploads.")
 		}
-		key := "photos/" + cardID + "/" + upload.ID
+		// The object is written under a fresh key, so its address changes when
+		// its bytes do and a CDN never answers a picture with the one it
+		// replaced. The photo id stays in the prefix for an operator looking for
+		// the file behind a card.
+		key := "photos/" + cardID + "/" + upload.ID + "-" + str.ULID()
 		if err := putMedia(ctx, key, upload.Data); err != nil {
 			return err
 		}

@@ -21,7 +21,7 @@ test('profile photos identify comment authors even without assignments, then fol
     type: 'comment.create',
     cardId,
     body: fromPlainText('Looks good.'),
-  }
+  } as const
   const forged = await apiPost(request, url, {
     data: { ...comment, memberId: memberId('peer') },
   })
