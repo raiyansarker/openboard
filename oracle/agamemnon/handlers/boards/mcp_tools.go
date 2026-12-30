@@ -1,0 +1,276 @@
+package boards
+
+import (
+	"context"
+	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
+	"strings"
+
+	"app/models"
+	"app/policies"
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/str"
+	"go.laravel.com/web"
+)
+
+// AgentResult separates the tool response from the activity shown to other viewers.
+type AgentResult struct {
+	Value  any
+	Action string
+	CardID string
+}
+
+type schema = map[string]any
+
+func toolObject(fields schema, required ...string) schema {
+	s := schema{"type": "object", "properties": fields, "additionalProperties": false}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
+}
+
+// AgentTools only advertises actions covered by this grant. Tool arguments
+// never include an actor or board selector.
+func AgentTools(write bool) []map[string]any {
+	var tools []schema
+	add := func(name, description string, input schema, read bool) {
+		tools = append(tools, schema{
+			"name": name, "description": description, "inputSchema": input,
+			"annotations": schema{"readOnlyHint": read, "openWorldHint": false},
+		})
+	}
+	id := schema{"type": "string", "pattern": "^[0-7][0-9a-hjkmnp-tv-zA-HJKMNP-TV-Z]{25}$"}
+	text := schema{"type": "string", "minLength": 1, "maxLength": 240}
+	flag := schema{"type": "boolean"}
+	nonnegative := schema{"type": "integer", "minimum": 0}
+	version := schema{"type": "integer", "minimum": 1}
+	add("read_board", "Read the authorized board, ordered lists and up to 50 card summaries. Continue with offset set to nextOffset.",
+		toolObject(schema{"offset": nonnegative}), true)
+	add("search_cards", "Search titles and descriptions for literal text on this board. Continue with offset set to nextOffset.",
+		toolObject(schema{"query": text, "offset": nonnegative}, "query"), true)
+	add("read_card", "Read a card including its version, description, assignee and checklist.",
+		toolObject(schema{"id": id}, "id"), true)
+	if !write {
+		return tools
+	}
+
+	label := toolObject(schema{
+		"name":  schema{"type": "string", "minLength": 1, "maxLength": 32},
+		"color": schema{"type": "string", "enum": labelColors},
+	}, "name", "color")
+	labels := schema{"type": "array", "maxItems": 6, "items": label}
+	item := toolObject(schema{"id": id, "text": text, "done": flag}, "text", "done")
+	checklist := schema{"type": "array", "maxItems": 50, "items": item}
+	due := schema{"type": []string{"string", "null"}, "format": "date"}
+	add("create_card", "Create a card in a list using the current board revision. Review the board before retrying.",
+		toolObject(schema{
+			"listId": id, "title": text, "revision": nonnegative, "labels": labels, "dueDate": due,
+		}, "listId", "title", "revision"), false)
+	add("update_card", "Patch a card at its current version. Labels and checklists replace entire arrays. "+
+		"Preserve checklist IDs and omit them for new items. Plain text replaces the entire description, except descriptions with photos.",
+		toolObject(schema{
+			"id": id, "version": version, "title": text, "description": schema{"type": "string", "maxLength": 8000},
+			"labels": labels, "completed": flag, "dueDate": due, "checklist": checklist,
+		}, "id", "version"), false)
+	add("move_card", "Move a card using the current board revision. Omit beforeId to append.",
+		toolObject(schema{"id": id, "listId": id, "beforeId": id, "revision": nonnegative}, "id", "listId", "revision"), false)
+	add("claim_card", "Assign an unassigned card to the approving member. Cannot reassign another person's work.",
+		toolObject(schema{"id": id, "version": version}, "id", "version"), false)
+	return tools
+}
+
+// RunAgentTool runs in the transaction that verified the grant. The member
+// supplied by that grant is independent of any browser cookies on the request.
+func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json.RawMessage, write bool) (AgentResult, error) {
+	board, err := db.SelectOne[Board](ctx, `SELECT b.*,m.id AS member_id,m.user_id AS viewer_id,m.role
+        FROM boards b JOIN memberships m ON m.organization_id=b.organization_id WHERE m.id=? AND b.id=?`, memberID, boardID)
+	if err != nil {
+		return AgentResult{}, err
+	}
+	ctx = auth.WithUser(ctx, &models.User{ID: board.ViewerID})
+	if err = auth.Authorize(ctx, policies.ViewBoard(board.actor(), board.OrganizationID)); err != nil {
+		return AgentResult{}, err
+	}
+
+	var input object
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	if jsonv2.Unmarshal(args, &input) != nil || input == nil {
+		return AgentResult{}, web.Errorf(400, "Expected a JSON object.")
+	}
+	invalid := web.Errorf(400, "Invalid tool arguments.")
+	switch name {
+	case "read_board", "search_cards":
+		var query string
+		var offset int
+		if name == "search_cards" && (!input.read("query", &query) || strings.TrimSpace(query) == "" || !validTitle(query, 240)) {
+			return AgentResult{}, invalid
+		}
+		if !input.optional("offset", &offset) || offset < 0 || len(input) != 0 {
+			return AgentResult{}, invalid
+		}
+		return agentPage(ctx, board, query, offset)
+	case "read_card":
+		var id string
+		if !input.id("id", &id) || len(input) != 0 {
+			return AgentResult{}, invalid
+		}
+		card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", board.ID, id)
+		return AgentResult{Value: card, Action: "viewing", CardID: id}, err
+	}
+	if !write {
+		return AgentResult{}, web.Errorf(403, "This connection has read-only access.")
+	}
+	cmd, err := agentCommand(ctx, board, name, input)
+	if err != nil {
+		return AgentResult{}, err
+	}
+	updated, err := apply(ctx, board, cmd, nil)
+	if err != nil {
+		return AgentResult{}, err
+	}
+	card := updated.Change["card"].(Card)
+	action := "editing"
+	if name == "claim_card" || name == "move_card" {
+		action = "coordinating"
+	}
+	return AgentResult{Value: map[string]any{"card": card, "revision": updated.Board.Revision}, Action: action, CardID: card.ID}, nil
+}
+
+func agentPage(ctx context.Context, board Board, query string, offset int) (AgentResult, error) {
+	lists, err := listsFor(ctx, board.ID)
+	if err != nil {
+		return AgentResult{}, err
+	}
+	type summary struct {
+		ID         string  `json:"id"`
+		ListID     string  `json:"listId"`
+		Title      string  `json:"title"`
+		Version    int64   `json:"version"`
+		Completed  bool    `json:"completed"`
+		AssigneeID *string `json:"assigneeId"`
+		DueDate    *string `json:"dueDate"`
+	}
+	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.due_date
+        FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.board_id=?
+        AND (?='' OR instr(lower(c.title),lower(?))>0 OR instr(lower(c.description),lower(?))>0)
+        ORDER BY l.position,c.position LIMIT 51 OFFSET ?`, board.ID, query, query, query, offset)
+	if err != nil {
+		return AgentResult{}, err
+	}
+	page := map[string]any{"board": board, "lists": lists, "cards": cards}
+	if len(cards) > 50 {
+		page["cards"] = cards[:50]
+		page["nextOffset"] = offset + 50
+	}
+	return AgentResult{Value: page, Action: "viewing"}, nil
+}
+
+func agentCommand(ctx context.Context, board Board, name string, input object) (command, error) {
+	var cmd command
+	invalid := web.Errorf(400, "Invalid tool arguments.")
+	switch name {
+	case "create_card", "move_card":
+		// Moves do not increment card versions. The board revision also
+		// protects against a second create if the first reply is lost.
+		var rev int64
+		if _, supplied := input["type"]; supplied || !input.read("revision", &rev) {
+			return command{}, invalid
+		}
+		if rev != board.Revision {
+			return command{}, web.Errorf(409, "Review the latest board revision before retrying.")
+		}
+		if name == "move_card" {
+			input["type"] = jsontext.Value(`"card.move"`)
+			if raw, ok := input["beforeId"]; ok && raw.Kind() != '"' {
+				return command{}, invalid
+			} else if !ok {
+				input["beforeId"] = jsontext.Value("null")
+			}
+		} else {
+			input["type"] = jsontext.Value(`"card.create"`)
+		}
+		if !cmd.parse(input) {
+			return command{}, invalid
+		}
+		for k := range cmd.Fields {
+			if k != "labels" && k != "dueDate" {
+				return command{}, invalid
+			}
+		}
+	case "update_card", "claim_card":
+		cmd.Type = "card.update"
+		if !input.id("id", &cmd.ID) || !input.read("version", &cmd.Version) || cmd.Version < 1 {
+			return command{}, invalid
+		}
+		if name == "claim_card" {
+			if len(input) != 0 {
+				return command{}, invalid
+			}
+			free, err := db.SelectOne[bool](ctx, "SELECT assignee_id IS NULL FROM cards WHERE board_id=? AND id=?", board.ID, cmd.ID)
+			if err != nil {
+				return command{}, err
+			}
+			if !free {
+				return command{}, web.Errorf(409, "This card is already assigned.")
+			}
+			input["assigneeId"], _ = json.Marshal(board.MemberID)
+		} else if err := agentPatch(ctx, board.ID, cmd.ID, input); err != nil {
+			return command{}, err
+		}
+		cmd.Fields = input
+	default:
+		return command{}, web.Errorf(400, "Unknown board tool.")
+	}
+	return cmd, nil
+}
+
+func agentPatch(ctx context.Context, boardID, cardID string, fields object) error {
+	invalid := web.Errorf(400, "Invalid card fields.")
+	if len(fields) == 0 {
+		return invalid
+	}
+	for key, data := range fields {
+		switch key {
+		case "title", "completed", "labels", "dueDate":
+		case "description":
+			if data.Kind() != '"' {
+				return invalid
+			}
+			// The ordinary editor can remove attachments by replacing the document.
+			// A plain-text tool cannot represent or safely retain embedded photos.
+			card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", boardID, cardID)
+			if err != nil {
+				return err
+			}
+			if card.DescriptionDoc != nil && len(card.DescriptionDoc.V.photoIDs()) != 0 {
+				return web.Errorf(409, "Edit descriptions with photos in OpenBoard.")
+			}
+		case "checklist":
+			var rows []object
+			if data.Kind() != '[' || jsonv2.Unmarshal(data, &rows) != nil || len(rows) > 50 {
+				return invalid
+			}
+			for _, row := range rows {
+				if row == nil {
+					return invalid
+				}
+				if _, ok := row["id"]; !ok {
+					row["id"], _ = json.Marshal(str.ULID())
+				}
+			}
+			encoded, err := jsonv2.Marshal(rows)
+			if err != nil {
+				return err
+			}
+			fields[key] = encoded
+		default:
+			return invalid
+		}
+	}
+	return nil
+}
