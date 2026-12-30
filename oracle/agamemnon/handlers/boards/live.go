@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -45,12 +46,16 @@ func Live(r *web.Request) *web.Response {
 
 	actor := liveSession{board: id, user: models.CurrentUser(r), session: r.Session().ID(), member: workspace.Active(r)}
 	hub := services.From(r).Live
-	// The socket library accepts only the origin that served the page. When
-	// the app is served from its own origin, as a dev server is, that origin
-	// is this one, and it has to be allowed explicitly.
+	// The socket library accepts only the origin that served the page, and it
+	// matches a pattern against the request's host, not against a URL. The app
+	// runs on its own origin in development, so name that host here.
 	options := &websocket.AcceptOptions{}
 	if frontend := services.From(r).Frontend; frontend != "" {
-		options.OriginPatterns = []string{frontend}
+		if parsed, err := url.Parse(frontend); err == nil && parsed.Host != "" {
+			options.OriginPatterns = []string{parsed.Host}
+		} else {
+			options.OriginPatterns = []string{frontend}
+		}
 	}
 	return web.WrapHandler(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		// The default policy accepts only a matching browser origin.
