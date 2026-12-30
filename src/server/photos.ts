@@ -4,6 +4,8 @@ import { drizzle } from 'drizzle-orm/d1'
 import { boardCovers, boards, cards, photos } from '../db/schema'
 import { id } from '../domain/commands'
 import { type PhotoUpload, photoPath } from '../domain/rich-text'
+import { signedIn } from './auth'
+import { guestScope } from './guest-scope'
 import { canAccessBoard } from './scope'
 import { json } from './uploads'
 
@@ -136,26 +138,29 @@ export async function readCover(request: Request, boardId: string) {
   return new Response(cover.data as ArrayBuffer, { headers })
 }
 
-export async function publicMedia(key: string, file: string) {
+export async function publicMedia(key: string, file: string, guestRequest?: Request) {
   const missing = () =>
     new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
   if (!id.safeParse(key).success || (file !== 'cover' && !id.safeParse(file).success))
     return missing()
   const db = drizzle(env.DB)
+  const visibility = guestRequest
+    ? guestScope(key, (await signedIn(guestRequest, env))?.user)
+    : eq(boards.publicId, key)
   const image =
     file === 'cover'
       ? await db
           .select({ data: boardCovers.data, mime: boardCovers.mime })
           .from(boards)
           .innerJoin(boardCovers, eq(boardCovers.boardId, boards.id))
-          .where(eq(boards.publicId, key))
+          .where(visibility)
           .get()
       : await db
           .select({ data: photos.data, mime: photos.mime })
           .from(boards)
           .innerJoin(cards, eq(cards.boardId, boards.id))
           .innerJoin(photos, eq(photos.cardId, cards.id))
-          .where(and(eq(boards.publicId, key), eq(photos.id, file)))
+          .where(and(visibility, eq(photos.id, file)))
           .get()
   if (!image) return missing()
   return new Response(image.data as ArrayBuffer, {
