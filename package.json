@@ -1,5 +1,5 @@
 {
-  "name": "openboard",
+  "name": "oracle",
   "version": "0.1.0",
   "private": true,
   "description": "A real-time Kanban board for Cloudflare Workers",

@@ -1,0 +1,96 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #f3f3f0;
+  color: #252523;
+  font: 15px/1.45 system-ui;
+}
+main {
+  max-width: 1440px;
+  margin: auto;
+  padding: clamp(16px, 3vw, 44px);
+  overflow-wrap: anywhere;
+}
+header,
+form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+header {
+  margin-bottom: 42px;
+}
+strong {
+  margin-right: auto;
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+h1 {
+  letter-spacing: -0.045em;
+}
+h2 {
+  font-size: 16px;
+  margin: 0 0 16px;
+}
+button,
+input {
+  border: 1px solid #dfdfda;
+  border-radius: 10px;
+  padding: 10px;
+  font: inherit;
+  background: white;
+  color: inherit;
+}
+input {
+  min-width: 0;
+  flex: 1;
+}
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+button:hover {
+  border-color: #6850ba;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+form {
+  max-width: 440px;
+}
+form button {
+  background: #343432;
+  color: white;
+}
+.login {
+  margin: 10vh auto;
+  max-width: 350px;
+}
+.login form {
+  flex-direction: column;
+  align-items: stretch;
+}
+.grid {
+  display: grid;
+  gap: 16px;
+  margin-top: 26px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+.grid > button,
+article {
+  text-align: left;
+  padding: 16px;
+  background: white;
+  border-radius: 14px;
+  box-shadow: 0 2px 6px #2525230a;
+}
+article {
+  margin-bottom: 8px;
+  white-space: pre-wrap;
+}
+[role="alert"] {
+  color: #b73444;
+}

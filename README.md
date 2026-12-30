@@ -1,3 +1,11 @@
+# Oracle
+
+OpenBoard’s rewrite pairs **Agamemnon**, the Laravel Go API, with **Odysseus**, the TanStack Start frontend. See the [setup guide](apps/README.md) to run both apps.
+
+---
+
+The following documentation covers the original Worker application.
+
 <div align="center">
 
 <img src="public/favicon.svg" alt="" width="72" height="72">
