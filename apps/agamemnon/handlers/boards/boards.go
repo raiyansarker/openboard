@@ -12,8 +12,8 @@ import (
 
 	"app/models"
 	"app/workspace"
-	"github.com/google/uuid"
 	"go.laravel.com/db"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
 
@@ -205,7 +205,7 @@ func Show(r *web.Request) *web.Response {
 	})
 	return result(snapshot, err)
 }
-func validID(id string) bool { return len(id) == 36 && uuid.Validate(id) == nil }
+func validID(id string) bool { return routing.ULID(id) }
 
 func result(data any, err error) *web.Response {
 	var missing *db.NotFoundError

@@ -33,14 +33,7 @@ func Members(r *web.Request) *web.Response {
 	return web.JSON(people)
 }
 
-// Serialize roster changes per organization. Re-read roles *after* acquiring
-// the lock so two owners cannot remove each other based on stale snapshots.
-func lockTeam(ctx context.Context, org string) error {
-	_, err := db.SelectOne[string](ctx, "SELECT id FROM organizations WHERE id=? FOR UPDATE", org)
-	return err
-}
-
-func actorFor(ctx context.Context, org string, user int64) (models.Membership, error) {
+func actorFor(ctx context.Context, org string, user string) (models.Membership, error) {
 	return db.SelectOne[models.Membership](ctx, `SELECT id,role FROM memberships
 		WHERE organization_id=? AND user_id=?`, org, user)
 }
@@ -49,9 +42,8 @@ func changeTeam(r *web.Request, change func(context.Context, string, models.Memb
 	org := r.PathValue("organization")
 	user := models.CurrentUser(r).ID
 	err := db.Transaction(r, func(ctx context.Context) error {
-		if err := lockTeam(ctx, org); err != nil {
-			return err
-		}
+		// The SQLite driver begins an immediate transaction. Read the
+		// current role only after we have acquired the write lock.
 		actor, err := actorFor(ctx, org, user)
 		if err != nil {
 			return err

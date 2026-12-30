@@ -12,7 +12,7 @@ import (
 type liveSession struct {
 	board      string
 	session    string
-	user       int64
+	user       string
 	lifetime   time.Duration
 	connection string
 }

@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/routing"
+	"go.laravel.com/str"
 	"go.laravel.com/web"
 )
 
@@ -49,7 +50,7 @@ func Redirect(r *web.Request) *web.Response {
 // Only return to a known application resource, never a URL supplied by a provider.
 func localPath(path string) string {
 	for _, prefix := range []string{"/invitations/", "/organizations/", "/b/"} {
-		if id, ok := strings.CutPrefix(path, prefix); ok && routing.UUID(id) {
+		if id, ok := strings.CutPrefix(path, prefix); ok && routing.ULID(id) {
 			return prefix + strings.ToLower(id)
 		}
 	}
@@ -75,7 +76,7 @@ func Callback(r *web.Request) *web.Response {
 	err = db.Transaction(r, func(ctx context.Context) error {
 		var err error
 		user, err = db.SelectOne[models.User](ctx, `SELECT u.* FROM users u JOIN accounts a ON a.user_id=u.id
- WHERE a.provider=? AND a.subject=? FOR UPDATE OF u`, string(provider), profile.ID)
+ WHERE a.provider=? AND a.subject=?`, string(provider), profile.ID)
 		var missing *db.NotFoundError
 		if err == nil {
 			if user.Email == email && user.EmailVerifiedAt != nil {
@@ -84,7 +85,7 @@ func Callback(r *web.Request) *web.Response {
 			// Invitations belong to the provider's current verified email. Sessions
 			// established with an old email must not inherit the new inbox.
 			user, err = db.SelectOne[models.User](ctx, `UPDATE users
-				SET email=?,email_verified_at=now(),updated_at=now() WHERE id=? RETURNING *`, email, user.ID)
+				SET email=?,email_verified_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *`, email, user.ID)
 			if err != nil {
 				return err
 			}
@@ -95,12 +96,12 @@ func Callback(r *web.Request) *web.Response {
 			return err
 		}
 		// An email match alone must never grant access to an existing account.
-		user, err = db.SelectOne[models.User](ctx, `INSERT INTO users(name,email,password,email_verified_at,created_at,updated_at)
- VALUES (?,?,'',now(),now(),now()) ON CONFLICT(email) DO NOTHING RETURNING *`, cmp.Or(profile.Name, profile.Nickname, email), email)
+		user, err = db.SelectOne[models.User](ctx, `INSERT INTO users(id,name,email,password,email_verified_at,created_at,updated_at)
+ VALUES (?,?,?,'',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(email) DO NOTHING RETURNING *`, str.ULID(), cmp.Or(profile.Name, profile.Nickname, email), email)
 		if err != nil {
 			return err
 		}
-		_, err = db.Exec(ctx, "INSERT INTO accounts(provider,subject,user_id) VALUES (?,?,?)", string(provider), profile.ID, user.ID)
+		_, err = db.Exec(ctx, "INSERT INTO accounts(id,provider,subject,user_id) VALUES (?,?,?,?)", str.ULID(), string(provider), profile.ID, user.ID)
 		return err
 	})
 	var missing *db.NotFoundError
