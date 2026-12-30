@@ -15,8 +15,8 @@ board requires a separate authorization.
 ## Scope and activity
 
 - `board:read` offers `read_board`, `search_cards`, `read_card` and `find_available_work`.
-  The last tool lists open, unassigned cards in board order. It does not
-  check dependencies or reserve a task.
+  The last tool lists open, unassigned cards without active blockers in
+  board order. It does not reserve a task.
   Board and search pages have up to 50 cards. Use the returned nextOffset
   as the next call's offset.
 - Request `board:read board:write` to offer edits. The user can still grant
@@ -35,6 +35,13 @@ board requires a separate authorization.
   response, check the discussion before posting again. Board members see
   the author and agent label. Shared readers see the author and a generic AI
   label. Comments remain visible after disconnection.
+- With both edit and comment access, `report_blocker` takes `id`, `blockerId`,
+  `revision`, `reason` and `resolver`. Both cards must be open on this board.
+  The report links the prerequisite in the discussion. Board and search
+  summaries include active prerequisite IDs in `blockedBy`. A blocked card
+  cannot be claimed through MCP. Completing its prerequisite releases that
+  dependency and reopening it restores the dependency. Deleting the report
+  removes the link. Duplicate and circular reports are rejected.
 - A successful board tool call shows the latest activity for that connection
   for 12 seconds. Human avatar counts stay independent. Each initialized session
   has its own indicator, even under the same approval. Discovery, tool listing and ping do not access

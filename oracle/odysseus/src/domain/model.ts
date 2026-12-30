@@ -276,6 +276,7 @@ export type Reaction = {
 
 export type CardComment = {
   agent?: string
+  blockerId?: string
   id: string
   cardId: string
   author: string

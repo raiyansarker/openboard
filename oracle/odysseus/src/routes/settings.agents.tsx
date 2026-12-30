@@ -19,6 +19,7 @@ const actions = {
   claim_card: 'claimed',
   post_comment: 'commented on',
   post_handoff: 'posted a handoff on',
+  report_blocker: 'reported a blocker on',
 }
 
 function ConnectedAgents() {

@@ -115,6 +115,12 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
                 </span>
               </label>
             )}
+            {write && comment && (
+              <p className="mt-2 text-[13px] text-muted">
+                With both permissions, the agent can link blockers. Blocked tasks stay out of
+                available work until their prerequisites are complete.
+              </p>
+            )}
             <p className="my-4 text-[13px] text-muted">
               Other members can see when this agent works on your behalf, even while you’re offline.
               Revoke access in Settings under Connected agents.

@@ -96,7 +96,8 @@ const timestamp = new Intl.DateTimeFormat('en-US', {
 })
 
 function Comment({ comment, replies = [] }: { comment: CardComment; replies?: CardComment[] }) {
-  const { submit, board, roster, viewer } = useWorkspace()
+  const { submit, board, roster, viewer, cards } = useWorkspace()
+  const prerequisite = comment.blockerId && cards.find((card) => card.id === comment.blockerId)
   const { busy, run, error } = useOperation()
   const [confirm, setConfirm] = useState(false)
   const [replying, setReplying] = useState(false)
@@ -148,6 +149,18 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
           )}
         </header>
         <div className="mt-0.5">
+          {prerequisite && (
+            <a
+              href={`/b/${board.id}?card=${prerequisite.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mb-1 block text-xs font-semibold text-accent underline underline-offset-2 wrap-anywhere"
+            >
+              {prerequisite.completed ? 'Completed prerequisite' : 'Open prerequisite'} ·{' '}
+              {prerequisite.title}
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
           <RichContent
             value={comment.body}
             viewerId={viewer.id}

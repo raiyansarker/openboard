@@ -402,3 +402,61 @@ test('comment-only approval publishes attributed handoffs without editing or not
     await agent.dispose()
   }
 })
+
+test('a linked blocker follows its prerequisite and controls available work', async ({
+  initial,
+  page,
+  change,
+}) => {
+  const createTask = async (title: string) => {
+    const event = await change({
+      type: 'card.create',
+      listId: required(initial.lists[0]).id,
+      title,
+    })
+    if (event.change.kind !== 'card.put') throw new Error('Missing card')
+    return event.change.card
+  }
+  const task = await createTask('Publish')
+  const dependency = await createTask('Review')
+  const agent = await request.newContext({ baseURL: apiURL })
+  const approval = await page.context().newPage()
+  try {
+    const { call } = await connect(agent, approval, initial.board.id, true, 'Planner', true)
+    const read = async (name: string) =>
+      JSON.parse((await (await call(name)).json()).result.content[0].text)
+    const { board } = await read('read_board')
+    await page.goto('/b/' + board.id)
+    const report = await call('report_blocker', {
+      id: task.id,
+      blockerId: dependency.id,
+      revision: board.revision,
+      reason: 'Review required',
+      resolver: 'Editor',
+    })
+    expect((await report.json()).result.isError).toBeFalsy()
+    expect((await read('find_available_work')).cards).toEqual([
+      expect.objectContaining({ id: dependency.id }),
+    ])
+    expect((await read('read_board')).cards).toContainEqual(
+      expect.objectContaining({ id: task.id, blockedBy: [dependency.id] }),
+    )
+    await page.getByRole('button', { name: 'Open 1 comment on Publish' }).click()
+    const link = page.getByRole('link', { name: /prerequisite · Review/ })
+    await expect(link).toHaveAttribute('href', '/b/' + board.id + '?card=' + dependency.id)
+    await expect(link).toContainText('Open prerequisite')
+    await change({
+      type: 'card.update',
+      id: dependency.id,
+      version: dependency.version,
+      fields: { completed: true },
+    })
+    await expect(link).toContainText('Completed prerequisite')
+    expect((await read('find_available_work')).cards).toEqual([
+      expect.objectContaining({ id: task.id }),
+    ])
+  } finally {
+    await approval.close()
+    await agent.dispose()
+  }
+})

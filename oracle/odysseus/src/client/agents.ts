@@ -15,7 +15,14 @@ type AgentChange = {
   title: string
   revision: number
   client: string
-  tool: 'create_card' | 'update_card' | 'move_card' | 'claim_card' | 'post_comment' | 'post_handoff'
+  tool:
+    | 'create_card'
+    | 'update_card'
+    | 'move_card'
+    | 'claim_card'
+    | 'post_comment'
+    | 'post_handoff'
+    | 'report_blocker'
   card: string | null
   createdAt: number
 }
