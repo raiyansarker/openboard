@@ -389,3 +389,85 @@
   white-space: pre-wrap;
   cursor: grabbing;
 }
+.lane-title {
+  gap: 2px;
+  padding: 10px 8px 10px 14px;
+}
+.list-settings {
+  display: grid;
+  place-items: center;
+  padding: 7px;
+}
+.edit-form,
+.edit-form label,
+.edit-field {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  font-size: 14px;
+}
+.edit-form {
+  gap: 16px;
+  margin: 0;
+  max-width: none;
+}
+.edit-form label,
+.edit-field {
+  gap: 5px;
+  font-weight: 600;
+  min-width: 0;
+}
+.edit-form :is(input, select, textarea),
+.edit-field :is(input, select) {
+  width: 100%;
+  font-weight: 400;
+  min-width: 0;
+}
+.edit-form fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.edit-form legend {
+  padding: 0;
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.edit-form .toolbar {
+  margin: 4px 0 0;
+  gap: 6px;
+  border-top: 1px solid #ecece9;
+  padding-top: 16px;
+}
+.edit-form .toolbar .remove {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-right: auto;
+}
+.icon-select {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.list-dialog .swatches {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 8px;
+}
+.list-dialog .swatches button {
+  height: auto;
+  aspect-ratio: 1;
+  width: 100%;
+  max-width: 36px;
+}
+.list-dialog .swatches button:nth-child(-n + 16) {
+  color: #252523;
+}
+@media (pointer: coarse) {
+  .list-settings {
+    min-height: 40px;
+    min-width: 40px;
+  }
+}

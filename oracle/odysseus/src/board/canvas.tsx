@@ -4,6 +4,7 @@ import type { Snapshot } from '../api'
 import type { Submit } from '../board-events'
 import { CardComposer } from './composer'
 import { Edit } from './icons'
+import { ListSettings } from './list-settings'
 import { AddList } from './list-form'
 import { DragBoard, DraggableCard, DraggableList, ListEnd } from './drag'
 import { useMovement } from './movement'
@@ -69,7 +70,15 @@ export function BoardTitle({ title, submit }: { title: string; submit: Submit })
   )
 }
 
-export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
+export function Canvas({
+  view,
+  submit,
+  canManage,
+}: {
+  view: Snapshot
+  submit: Submit
+  canManage: boolean
+}) {
   const actions = useMovement(view, submit)
   const groups = new Map<string, Snapshot['cards']>()
   for (const card of view.cards) {
@@ -95,7 +104,20 @@ export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
         {view.lists.map((list) => {
           const cards = groups.get(list.id) ?? []
           return (
-            <DraggableList key={list.id} list={list} count={cards.length} actions={actions}>
+            <DraggableList
+              key={list.id}
+              list={list}
+              count={cards.length}
+              actions={actions}
+              settings={
+                <ListSettings
+                  list={list}
+                  count={cards.length}
+                  submit={submit}
+                  canDelete={canManage}
+                />
+              }
+            >
               {cards.map((card) => (
                 <DraggableCard key={card.id} card={card} actions={actions} />
               ))}

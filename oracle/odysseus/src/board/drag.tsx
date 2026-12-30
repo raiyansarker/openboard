@@ -122,11 +122,13 @@ export function DragBoard({
 export function DraggableList({
   list,
   count,
+  settings,
   actions,
   children,
 }: {
   list: BoardList
   count: number
+  settings: ReactNode
   actions: Movement
   children: ReactNode
 }) {
@@ -153,6 +155,7 @@ export function DraggableList({
           <span className="lane-count">{count}</span>
         </div>
         <MoveButton item={list} actions={actions} />
+        {settings}
       </div>
       <div className="lane-cards">{children}</div>
     </section>

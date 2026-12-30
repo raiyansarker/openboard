@@ -46,7 +46,11 @@ function Board({ id }: { id: string }) {
             <BoardTitle title={view.board.title} submit={submit} />
             <Presence people={people} status={status} self={access?.memberId} />
           </div>
-          <Canvas view={view} submit={submit} />
+          <Canvas
+            view={view}
+            submit={submit}
+            canManage={(access?.role ?? view.access.role) !== 'member'}
+          />
         </>
       )}
     </main>
