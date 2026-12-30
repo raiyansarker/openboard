@@ -43,6 +43,15 @@ function Directory() {
         <>
           <div className="toolbar">
             <h1>{active?.name ?? 'Create your first organization'}</h1>
+            {active && (
+              <Link
+                className="nav-button"
+                to="/organizations/$organizationId"
+                params={{ organizationId: active.id }}
+              >
+                People
+              </Link>
+            )}
             {teams.data.length > 1 && (
               <select
                 aria-label="Active organization"

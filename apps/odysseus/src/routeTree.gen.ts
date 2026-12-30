@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BBoardIdRouteImport } from './routes/b.$boardId'
 import { Route as InvitationsInvitationIdRouteImport } from './routes/invitations.$invitationId'
+import { Route as OrganizationsOrganizationIdRouteImport } from './routes/organizations.$organizationId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,35 +29,58 @@ const InvitationsInvitationIdRoute = InvitationsInvitationIdRouteImport.update({
   path: '/invitations/$invitationId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrganizationsOrganizationIdRoute =
+  OrganizationsOrganizationIdRouteImport.update({
+    id: '/organizations/$organizationId',
+    path: '/organizations/$organizationId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
+  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
+  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/b/$boardId': typeof BBoardIdRoute
   '/invitations/$invitationId': typeof InvitationsInvitationIdRoute
+  '/organizations/$organizationId': typeof OrganizationsOrganizationIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/b/$boardId' | '/invitations/$invitationId'
+  fullPaths:
+    | '/'
+    | '/b/$boardId'
+    | '/invitations/$invitationId'
+    | '/organizations/$organizationId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/b/$boardId' | '/invitations/$invitationId'
-  id: '__root__' | '/' | '/b/$boardId' | '/invitations/$invitationId'
+  to:
+    | '/'
+    | '/b/$boardId'
+    | '/invitations/$invitationId'
+    | '/organizations/$organizationId'
+  id:
+    | '__root__'
+    | '/'
+    | '/b/$boardId'
+    | '/invitations/$invitationId'
+    | '/organizations/$organizationId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BBoardIdRoute: typeof BBoardIdRoute
   InvitationsInvitationIdRoute: typeof InvitationsInvitationIdRoute
+  OrganizationsOrganizationIdRoute: typeof OrganizationsOrganizationIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -82,6 +106,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InvitationsInvitationIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/organizations/$organizationId': {
+      id: '/organizations/$organizationId'
+      path: '/organizations/$organizationId'
+      fullPath: '/organizations/$organizationId'
+      preLoaderRoute: typeof OrganizationsOrganizationIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -89,6 +120,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BBoardIdRoute: BBoardIdRoute,
   InvitationsInvitationIdRoute: InvitationsInvitationIdRoute,
+  OrganizationsOrganizationIdRoute: OrganizationsOrganizationIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
