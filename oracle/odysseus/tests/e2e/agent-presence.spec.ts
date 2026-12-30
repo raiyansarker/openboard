@@ -8,6 +8,7 @@ async function connect(
   boardId: string,
   write: boolean,
   clientName: string,
+  comment = false,
 ) {
   const redirect = 'http://127.0.0.1:12345/callback'
   const registration = await agent.post('/oauth/register', {
@@ -25,16 +26,27 @@ async function connect(
     ...common,
     response_type: 'code',
     state: crypto.randomUUID(),
-    scope: 'board:read board:write',
+    scope: 'board:read board:write board:comment',
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
   })
   await approval.route(redirect + '**', (route) => route.fulfill({ body: 'Connected' }))
   await approval.goto('/agents/authorize?' + query)
   await approval.getByRole('combobox').selectOption(boardId)
-  await expect(approval.getByRole('checkbox')).not.toBeChecked()
-  if (write) await approval.getByRole('checkbox').check()
-  await approval.getByRole('button', { name: write ? 'Allow edits' : 'Allow read access' }).click()
+  const editBox = approval.getByRole('checkbox', { name: /Create, edit/ })
+  const commentBox = approval.getByRole('checkbox', { name: /Post comments/ })
+  await expect(editBox).not.toBeChecked()
+  await expect(commentBox).not.toBeChecked()
+  if (write) await editBox.check()
+  if (comment) await commentBox.check()
+  const label = comment
+    ? write
+      ? 'Allow edits and comments'
+      : 'Allow comments'
+    : write
+      ? 'Allow edits'
+      : 'Allow read access'
+  await approval.getByRole('button', { name: label }).click()
   await approval.waitForURL(redirect + '**')
   const callback = new URL(approval.url()).searchParams
   expect(callback.get('state')).toBe(query.get('state'))
@@ -48,7 +60,9 @@ async function connect(
   })
   expect(token.status()).toBe(200)
   const credentials = await token.json()
-  expect(credentials.scope).toBe(write ? 'board:read board:write' : 'board:read')
+  expect(credentials.scope).toBe(
+    ['board:read', write && 'board:write', comment && 'board:comment'].filter(Boolean).join(' '),
+  )
 
   const headers = {
     Accept: 'application/json, text/event-stream',
@@ -307,6 +321,84 @@ test('approval excludes other boards that the same member can edit', async ({
     expect((await snapshot()).board.revision).toBe(initial.board.revision)
   } finally {
     await apiPost(page.request, path, { data: { type: 'board.delete' } })
+    await agent.dispose()
+  }
+})
+
+test('comment-only approval publishes attributed handoffs without editing or notifying', async ({
+  initial,
+  page,
+  browser,
+  change,
+  snapshot,
+}) => {
+  const created = await change({
+    type: 'card.create',
+    listId: required(initial.lists[0]).id,
+    title: 'Release notes',
+  })
+  if (created.change.kind !== 'card.put') throw new Error('Missing card')
+  const card = created.change.card
+  const approval = await page.context().newPage()
+  const peer = await browser.newPage({ storageState: state('peer') })
+  const agent = await request.newContext({ baseURL: apiURL })
+  try {
+    const { call } = await connect(agent, approval, initial.board.id, false, 'Reviewer', true)
+    const board = '/b/' + initial.board.id
+    await peer.goto(board)
+    const edit = await call('update_card', {
+      id: card.id,
+      version: card.version,
+      title: 'Unexpected',
+    })
+    expect((await edit.json()).result.isError).toBe(true)
+    const comment = await call('post_comment', {
+      id: card.id,
+      revision: created.board.revision,
+      text: 'Review ready',
+    })
+    const saved = JSON.parse((await comment.json()).result.content[0].text)
+    const fields = {
+      id: card.id,
+      revision: saved.revision,
+      completed: 'Checked the release notes',
+      verification: 'Preview passed',
+      risks: 'Pending translation',
+      nextOwner: 'Reviewer on duty',
+      nextStep: 'Review the copy',
+    }
+    const handoff = await call('post_handoff', fields)
+    expect((await handoff.json()).result.isError).toBeFalsy()
+    const retry = await call('post_handoff', fields)
+    expect((await retry.json()).result.isError).toBe(true)
+    await peer.getByRole('button', { name: 'Open 2 comments on Release notes' }).click()
+    const feed = peer.getByRole('region', { name: 'Discussion' })
+    await expect(feed.getByText('AI via Reviewer')).toHaveCount(2)
+    await expect(feed.getByText('Review ready')).toBeVisible()
+    await expect(feed.getByText('Next step — Review the copy')).toBeVisible()
+    await approval.goto('/settings/agents')
+    const row = approval
+      .getByRole('listitem')
+      .filter({ has: approval.getByRole('button', { name: 'Disconnect' }) })
+      .filter({ hasText: initial.board.title })
+    await expect(row).toContainText('Read, comment')
+    await row.getByRole('button', { name: 'Disconnect' }).click()
+    await approval.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
+    await expect(approval.getByText('Agent access revoked.')).toBeVisible()
+    await peer.reload()
+    await expect(feed.getByText('AI via Reviewer')).toHaveCount(2)
+    expect((await call('post_handoff', fields)).status()).toBe(401)
+    expect((await snapshot()).cards).toEqual([
+      expect.objectContaining({
+        title: card.title,
+        version: card.version,
+        assigneeId: null,
+        commentCount: 2,
+      }),
+    ])
+  } finally {
+    await approval.close()
+    await peer.close()
     await agent.dispose()
   }
 })
