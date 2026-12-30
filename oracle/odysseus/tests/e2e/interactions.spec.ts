@@ -71,6 +71,29 @@ test('list actions and nested pickers work with the keyboard and preserve unrela
   await expect(button(page, 'First card')).toBeFocused()
 })
 
+test('cards stay aligned with their column throughout a drag', async ({
+  page,
+  initial,
+  change,
+}) => {
+  const first = required(initial.lists[0])
+  await change({ type: 'card.create', title: 'Move with the heading', listId: first.id })
+  await page.goto(`/b/${initial.board.id}`)
+  await page.locator('[data-status=live]').waitFor({ state: 'attached' })
+  const column = page.locator(`[data-list-id="${first.id}"]`)
+  const start = required((await column.boundingBox()) ?? undefined)
+  await page.mouse.move(start.x + 50, start.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(start.x + start.width + 50, start.y + 20, { steps: 14 })
+  await expect(column).toHaveAttribute('data-lifted', 'true')
+  const offset = await column.locator('[data-card-id]').evaluate((card) => {
+    const heading = card.closest('section')!.querySelector('header')!
+    return card.getBoundingClientRect().left - heading.getBoundingClientRect().left
+  })
+  expect(Math.abs(offset)).toBeLessThan(1)
+  await page.mouse.up()
+})
+
 test('dragging a heading reorders the whole column, and Escape cancels without a write', async ({
   page,
   browser,

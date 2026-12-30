@@ -410,6 +410,7 @@ function Column({
   const {
     listeners,
     setActivatorNodeRef,
+    node,
     setNodeRef,
     transform,
     transition,
@@ -420,8 +421,24 @@ function Column({
     id: list.id,
     data: { kind: 'list', title: list.title, destination: `Column ${list.title}` },
     disabled: disabled || !sortable,
-    transition: reduceMotion ? null : { duration: 200, easing: `cubic-bezier(${glide.ease})` },
+    transition: reduceMotion ? null : { duration: 140, easing: `cubic-bezier(${glide.ease})` },
   })
+
+  // Animate only the vertical lift. Sorting owns the horizontal transform,
+  // and moving the section in the DOM can interrupt a CSS transition on drop.
+  const lifted = useRef(false)
+  useLayoutEffect(() => {
+    if (lifted.current === isDragging) return
+    lifted.current = isDragging
+    if (reduceMotion) return
+    const animation = node.current?.animate([{ translate: '0 0' }, { translate: '0 -3px' }], {
+      direction: isDragging ? 'normal' : 'reverse',
+      duration: 130,
+      easing: 'ease-out',
+      fill: isDragging ? 'forwards' : 'none',
+    })
+    return () => animation?.cancel()
+  }, [isDragging, node, reduceMotion])
 
   // Moving the real column beyond the last slot would grow scrollWidth
   // on every frame of edge scrolling. Bound it to the existing columns.
@@ -447,10 +464,8 @@ function Column({
       className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-80 sm:flex-[1_0_clamp(16rem,calc(25%_-_3rem),18.5rem)] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing data-[lifted=true]:rounded-2xl data-[lifted=true]:shadow-[0_28px_60px_-26px_rgba(37,37,35,0.55)] data-[lifted=true]:ring-1 data-[lifted=true]:ring-ink/10"
       style={{
         ...listStyle(list),
-        transform: transform
-          ? `translate3d(${offset},0,0)${isDragging ? ' scale(1.02)' : ''}`
-          : undefined,
-        transition,
+        transform: transform ? `translate3d(${offset},0,0)` : undefined,
+        transition: transform ? transition : undefined,
         willChange: transform ? 'transform' : undefined,
       }}
     >
@@ -502,9 +517,10 @@ function Column({
         <ListMenu list={list} add={add} move={move} disabled={disabled} />
       </header>
       <CardStack list={list}>
-        {items.map((card) => (
+        {items.map((card, index) => (
           <CardTile
             key={card.id}
+            index={index}
             card={card}
             list={list}
             disabled={disabled}
@@ -515,7 +531,11 @@ function Column({
         {composing ? (
           <CardComposer listId={list.id} close={() => setComposing(false)} />
         ) : (
-          <motion.div layout="position" className="relative min-h-12 flex-1">
+          <motion.div
+            layout="position"
+            layoutDependency={items.length}
+            className="relative min-h-12 flex-1"
+          >
             <button
               type="button"
               className={twMerge(
@@ -552,12 +572,14 @@ function CardStack({ list, children }: { list: BoardList; children: ReactNode })
 
 function CardTile({
   card,
+  index,
   list,
   disabled,
   landed,
   navigate,
 }: {
   card: Card
+  index: number
   list: BoardList
   disabled: boolean
   landed: boolean
@@ -593,9 +615,9 @@ function CardTile({
 
   return (
     <motion.div
-      // No shared layout id: a card that changes list should land where it
-      // belongs instead of stretching across the board. Reordering inside a
-      // list still animates because the element stays mounted.
+      // Animate reordering within a list. When the column moves, its transform
+      // already carries the card and a second layout animation would trail it.
+      layoutDependency={index}
       layout={isDragging ? false : 'position'}
       ref={dropRef}
       data-card-id={card.id}
