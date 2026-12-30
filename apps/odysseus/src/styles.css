@@ -1,3 +1,5 @@
+@import "@fontsource-variable/dm-sans/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
 * {
   box-sizing: border-box;
 }
@@ -5,7 +7,9 @@ body {
   margin: 0;
   background: #f3f3f0;
   color: #252523;
-  font: 15px/1.45 system-ui;
+  font:
+    15px/1.45 "DM Sans Variable",
+    system-ui;
 }
 main {
   max-width: 1440px;
@@ -14,15 +18,14 @@ main {
   overflow-wrap: anywhere;
 }
 header,
+.toolbar,
 form {
   display: flex;
   gap: 8px;
   align-items: center;
 }
-header {
-  margin-bottom: 42px;
-}
-strong {
+
+.brand {
   margin-right: auto;
   font-size: 19px;
   letter-spacing: -0.04em;
@@ -90,7 +93,7 @@ form button {
   margin-top: 26px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
-.grid > button,
+.board-tile,
 article {
   text-align: left;
   padding: 16px;
@@ -127,4 +130,76 @@ select {
   border: 1px solid #dfdfda;
   border-radius: 10px;
   font: inherit;
+}
+
+.topbar {
+  padding: 14px clamp(16px, 3vw, 44px);
+  border-bottom: 1px solid #deded9;
+  background: #fff;
+}
+.brand {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  color: #252523;
+  text-decoration: none;
+}
+.account-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.topbar .quiet {
+  flex-shrink: 0;
+}
+.toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 1rem 0;
+}
+.toolbar h1 {
+  margin: 0 auto 0 0;
+}
+.directory {
+  max-width: 1080px;
+}
+a {
+  color: #6046ae;
+  text-underline-offset: 3px;
+}
+.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: #565651;
+}
+.brand,
+h1,
+h2 {
+  font-family: "Space Grotesk Variable", system-ui;
+}
+.board-tile {
+  color: inherit;
+  text-decoration: none;
+  font-weight: 650;
+  border: 1px solid #dfdfda;
+}
+.board-tile:hover {
+  border-color: #6850ba;
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 3px solid #6850ba;
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .account-name {
+    display: none;
+  }
+  .topbar {
+    flex-wrap: wrap;
+  }
 }

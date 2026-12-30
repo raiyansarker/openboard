@@ -24,7 +24,7 @@ export function useBoardLive(
           if (disposed || socket !== current) return
           delay = 500
           setView((view) =>
-            view?.board.id === id && next.board.revision > view.board.revision ? next : view,
+            view && view.board.id === id && next.board.revision > view.board.revision ? next : view,
           )
         } catch (error) {
           if (disposed || socket !== current) return
