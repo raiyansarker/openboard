@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320">
+  <title>Blue horizon</title>
+  <defs>
+    <filter id="grain"><feTurbulence baseFrequency=".8" numOctaves="3" stitchTiles="stitch"/></filter>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#90c4ff"/><stop offset="1" stop-color="#c9dfec"/></linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h720v320H0z"/>
+  <circle cx="481" cy="111" r="72" fill="#fff4d7"/>
+  <path fill="#6296ef" d="M0 212C91 201 144 156 242 162S424 204 541 158Q647 118 720 137V320H0"/>
+  <path fill="#3267d6" d="M0 120Q101 92 234 164T523 206Q625 170 720 195V320H0"/>
+  <path fill="#edf4ed" d="M0 229Q90 253 180 209T410 229L260 265Z"/>
+  <path fill="#2343a2" d="M0 218C103 302 260 165 411 204S617 216 720 155V320H0"/>
+  <path fill="#182c66" d="M0 266Q105 192 249 261C401 345 507 216 720 242V320H0Z"/>
+  <g stroke="#223e86" stroke-width="4" fill="none" stroke-linecap="round">
+    <path d="M196 86q9-6 18 1 5-10 16-11M238 60q8-3 15 4 5-6 15-6M294 92q7-4 12 2 5-8 12-8"/>
+  </g>
+  <path filter="url(#grain)" opacity=".38" style="mix-blend-mode:multiply" d="M0 0h720v320H0z"/>
+</svg>

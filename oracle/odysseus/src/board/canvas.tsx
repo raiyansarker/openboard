@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { Snapshot } from '../api'
 import type { Submit } from '../board-events'
 import { CardComposer } from './composer'
+import { useRoster } from './card-fields'
 import { Edit } from './icons'
 import { ListSettings } from './list-settings'
 import { AddList } from './list-form'
@@ -71,6 +72,7 @@ export function BoardTitle({ title, submit }: { title: string; submit: Submit })
 }
 
 export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
+  const roster = useRoster(view.board.id)
   const actions = useMovement(view, submit)
   const groups = new Map<string, Snapshot['cards']>()
   for (const card of view.cards) {
@@ -113,7 +115,7 @@ export function Canvas({ view, submit }: { view: Snapshot; submit: Submit }) {
               {cards.map((card) => (
                 <DraggableCard key={card.id} card={card} actions={actions} />
               ))}
-              <CardComposer list={list} submit={submit} />
+              <CardComposer list={list} submit={submit} roster={roster} />
             </DraggableList>
           )
         })}
