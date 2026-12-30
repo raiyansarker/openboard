@@ -25,6 +25,8 @@ type invitation struct {
 	ExpiresAt        time.Time   `json:"expiresAt"`
 	OrganizationName string      `json:"organizationName"`
 	InviterName      string      `json:"inviterName"`
+	// Better Auth exposed the inviter's address; the invitation screen names it.
+	InviterEmail string `json:"inviterEmail"`
 }
 
 type invitationForm struct {
@@ -39,7 +41,7 @@ func (f *invitationForm) Rules() validation.Rules {
 	)
 }
 
-const offers = `SELECT i.id,i.email,i.role,i.expires_at,o.name AS organization_name,u.name AS inviter_name
+const offers = `SELECT i.id,i.email,i.role,i.expires_at,o.name AS organization_name,u.name AS inviter_name,u.email AS inviter_email
 	FROM invitations i
 	JOIN organizations o ON o.id=i.organization_id
 	JOIN memberships issuer ON issuer.id=i.inviter_id AND issuer.role IN ('admin','owner')

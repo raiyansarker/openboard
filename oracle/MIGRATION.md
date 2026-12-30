@@ -79,6 +79,9 @@ Landed so far, each verified by typecheck against the original frontend:
   with no SPA analogue are deleted, along with `db/`, `server.ts` and the nine
   `routes/api.*` endpoint files: 29 files gone, no component changed.
 - **Typecheck reaches 0 errors and `vite build` passes**, prerendering `/` as before.
+- Better Auth is gone. `client/auth-client.ts` is plain HTTP, `domain/permissions.ts`
+  keeps its own grant table, and the app has no Cloudflare, Wrangler, Drizzle or
+  Better Auth dependency left — `tanstackStart({ spa: true })` on Vite only.
 
 - `server/queries.ts` — all eleven exports call Agamemnon with their original
   names and shapes, so no component or route changed. Typecheck went from 80 to

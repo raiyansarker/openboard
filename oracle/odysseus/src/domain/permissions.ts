@@ -1,13 +1,13 @@
-import { defaultRoles } from 'better-auth/plugins/organization/access'
 import type { Command } from './commands'
 
-// Both Better Auth plugins use these grants. Better Auth also enforces ownership
-// and last-owner invariants against the current organization membership.
-export const organizationAccess = { roles: defaultRoles }
-export type Role = keyof typeof defaultRoles
+// Roles are ranked owner > admin > member. Agamemnon holds the same table in
+// policies/permissions.go and is the authority on every write; these grants only
+// decide which controls the UI offers.
+const roles = ['owner', 'admin', 'member'] as const
+export type Role = (typeof roles)[number]
 
 function rolesOf(value: string | undefined) {
-  return (value ?? '').split(',').filter((role): role is Role => Object.hasOwn(defaultRoles, role))
+  return (value ?? '').split(',').filter((role): role is Role => (roles as readonly string[]).includes(role))
 }
 
 export function hasRole(value: string, role: Role) {
@@ -51,26 +51,21 @@ type OrganizationAction =
   | 'member.update'
   | 'member.delete'
 
+// Ownership is a rank above admin, not a separate vocabulary.
+const organizationGrants: Record<OrganizationAction, readonly Role[]> = {
+  'organization.update': managers,
+  'invitation.create': managers,
+  'invitation.cancel': managers,
+  'member.grantOwnership': ['owner'],
+  'member.update': managers,
+  'member.delete': managers,
+}
+
 export function can(value: string | undefined, action: BoardAction | OrganizationAction) {
-  return rolesOf(value).some((role) => {
-    const grants = organizationAccess.roles[role]
-    switch (action) {
-      case 'organization.update':
-        return grants.authorize({ organization: ['update'] }).success
-      case 'invitation.create':
-        return grants.authorize({ invitation: ['create'] }).success
-      case 'invitation.cancel':
-        return grants.authorize({ invitation: ['cancel'] }).success
-      case 'member.grantOwnership':
-        return role === 'owner' && grants.authorize({ member: ['update'] }).success
-      case 'member.update':
-        return grants.authorize({ member: ['update'] }).success
-      case 'member.delete':
-        return grants.authorize({ member: ['delete'] }).success
-      default:
-        return boardGrants[action].includes(role)
-    }
-  })
+  const grants =
+    (organizationGrants as Record<string, readonly Role[]>)[action] ??
+    (boardGrants as Record<string, readonly Role[]>)[action]
+  return rolesOf(value).some((role) => grants?.includes(role) ?? false)
 }
 
 // The role grant permits requesting deletion. The actual target must also
