@@ -42,3 +42,35 @@ func TestDemotionUpdatesOpenBoardsAndRejectsPreviouslyOfferedActions(t *testing.
 	readFrame(t, socket, "ready")
 	owner.AssertDatabaseCount("board_events", 1)
 }
+
+func TestTeamAndRosterHintsMatchTheActingMembership(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	admin, asAdmin := join(t, owner, team, "Hector", "admin")
+	peer, asMember := join(t, owner, team, "Hera", "member")
+	if !team.Can["rename"] || !asAdmin.Can["inviteMember"] || asMember.Can["inviteAdmin"] || !asMember.Can["createBoard"] {
+		t.Fatalf("unexpected team permissions %+v %+v %+v", team.Can, asAdmin.Can, asMember.Can)
+	}
+	type person struct {
+		ID     string          `json:"id"`
+		UserID string          `json:"userId"`
+		Can    map[string]bool `json:"can"`
+	}
+	path := "/api/organizations/" + team.ID + "/members"
+	for _, p := range admin.GetJSON(path).AssertOK().JSON[[]person]() {
+		if p.UserID != "" || p.Can["setOwner"] || p.Can["leave"] != (p.ID == asAdmin.MemberID) || p.Can["remove"] != (p.ID == asMember.MemberID) {
+			t.Fatalf("wrong admin permissions %+v", p)
+		}
+	}
+	for _, p := range owner.GetJSON(path).AssertOK().JSON[[]person]() {
+		if p.Can["leave"] || p.Can["setOwner"] != (p.ID != team.MemberID) {
+			t.Fatalf("wrong owner permissions %+v", p)
+		}
+	}
+	for _, p := range peer.GetJSON(path).AssertOK().JSON[[]person]() {
+		if p.Can["setAdmin"] || p.Can["remove"] || p.Can["leave"] != (p.ID == asMember.MemberID) {
+			t.Fatalf("wrong peer permissions %+v", p)
+		}
+	}
+}

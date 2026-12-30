@@ -16,11 +16,12 @@ import (
 )
 
 type Organization struct {
-	ID       string      `json:"id"`
-	Name     string      `json:"name"`
-	Role     models.Role `json:"role"`
-	MemberID string      `json:"memberId"`
-	Active   bool        `json:"active"`
+	Can      policies.Permissions `json:"can"`
+	ID       string               `json:"id"`
+	Name     string               `json:"name"`
+	Role     models.Role          `json:"role"`
+	MemberID string               `json:"memberId"`
+	Active   bool                 `json:"active"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -34,6 +35,21 @@ func Index(r *web.Request) *web.Response {
 	}
 	if list == nil {
 		list = []Organization{}
+	}
+	for i := range list {
+		org := &list[i]
+		actor := models.Membership{ID: org.MemberID, Role: org.Role, UserID: user, OrganizationID: org.ID}
+		org.Can, err = policies.Evaluate(r, models.CurrentUser(r), map[string]auth.Ability[models.User]{
+			"rename":           policies.UpdateOrganization(actor),
+			"viewInvitations":  policies.ViewInvitations(actor),
+			"inviteMember":     policies.InviteMember(actor, models.Member),
+			"inviteAdmin":      policies.InviteMember(actor, models.Admin),
+			"revokeInvitation": policies.RevokeInvitation(actor),
+			"createBoard":      policies.CreateBoard(actor),
+		})
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 	return web.JSON(list)
 }

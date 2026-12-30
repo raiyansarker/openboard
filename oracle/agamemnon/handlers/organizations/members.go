@@ -14,32 +14,59 @@ import (
 )
 
 type person struct {
-	ID    string      `json:"id"`
-	Name  string      `json:"name"`
-	Email string      `json:"email"`
-	Role  models.Role `json:"role"`
+	UserID string               `json:"-"`
+	Can    policies.Permissions `json:"can"`
+	ID     string               `json:"id"`
+	Name   string               `json:"name"`
+	Email  string               `json:"email"`
+	Role   models.Role          `json:"role"`
 }
 
 func Members(r *web.Request) *web.Response {
-	actor, err := actorFor(r, r.PathValue("organization"), models.CurrentUser(r).ID)
+	org, user := r.PathValue("organization"), models.CurrentUser(r)
+	people, err := db.Select[person](r, `SELECT m.id,m.user_id,u.name,u.email,m.role
+		FROM memberships m JOIN users u ON u.id=m.user_id
+		JOIN memberships viewer ON viewer.organization_id=m.organization_id
+		WHERE m.organization_id=? AND viewer.user_id=?
+		ORDER BY lower(u.name),m.id`, org, user.ID)
 	if err != nil {
 		return web.Fail(err)
+	}
+	// Derive both sides of each decision from the same roster snapshot.
+	var actor models.Membership
+	owners := 0
+	for _, person := range people {
+		if person.UserID == user.ID {
+			actor = person.membership(org)
+		}
+		if person.Role == models.Owner {
+			owners++
+		}
 	}
 	if err := auth.Authorize(r, policies.ViewOrganization(actor)); err != nil {
 		return web.Fail(err)
 	}
-	people, err := db.Select[person](r, `SELECT m.id,u.name,u.email,m.role
-		FROM memberships m JOIN users u ON u.id=m.user_id
-		JOIN memberships viewer ON viewer.organization_id=m.organization_id
-		WHERE m.organization_id=? AND viewer.user_id=?
-		ORDER BY lower(u.name),m.id`, r.PathValue("organization"), models.CurrentUser(r).ID)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(people) == 0 {
-		return web.Abort(http.StatusNotFound)
+	for i := range people {
+		target := people[i].membership(org)
+		abilities := map[string]auth.Ability[models.User]{
+			"remove":    policies.RemoveMember(actor, target),
+			"setMember": policies.UpdateMember(actor, target, models.Member),
+			"setAdmin":  policies.UpdateMember(actor, target, models.Admin),
+			"setOwner":  policies.UpdateMember(actor, target, models.Owner),
+		}
+		if target.ID == actor.ID {
+			abilities["leave"] = policies.LeaveOrganization(actor, owners)
+		}
+		people[i].Can, err = policies.Evaluate(r, user, abilities)
+		if err != nil {
+			return web.Fail(err)
+		}
 	}
 	return web.JSON(people)
+}
+
+func (p person) membership(org string) models.Membership {
+	return models.Membership{ID: p.ID, UserID: p.UserID, Role: p.Role, OrganizationID: org}
 }
 
 func actorFor(ctx context.Context, org string, user string) (models.Membership, error) {
