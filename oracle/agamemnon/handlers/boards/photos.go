@@ -201,7 +201,8 @@ func (cmd command) changeCover(ctx context.Context, board *Board) error {
 	}
 	board.CoverVersion = &version
 	file := cmd.photos[0]
-	key := "covers/" + board.ID + "/" + str.ULID()
+	// The storage driver infers Content-Type from the object extension.
+	key := "covers/" + board.ID + "/" + str.ULID() + "." + strings.TrimPrefix(file.Mime, "image/")
 	if err := putMedia(ctx, key, file.Data); err != nil {
 		return err
 	}
