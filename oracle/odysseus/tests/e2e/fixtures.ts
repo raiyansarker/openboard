@@ -30,7 +30,7 @@ function csrfToken(state: unknown) {
 }
 
 export async function create(request: APIRequestContext, title: string) {
-  const response = await request.post('/api/boards', { data: { title } })
+  const response = await apiPost(request, '/api/boards', { data: { title } })
   expect(response.status()).toBe(201)
   return (await response.json()) as Snapshot
 }

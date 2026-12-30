@@ -1,6 +1,101 @@
-import { request } from '@playwright/test'
+import { request, type APIRequestContext, type Page } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
-import { apiURL, expect, state, test } from './fixtures'
+import { apiPost, apiURL, create, expect, required, state, test } from './fixtures'
+
+async function connect(
+  agent: APIRequestContext,
+  approval: Page,
+  boardId: string,
+  write: boolean,
+  clientName: string,
+) {
+  const redirect = 'http://127.0.0.1:12345/callback'
+  const registration = await agent.post('/oauth/register', {
+    data: {
+      client_name: clientName,
+      redirect_uris: [redirect],
+      token_endpoint_auth_method: 'none',
+    },
+  })
+  expect(registration.status()).toBe(201)
+  const { client_id } = await registration.json()
+  const verifier = randomBytes(32).toString('base64url')
+  const common = { client_id, redirect_uri: redirect, resource: apiURL + '/mcp' }
+  const query = new URLSearchParams({
+    ...common,
+    response_type: 'code',
+    state: crypto.randomUUID(),
+    scope: 'board:read board:write',
+    code_challenge_method: 'S256',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+  })
+  await approval.route(redirect + '**', (route) => route.fulfill({ body: 'Connected' }))
+  await approval.goto('/agents/authorize?' + query)
+  await approval.getByRole('combobox').selectOption(boardId)
+  await expect(approval.getByRole('checkbox')).not.toBeChecked()
+  if (write) await approval.getByRole('checkbox').check()
+  await approval.getByRole('button', { name: write ? 'Allow edits' : 'Allow read access' }).click()
+  await approval.waitForURL(redirect + '**')
+  const callback = new URL(approval.url()).searchParams
+  expect(callback.get('state')).toBe(query.get('state'))
+  const token = await agent.post('/oauth/token', {
+    form: {
+      ...common,
+      code: callback.get('code') ?? '',
+      code_verifier: verifier,
+      grant_type: 'authorization_code',
+    },
+  })
+  expect(token.status()).toBe(200)
+  const credentials = await token.json()
+  expect(credentials.scope).toBe(write ? 'board:read board:write' : 'board:read')
+
+  const headers = {
+    Accept: 'application/json, text/event-stream',
+    Authorization: 'Bearer ' + credentials.access_token,
+  }
+  const initialize = async () => {
+    const init = await agent.post('/mcp', {
+      headers,
+      data: {
+        jsonrpc: '2.0',
+        id: 0,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-11-25',
+          capabilities: {},
+          clientInfo: { name: clientName, version: '1' },
+        },
+      },
+    })
+    expect(init.status()).toBe(200)
+    const session = init.headers()['mcp-session-id']
+    if (!session) throw new Error('No MCP session returned')
+    const active = { ...headers, 'Mcp-Session-Id': session }
+    expect(
+      (
+        await agent.post('/mcp', {
+          headers: active,
+          data: { jsonrpc: '2.0', method: 'notifications/initialized' },
+        })
+      ).status(),
+    ).toBe(202)
+    return active
+  }
+  const first = await initialize()
+  const call = (name = 'read_board', args: Record<string, unknown> = {}, connection = first) =>
+    agent.post('/mcp', {
+      headers: connection,
+      data: {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name, arguments: args },
+      },
+    })
+
+  return { initialize, first, call }
+}
 
 for (const write of [false, true]) {
   test(`agent ${write ? 'edits' : 'reads'} appear beside two people and disconnect revokes the token`, async ({
@@ -13,96 +108,17 @@ for (const write of [false, true]) {
     const approval = await page.context().newPage()
     const peer = await browser.newPage({ storageState: state('peer') })
     try {
-      const redirect = 'http://127.0.0.1:12345/callback'
-      const registration = await agent.post('/oauth/register', {
-        data: {
-          client_name: 'Test assistant',
-          redirect_uris: [redirect],
-          token_endpoint_auth_method: 'none',
-        },
-      })
-      expect(registration.status()).toBe(201)
-      const { client_id } = await registration.json()
-      const verifier = randomBytes(32).toString('base64url')
-      const common = { client_id, redirect_uri: redirect, resource: apiURL + '/mcp' }
-      const query = new URLSearchParams({
-        ...common,
-        response_type: 'code',
-        state: crypto.randomUUID(),
-        scope: 'board:read board:write',
-        code_challenge_method: 'S256',
-        code_challenge: createHash('sha256').update(verifier).digest('base64url'),
-      })
-      await approval.route(redirect + '**', (route) => route.fulfill({ body: 'Connected' }))
-      await approval.goto('/agents/authorize?' + query)
-      await approval.getByRole('combobox').selectOption(initial.board.id)
-      await expect(approval.getByRole('checkbox')).not.toBeChecked()
-      if (write) await approval.getByRole('checkbox').check()
-      await approval
-        .getByRole('button', { name: write ? 'Allow edits' : 'Allow read access' })
-        .click()
-      await approval.waitForURL(redirect + '**')
-      const callback = new URL(approval.url()).searchParams
-      expect(callback.get('state')).toBe(query.get('state'))
-      const token = await agent.post('/oauth/token', {
-        form: {
-          ...common,
-          code: callback.get('code') ?? '',
-          code_verifier: verifier,
-          grant_type: 'authorization_code',
-        },
-      })
-      expect(token.status()).toBe(200)
-      const credentials = await token.json()
-      expect(credentials.scope).toBe(write ? 'board:read board:write' : 'board:read')
-
+      const { initialize, call } = await connect(
+        agent,
+        approval,
+        initial.board.id,
+        write,
+        'Test assistant',
+      )
       await page.goto('/b/' + initial.board.id)
       await peer.goto(page.url())
       const avatars = page.locator('[data-status] [data-avatar]')
       await expect(avatars).toHaveCount(2)
-      const headers = {
-        Accept: 'application/json, text/event-stream',
-        Authorization: 'Bearer ' + credentials.access_token,
-      }
-      const initialize = async () => {
-        const init = await agent.post('/mcp', {
-          headers,
-          data: {
-            jsonrpc: '2.0',
-            id: 0,
-            method: 'initialize',
-            params: {
-              protocolVersion: '2025-11-25',
-              capabilities: {},
-              clientInfo: { name: 'Test assistant', version: '1' },
-            },
-          },
-        })
-        expect(init.status()).toBe(200)
-        const session = init.headers()['mcp-session-id']
-        if (!session) throw new Error('No MCP session returned')
-        const active = { ...headers, 'Mcp-Session-Id': session }
-        expect(
-          (
-            await agent.post('/mcp', {
-              headers: active,
-              data: { jsonrpc: '2.0', method: 'notifications/initialized' },
-            })
-          ).status(),
-        ).toBe(202)
-        return active
-      }
-      const first = await initialize()
-      const call = (name = 'read_board', args: Record<string, unknown> = {}, connection = first) =>
-        agent.post('/mcp', {
-          headers: connection,
-          data: {
-            jsonrpc: '2.0',
-            id: 1,
-            method: 'tools/call',
-            params: { name, arguments: args },
-          },
-        })
       const response = await call()
       expect(response.status()).toBe(200)
       const message = await response.json()
@@ -162,3 +178,135 @@ for (const write of [false, true]) {
     }
   })
 }
+
+test('two members can run agents independently after one browser closes', async ({
+  initial,
+  page,
+  browser,
+}) => {
+  const peer = await browser.newPage({ storageState: state('peer') })
+  const agent = await request.newContext({ baseURL: apiURL })
+  const other = await request.newContext({ baseURL: apiURL })
+  try {
+    const [a, b] = await Promise.all([
+      connect(agent, page, initial.board.id, false, 'Reader'),
+      connect(other, peer, initial.board.id, false, 'Planner'),
+    ])
+    const board = '/b/' + initial.board.id
+    await Promise.all([page.goto(board), peer.goto(board)])
+    const avatars = page.locator('[data-status] [data-avatar]')
+    await expect(avatars).toHaveCount(2)
+    const activity = page.getByRole('status', { name: 'AI activity' })
+    const peerActivity = peer.getByRole('status', { name: 'AI activity' })
+    const reads = await Promise.all([a.call(), b.call()])
+    for (const response of reads) expect(response.status()).toBe(200)
+    await expect(activity).toContainText('Reader is viewing this board for you')
+    await expect(peerActivity).toContainText('Planner is viewing this board for you')
+    await expect(activity).not.toContainText('Planner is viewing this board for you')
+    await expect(page.locator('[data-agent-badge]')).toHaveCount(2)
+    await peer.close()
+    await expect(avatars).toHaveCount(0)
+    expect((await b.call()).status()).toBe(200)
+    await expect(activity).toContainText('Planner is viewing this board for ')
+    await page.reload()
+    await expect(activity.getByText('Planner', { exact: true })).toHaveCount(1)
+    await expect(avatars).toHaveCount(0)
+    expect((await other.delete('/mcp', { headers: b.first })).status()).toBe(204)
+    await expect(activity).not.toContainText('Planner')
+    expect((await a.call()).status()).toBe(200)
+    await expect(activity).toContainText('Reader is viewing this board for you')
+  } finally {
+    if (!peer.isClosed()) await peer.close()
+    await Promise.all([agent.dispose(), other.dispose()])
+  }
+})
+
+test('two authorized agents competing for one task produce a single assignment', async ({
+  initial,
+  page,
+  browser,
+  snapshot,
+}) => {
+  const peer = await browser.newPage({ storageState: state('peer') })
+  const agent = await request.newContext({ baseURL: apiURL })
+  const other = await request.newContext({ baseURL: apiURL })
+  try {
+    const [a, b] = await Promise.all([
+      connect(agent, page, initial.board.id, true, 'Reader'),
+      connect(other, peer, initial.board.id, true, 'Planner'),
+    ])
+    const response = await a.call('create_card', {
+      title: 'Unclaimed task',
+      listId: initial.lists[0]!.id,
+      revision: initial.board.revision,
+    })
+    const { card } = JSON.parse((await response.json()).result.content[0].text)
+    const work = async (connection: typeof a) => {
+      const result = await connection.call('find_available_work')
+      return JSON.parse((await result.json()).result.content[0].text).cards
+    }
+    for (const client of [a, b])
+      expect(await work(client)).toEqual([
+        expect.objectContaining({ id: card.id, version: card.version }),
+      ])
+    const attempts = await Promise.all(
+      [a, b].map(async (client) => {
+        const result = await client.call('claim_card', { id: card.id, version: card.version })
+        return (await result.json()).result
+      }),
+    )
+    expect(attempts.filter((result) => result.isError)).toHaveLength(1)
+    const winner = JSON.parse(attempts.find((result) => !result.isError).content[0].text).card
+    const final = await snapshot()
+    expect(final.board.revision).toBe(initial.board.revision + 2)
+    expect(winner.assigneeId).toBeTruthy()
+    expect(final.cards).toEqual([
+      expect.objectContaining({
+        id: card.id,
+        assigneeId: winner.assigneeId,
+        version: card.version + 1,
+      }),
+    ])
+    expect(await work(b)).toEqual([])
+  } finally {
+    await peer.close()
+    await Promise.all([agent.dispose(), other.dispose()])
+  }
+})
+
+test('approval excludes other boards that the same member can edit', async ({
+  initial,
+  page,
+  snapshot,
+}) => {
+  const agent = await request.newContext({ baseURL: apiURL })
+  const other = await create(page.request, 'Second board')
+  const path = '/api/boards/' + other.board.id
+  try {
+    const created = await apiPost(page.request, path, {
+      data: {
+        type: 'card.create',
+        listId: required(other.lists[0]).id,
+        title: 'Outside the grant',
+      },
+    })
+    expect(created.status()).toBe(200)
+    const { change } = await created.json()
+    const { call } = await connect(agent, page, initial.board.id, true, 'Board assistant')
+    const search = await call('search_cards', { query: 'Outside the grant' })
+    expect(JSON.parse((await search.json()).result.content[0].text).cards).toEqual([])
+    const read = await call('read_card', { id: change.card.id })
+    expect((await read.json()).result.isError).toBe(true)
+    expect(await read.text()).not.toContain('Outside the grant')
+    const update = await call('update_card', { id: change.card.id, version: 1, title: 'Attempt' })
+    expect((await update.json()).result.isError).toBe(true)
+    const otherSnapshot = await page.request.get(apiURL + path)
+    expect((await otherSnapshot.json()).cards).toEqual([
+      expect.objectContaining({ title: 'Outside the grant', version: 1 }),
+    ])
+    expect((await snapshot()).board.revision).toBe(initial.board.revision)
+  } finally {
+    await apiPost(page.request, path, { data: { type: 'board.delete' } })
+    await agent.dispose()
+  }
+})
