@@ -82,11 +82,13 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 	defer tick.Stop()
 	previous := roomState{Revision: -1}
 	for {
+		checkIn := false
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-wake:
 		case <-tick.C:
+			checkIn = true
 			ping, stop := context.WithTimeout(ctx, liveTimeout)
 			err = conn.Ping(ping)
 			if err == nil {
@@ -114,7 +116,9 @@ func (s liveSession) stream(ctx context.Context, conn *websocket.Conn, hub *live
 				return err
 			}
 		}
-		if next.Revision != previous.Revision {
+		// Send a browser-visible heartbeat even if the board is idle. Native
+		// WebSocket control pings are invisible to the JavaScript client.
+		if next.Revision != previous.Revision || (checkIn && cursor != nil) {
 			if err := s.reconcile(ctx, conn, cursor, next.Revision); err != nil {
 				return err
 			}
