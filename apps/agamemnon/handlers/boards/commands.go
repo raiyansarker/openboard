@@ -1,6 +1,7 @@
 package boards
 
 import (
+	"app/services"
 	"context"
 	"encoding/json"
 	"strings"
@@ -72,7 +73,7 @@ func Update(r *web.Request) *web.Response {
 		return err
 	})
 	if err == nil {
-		notify(updated.Board.ID)
+		services.From(r).Live.Notify(updated.Board.ID)
 	}
 	return result(updated, err)
 }

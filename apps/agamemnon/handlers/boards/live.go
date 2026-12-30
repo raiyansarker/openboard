@@ -1,10 +1,10 @@
 package boards
 
 import (
+	"app/services"
 	"context"
 	"errors"
 	"net/http"
-	"sync"
 	"time"
 
 	"app/models"
@@ -15,45 +15,6 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/web"
 )
-
-// A notification only prompts a fresh authorized revision read. Coalesce bursts
-// for slow connections. The heartbeat also catches commits from other processes.
-var subscriptions = struct {
-	sync.Mutex
-	rooms map[string]map[chan struct{}]bool
-}{rooms: make(map[string]map[chan struct{}]bool)}
-
-func subscribe(id string) (chan struct{}, func()) {
-	subscriptions.Lock()
-	defer subscriptions.Unlock()
-	room := subscriptions.rooms[id]
-	if room == nil {
-		room = make(map[chan struct{}]bool)
-		subscriptions.rooms[id] = room
-	}
-	wake := make(chan struct{}, 1)
-	room[wake] = true
-	wake <- struct{}{}
-	return wake, func() {
-		subscriptions.Lock()
-		defer subscriptions.Unlock()
-		delete(room, wake)
-		if len(room) == 0 {
-			delete(subscriptions.rooms, id)
-		}
-	}
-}
-
-func notify(id string) {
-	subscriptions.Lock()
-	defer subscriptions.Unlock()
-	for wake := range subscriptions.rooms[id] {
-		select {
-		case wake <- struct{}{}:
-		default:
-		}
-	}
-}
 
 func Live(r *web.Request) *web.Response {
 	id := r.PathValue("board")
@@ -77,7 +38,7 @@ func Live(r *web.Request) *web.Response {
 		}
 		defer conn.CloseNow()
 		ctx := conn.CloseRead(req.Context())
-		wake, leave := subscribe(id)
+		wake, leave := services.From(req.Context()).Live.Subscribe(id)
 		defer leave()
 		tick := time.NewTicker(20 * time.Second)
 		defer tick.Stop()
