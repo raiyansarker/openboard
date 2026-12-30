@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/auth/social"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/routing"
 	"go.laravel.com/web"
 )
 
@@ -33,7 +34,25 @@ func Redirect(r *web.Request) *web.Response {
 	if provider != social.Google && provider != social.GitHub {
 		return web.Abort(404)
 	}
+	type destination struct {
+		Next string `json:"next"`
+	}
+	query, err := r.Query[destination]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	r.Session().Put("destination."+string(provider), localPath(query.Next))
 	return social.Redirect(r, provider)
+}
+
+// Only return to a known application resource, never a URL supplied by a provider.
+func localPath(path string) string {
+	for _, prefix := range []string{"/invitations/", "/organizations/", "/b/"} {
+		if id, ok := strings.CutPrefix(path, prefix); ok && routing.UUID(id) {
+			return prefix + strings.ToLower(id)
+		}
+	}
+	return "/"
 }
 
 func Callback(r *web.Request) *web.Response {
@@ -41,13 +60,15 @@ func Callback(r *web.Request) *web.Response {
 	if provider != social.Google && provider != social.GitHub {
 		return web.Abort(404)
 	}
+	target, _ := r.Session().Pull[string]("destination." + string(provider))
+	path := localPath(target)
 	profile, err := social.User(r, provider)
 	if err != nil || profile.ID == "" {
-		return web.Redirect("/?login=failed")
+		return web.Redirect(path + "?login=failed")
 	}
 	email := strings.ToLower(strings.TrimSpace(profile.VerifiedEmail()))
 	if email == "" {
-		return web.Redirect("/?login=unverified")
+		return web.Redirect(path + "?login=unverified")
 	}
 	var user models.User
 	err = db.Transaction(r, func(ctx context.Context) error {
@@ -83,7 +104,7 @@ func Callback(r *web.Request) *web.Response {
 	})
 	var missing *db.NotFoundError
 	if errors.As(err, &missing) || db.IsUniqueViolation(err) {
-		return web.Redirect("/?login=existing")
+		return web.Redirect(path + "?login=existing")
 	}
 	if err != nil {
 		return web.Fail(err)
@@ -91,7 +112,7 @@ func Callback(r *web.Request) *web.Response {
 	if err := auth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/")
+	return web.Redirect(path)
 }
 
 func Show(r *web.Request) *web.Response {
