@@ -3,7 +3,7 @@ import { useLayoutEffect } from 'react'
 import { BoardPage } from '../components/board'
 import { BoardSwitch } from '../components/board-access'
 import { linkedCard } from '../domain/board-path'
-import { boardSnapshot } from '../client/queries'
+import { boardSnapshot } from '../server/queries'
 
 // Cards are visible before the client bundle arrives. The parser runs this
 // in the head on the first load only. Keep the last open request, never a

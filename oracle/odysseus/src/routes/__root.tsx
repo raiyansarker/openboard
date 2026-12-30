@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Button, buttonStyle, CenterPage } from '../components/ui'
 import { WorkspaceLayout } from '../components/workspace-layout'
 import { boardPath } from '../domain/board-path'
-import { accessState } from '../client/queries'
+import { accessState } from '../server/queries'
 import styles from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -12,11 +12,7 @@ export const Route = createRootRoute({
     if (/^\/public\/[^/]+$/.test(path))
       return { organizationId: null, navigation: null, viewer: null }
     const { state: access, ...context } = await accessState()
-    if (access === 'guest' && path === '/') {
-      const error = new URLSearchParams(location.searchStr).get('login')
-      if (error) throw redirect({ to: '/login', search: { error }, replace: true })
-      return context
-    }
+    if (access === 'guest' && path === '/') return context
     if (path.startsWith('/shared/') && boardPath(path)) {
       if (access === 'guest')
         throw redirect({ to: '/login', search: { next: path }, replace: true })

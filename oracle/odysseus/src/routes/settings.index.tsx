@@ -6,7 +6,7 @@ import { SettingsPage } from '../components/settings-page'
 import { buttonStyle } from '../components/ui'
 import { Avatar } from '../components/workspace-menus'
 import { can } from '../domain/permissions'
-import { organizationDirectory } from '../client/queries'
+import { organizationDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/settings/')({
   head: () => ({ meta: [{ title: 'Settings · OpenBoard' }] }),

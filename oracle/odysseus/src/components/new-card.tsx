@@ -1,5 +1,5 @@
-import { newId } from '../client/id'
 import { Dropdown } from './dropdown'
+import { formatForDisplay } from '@tanstack/react-hotkeys'
 import { lazy, Suspense, useState } from 'react'
 import { preparePhoto, usePhotoPreview } from '../client/use-photos'
 import { noFilter, useWorkspace } from '../client/workspace'
@@ -60,16 +60,16 @@ export default function NewCard({ listId }: { listId?: string }) {
   if (!list) return null
   const disabled = busy || !title.trim()
 
-  function create() {
+  function create(open: boolean) {
     if (disabled || !list) return
     void run(async () => {
-      const file = photo && { id: newId(), file: await preparePhoto(photo) }
-      await submit(
+      const file = photo && { id: crypto.randomUUID(), file: await preparePhoto(photo) }
+      const { change } = await submit(
         { type: 'card.create', listId: list.id, title, ...options },
         file ? [file] : undefined,
       )
       setFilter(noFilter)
-      show(null)
+      show(open && change.kind === 'card.put' ? { kind: 'card', id: change.card.id } : null)
     })
   }
 
@@ -97,7 +97,7 @@ export default function NewCard({ listId }: { listId?: string }) {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
-          create()
+          create(false)
         }}
       >
         {preview ? (
@@ -160,6 +160,19 @@ export default function NewCard({ listId }: { listId?: string }) {
         </div>
         {error}
         <footer className="flex items-center justify-end gap-2 border-t border-line/80 pt-4">
+          <Button
+            variant="text"
+            className="mr-auto min-h-9 rounded-lg px-1.5 text-muted enabled:hover:bg-soft enabled:hover:text-ink enabled:hover:no-underline"
+            disabled={disabled}
+            onClick={() => create(true)}
+            aria-label="Add and open"
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          >
+            Add and open{' '}
+            <kbd className="hidden px-1 py-0.5 font-sans text-[11px] sm:inline">
+              {formatForDisplay('Mod+Enter')}
+            </kbd>
+          </Button>
           <Button type="submit" disabled={disabled}>
             {busy ? 'Adding…' : 'Add card'} <Enter size={15} />
           </Button>

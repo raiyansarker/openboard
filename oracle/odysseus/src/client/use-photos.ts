@@ -1,4 +1,3 @@
-import { newId } from './id'
 import type { Editor } from '@tiptap/core'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -87,7 +86,7 @@ export function usePhotos(boardId: string, cardId: string) {
       for (const file of files) ready.push(await preparePhoto(file))
       if (editor.isDestroyed) return
       const nodes = ready.map((file) => {
-        const id = newId()
+        const id = crypto.randomUUID()
         local.current.set(id, { file, url: URL.createObjectURL(file) })
         return { type: 'image', attrs: { id, alt: '' } }
       })

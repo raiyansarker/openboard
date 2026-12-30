@@ -382,6 +382,7 @@ function Help() {
         ['Add a card', 'N'],
         ['Add and keep typing', 'Enter'],
         ['Start a new line', 'Shift + Enter'],
+        ['Add and open', submit],
       ],
     },
     {

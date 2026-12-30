@@ -30,7 +30,7 @@ function Invitation({ id }: { id: string }) {
   const [invite, setInvite] = useState<{
     organizationName: string
     role: string | null
-    inviterName: string
+    inviterEmail: string
   }>()
   const [problem, setProblem] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -79,7 +79,7 @@ function Invitation({ id }: { id: string }) {
       {invite ? (
         <div className="space-y-5">
           <p className="wrap-anywhere text-center text-base">
-            <strong>{invite.inviterName}</strong> invited you to join{' '}
+            <strong>{invite.inviterEmail}</strong> invited you to join{' '}
             <strong>{invite.organizationName}</strong> as{' '}
             {invite.role === 'admin' ? 'an admin' : 'a member'}.
           </p>

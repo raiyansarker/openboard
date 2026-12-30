@@ -1,4 +1,4 @@
-import { avatarColor } from '../domain/model'
+import { workspaceSocket, type LiveSocket } from './workspace-socket'
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Command } from '../domain/commands'
@@ -15,10 +15,6 @@ import { applyEvent } from '../domain/sync'
 import { ApiError, api, type PhotoFiles } from './api'
 import { useBoardRoster } from './use-board-roster'
 
-function chatEntry(entry: ChatMessage): ChatMessage {
-  return { ...entry, color: avatarColor(entry.memberId) }
-}
-
 export type BoardEnd = 'deleted' | 'signed-out' | 'unavailable'
 
 export function useBoard(
@@ -34,7 +30,7 @@ export function useBoard(
   const [people, setPeople] = useState<Participant[]>([])
   const [chat, setChat] = useState<ChatMessage[]>([])
   // The effect owns the socket, so sending goes through the ref it keeps current.
-  const channel = useRef<WebSocket>(undefined)
+  const channel = useRef<LiveSocket>(undefined)
   const [status, setStatus] = useState<'connecting' | 'live' | 'offline' | BoardEnd>('connecting')
   const boardId = initial.board.id
   const roster = useBoardRoster(boardId, state.cards)
@@ -54,7 +50,7 @@ export function useBoard(
 
   useEffect(() => {
     let stopped = false
-    let socket: WebSocket | undefined
+    let socket: LiveSocket | undefined
     let retry: ReturnType<typeof setTimeout>
     let pulse: ReturnType<typeof setInterval>
     let handshake: ReturnType<typeof setTimeout>
@@ -79,7 +75,7 @@ export function useBoard(
       retry = setTimeout(connect, wait)
     }
 
-    async function refresh(client: WebSocket, backoff = false) {
+    async function refresh(client: LiveSocket, backoff = false) {
       try {
         const snapshot = await api.read(boardId)
         if (client !== socket) return
@@ -116,7 +112,7 @@ export function useBoard(
       const url = new URL(`/api/boards/${boardId}/live`, window.location.href)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
       url.searchParams.set('since', String(latest.current.board.revision))
-      const client = new WebSocket(url)
+      const client = workspaceSocket(url, memberId, boardId)
       socket = client
       channel.current = client
       // A stalled upgrade can sit in CONNECTING without ever firing open or
@@ -148,17 +144,15 @@ export function useBoard(
             if (message.role !== role || message.memberId !== memberId) void router.invalidate()
             break
           case 'presence':
-            setPeople(
-              message.people.map((person) => ({ ...person, color: avatarColor(person.id) })),
-            )
+            setPeople(message.people)
             break
           case 'chat':
-            if ('messages' in message) setChat(message.messages.map(chatEntry))
+            if ('messages' in message) setChat(message.messages)
             else
               setChat((current) =>
                 current.some((entry) => entry.id === message.message.id)
                   ? current
-                  : [...current.slice(-59), chatEntry(message.message)],
+                  : [...current, message.message],
               )
             break
           case 'ready':

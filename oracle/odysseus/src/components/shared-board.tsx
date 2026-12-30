@@ -5,7 +5,7 @@ import { api } from '../client/api'
 import { dueLabel, useToday } from '../client/dates'
 import type { Command } from '../domain/commands'
 import type { GuestRole } from '../domain/guests'
-import { type publicBoard, publicComments } from '../client/public-board'
+import { type publicBoard, publicComments } from '../server/public-board'
 import { boardSurface, listStyle } from './board-design'
 import { CardFace } from './card-face'
 import { Check, Edit, Eye, Globe, Lock, Plus, Search, Close } from './icons'
@@ -51,7 +51,7 @@ export function SharedBoard({
       window.removeEventListener('pageshow', refresh)
     }
   }, [router])
-  const photo = (file: string) => `/api/${role ? 'shared' : 'public'}/${link}/media/${file}`
+  const photo = (file: string) => `/${role ? 'shared-media' : 'public-media'}/${link}/${file}`
   const picture = board.coverVersion
     ? photo('cover') + '?v=' + board.coverVersion
     : `/covers/${board.cover}.svg`

@@ -20,7 +20,7 @@ import { Modal } from '../components/primitives'
 import { Input, SearchInput, Button } from '../components/ui'
 import { useNavigationSlots } from '../components/workspace-layout'
 import { listPalette } from '../domain/model'
-import { boardDirectory } from '../client/queries'
+import { boardDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/')({
   head: ({ loaderData }) => ({
@@ -35,7 +35,7 @@ export const Route = createFileRoute('/')({
           },
         ],
   }),
-  loader: ({ context }) => (context.organizationId ? boardDirectory(context.organizationId) : null),
+  loader: ({ context }) => (context.viewer ? boardDirectory() : null),
   component: Home,
 })
 

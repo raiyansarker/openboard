@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
-import type { organizationDirectory } from '../client/queries'
+import { can } from '../domain/permissions'
+import type { organizationDirectory } from '../server/queries'
 import { ArrowRight, SettingsIcon } from './icons'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
@@ -8,13 +10,29 @@ import { Button } from './ui'
 import { Avatar } from './workspace-menus'
 
 export function useOrganizationRole(id?: string | null) {
-  const { data, isPending, refetch } = authClient.useListOrganizations()
-  const team = data?.find((item) => item.id === id)
+  const [role, setRole] = useState<string>()
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!id) return
+    let current = true
+    if (attempt) setRole(undefined)
+    authClient.organization
+      .getActiveMemberRole({ query: { organizationId: id } })
+      .then(({ data }) => {
+        if (current) setRole(data?.role ?? '')
+      })
+      .catch(() => {
+        if (current) setRole('')
+      })
+    return () => {
+      current = false
+    }
+  }, [id, attempt])
   return {
-    role: isPending ? undefined : (team?.role ?? ''),
-    manage: !!team?.can.rename,
-    canInvite: !!team?.can.inviteMember,
-    retry: refetch,
+    role,
+    manage: can(role, 'organization.update'),
+    canInvite: can(role, 'invitation.create'),
+    retry: () => setAttempt((n) => n + 1),
   }
 }
 

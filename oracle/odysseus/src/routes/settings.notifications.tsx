@@ -10,7 +10,7 @@ import {
   savePreference,
   setDigestZone,
   saveBoardMute,
-} from '../client/notifications'
+} from '../server/notifications'
 
 export const Route = createFileRoute('/settings/notifications')({
   head: () => ({ meta: [{ title: 'Notification settings · OpenBoard' }] }),

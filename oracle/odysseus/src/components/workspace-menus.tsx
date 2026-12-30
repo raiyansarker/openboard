@@ -2,13 +2,13 @@ import { Link, useRouteContext } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { authClient, type User as Account } from '../client/auth-client'
+import { authClient } from '../client/auth-client'
 import { Check, ChevronDown, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
 import { Switcher } from './switcher'
 
-type User = Pick<Account, 'name' | 'image' | 'email'>
+type User = Pick<typeof authClient.$Infer.Session.user, 'name' | 'image' | 'email'>
 const popover =
   'popup-surface z-40 max-h-(--available-height) overflow-y-auto rounded-[18px] border border-line bg-white p-1.5 font-account shadow-panel'
 const row =

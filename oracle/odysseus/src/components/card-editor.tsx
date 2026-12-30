@@ -1,4 +1,3 @@
-import { newId } from '../client/id'
 import { formatForDisplay, matchesKeyboardEvent, useHotkeys } from '@tanstack/react-hotkeys'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { submitOnShortcut } from '../client/shortcuts'
@@ -137,7 +136,7 @@ export default function CardEditor({
   function withNewItems() {
     return [
       ...draft.checklist,
-      ...lines.map((text) => ({ id: newId(), text, done: false })),
+      ...lines.map((text) => ({ id: crypto.randomUUID(), text, done: false })),
     ]
   }
 
@@ -148,7 +147,7 @@ export default function CardEditor({
         const files = photos.uploads(draft.descriptionDoc)
         const fields = { ...content(draft), checklist: withNewItems() }
         if (file) {
-          fields.photoCover = newId()
+          fields.photoCover = crypto.randomUUID()
           files.push({ id: fields.photoCover, file: await preparePhoto(file) })
         }
         await submit(

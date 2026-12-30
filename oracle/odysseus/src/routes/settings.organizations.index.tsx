@@ -5,7 +5,7 @@ import { OrganizationEntry } from '../components/organization-entry'
 import { SettingsPage } from '../components/settings-page'
 import { SearchInput, Button, buttonStyle } from '../components/ui'
 import { can } from '../domain/permissions'
-import { organizationDirectory } from '../client/queries'
+import { organizationDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/settings/organizations/')({
   head: () => ({ meta: [{ title: 'Organizations · OpenBoard' }] }),

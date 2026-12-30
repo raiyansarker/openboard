@@ -7,25 +7,25 @@ import { useOperation } from '../components/primitives'
 import { SearchInput, Button, buttonStyle } from '../components/ui'
 import { listPalette } from '../domain/model'
 import { can } from '../domain/permissions'
-import { assignedWork } from '../client/queries'
+import { assignedBoards, assignedCards } from '../server/queries'
 
 export const Route = createFileRoute('/work')({
   head: () => ({ meta: [{ title: 'My work · OpenBoard' }] }),
   // On Back from a card, wait for current versions before enabling completion.
   // Otherwise a stale background read can race the first write and its refresh.
   loader: {
-    handler: ({ context }) => assignedWork(context.organizationId ?? ''),
+    handler: () => Promise.all([assignedCards(), assignedBoards()]),
     staleReloadMode: 'blocking',
   },
   component: MyWork,
 })
 
-type Assignment = Awaited<ReturnType<typeof assignedWork>>['cards'][number]
+type Assignment = Awaited<ReturnType<typeof assignedCards>>[number]
 
 function MyWork() {
   const { viewer } = Route.useRouteContext()
   const canUpdate = can(viewer?.role, 'card.update')
-  const { cards, boards } = Route.useLoaderData()
+  const [cards, boards] = Route.useLoaderData()
   const refreshing = Route.useMatch({ select: (match) => !!match.isFetching })
   const router = useRouter()
   const today = useToday()

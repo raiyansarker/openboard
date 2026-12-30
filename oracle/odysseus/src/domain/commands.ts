@@ -11,7 +11,7 @@ import {
 import { hasContent } from './rich-text'
 import { documentInput } from './validate-document'
 
-export const id = z.ulid()
+export const id = z.uuid()
 const title = z.string().trim().min(1, 'Enter a title.').max(100)
 const color = z.enum(colors)
 const listColor = z.enum(listColors)

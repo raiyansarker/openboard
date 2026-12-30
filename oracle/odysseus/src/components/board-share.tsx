@@ -61,27 +61,8 @@ export function ShareContent() {
   const { data } = authClient.useListOrganizations()
   const team = data?.find((item) => item.id === organizationId)
   const { busy, error, run } = useOperation()
-  const published = board.published
+  const published = !!board.publicId
   const manage = can(viewer.role, 'board.publish')
-  const [publicId, setPublicId] = useState<string | null>(null)
-  const [linkError, setLinkError] = useState(false)
-  useEffect(() => {
-    setPublicId(null)
-    setLinkError(false)
-    if (!manage || !published) return
-    let active = true
-    api
-      .sharing(board.id)
-      .then(({ publicKey }) => {
-        if (active) setPublicId(publicKey)
-      })
-      .catch(() => {
-        if (active) setLinkError(true)
-      })
-    return () => {
-      active = false
-    }
-  }, [board.id, published, manage])
   return (
     <PopoverContent
       aria-label="Share board"
@@ -181,11 +162,10 @@ export function ShareContent() {
           Public links show cards, comments and photos without sign-in.
           {!manage && ' Only owners and admins can change access.'}
         </p>
-        {linkError && <p role="alert">Couldn’t load the public link. Reopen sharing to retry.</p>}
-        {published && publicId && (
+        {published && (
           <a
             className="ml-[46px] inline-flex items-center gap-1.5 text-[13px] font-medium text-accent hover:underline"
-            href={`/public/${publicId}`}
+            href={`/public/${board.publicId}`}
             target="_blank"
             rel="noreferrer"
           >
@@ -195,10 +175,10 @@ export function ShareContent() {
         {error}
       </div>
       <ShareFooter
-        key={publicId ?? board.id}
-        path={published && publicId ? `/public/${publicId}` : `/b/${board.id}`}
+        key={board.publicId ?? board.id}
+        path={published ? `/public/${board.publicId}` : `/b/${board.id}`}
         busy={busy}
-        published={published && !!publicId}
+        published={published}
       />
     </PopoverContent>
   )

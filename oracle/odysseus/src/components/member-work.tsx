@@ -1,7 +1,7 @@
 import { Link, useRouteContext } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { dueLabel, useToday } from '../client/dates'
-import { assignmentCounts, openAssignments } from '../client/queries'
+import { assignmentCounts, openAssignments } from '../server/queries'
 import { ChevronRight, ListTodo } from './icons'
 import { Modal } from './primitives'
 import { Button, Hint } from './ui'

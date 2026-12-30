@@ -170,7 +170,7 @@ export type BoardTone = (typeof boardTones)[number]
 
 export type Board = {
   assigneeId: string | null
-  published: boolean
+  publicId: string | null
   id: string
   title: string
   revision: number

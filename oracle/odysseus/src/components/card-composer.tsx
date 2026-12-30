@@ -20,7 +20,7 @@ export function CardTitleInput({
   value: string
   change: (value: string) => void
   busy: boolean
-  submit: () => void
+  submit: (open: boolean) => void
   cancel?: () => void
 }) {
   return (
@@ -49,16 +49,17 @@ export function CardTitleInput({
           cancel()
           return
         }
-        if (!isSubmitKey(key) && !matchesKeyboardEvent(key, 'Enter')) return
+        const open = isSubmitKey(key)
+        if (!open && !matchesKeyboardEvent(key, 'Enter')) return
         event.preventDefault()
-        if (!event.repeat) submit()
+        if (!event.repeat) submit(open)
       }}
     />
   )
 }
 
 export function CardComposer({ listId, close }: { listId: string; close: () => void }) {
-  const { submit, setFilter } = useWorkspace()
+  const { submit, setFilter, show } = useWorkspace()
   const { run, busy, error } = useOperation()
   const input = useRef<HTMLTextAreaElement>(null)
   const [title, setTitle] = useState('')
@@ -86,7 +87,7 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
     else input.current?.closest('section')?.querySelector<HTMLElement>('[data-new-card]')?.focus()
   }
 
-  function save(action: 'add' | 'again') {
+  function save(action: 'add' | 'again' | 'open') {
     if (disabled) return
     void run(async () => {
       const { change } = await submit({ type: 'card.create', listId, title })
@@ -99,6 +100,7 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
         if (here && action !== 'again' && change.kind === 'card.put') {
           requestAnimationFrame(() => {
             focusItem({ type: 'card', id: change.card.id })
+            if (action === 'open') show({ kind: 'card', id: change.card.id })
           })
         }
         return
@@ -127,7 +129,7 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
           value={title}
           change={setTitle}
           busy={busy}
-          submit={() => save('again')}
+          submit={(open) => save(open ? 'open' : 'again')}
           cancel={cancel}
         />
       </div>

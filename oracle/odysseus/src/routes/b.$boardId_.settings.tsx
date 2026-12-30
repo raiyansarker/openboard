@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { BoardSwitch } from '../components/board-access'
 import { BoardSettings } from '../components/board-settings'
-import { boardSnapshot } from '../client/queries'
+import { boardSnapshot } from '../server/queries'
 
 export const Route = createFileRoute('/b/$boardId_/settings')({
   loader: async ({ params }) => {

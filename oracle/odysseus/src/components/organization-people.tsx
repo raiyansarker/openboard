@@ -1,10 +1,10 @@
 import { Dropdown } from './dropdown'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@ui-sdk/react/tooltip'
 import { useEffect, useState } from 'react'
-import { authClient, getMembers, type Member } from '../client/auth-client'
+import { authClient } from '../client/auth-client'
 import { deliveryLabel, deliveryPollDelays, type Delivery } from '../domain/guests'
-import { organizationMail } from '../client/invitations'
-import { can, type Role } from '../domain/permissions'
+import { organizationMail } from '../server/invitations'
+import { can, canLeave, canManageMember, hasRole, type Role } from '../domain/permissions'
 import { Check, Copy, HelpIcon, Plus, Trash } from './icons'
 import { MemberWork, useMemberWork } from './member-work'
 import { Modal, useOperation } from './primitives'
@@ -139,6 +139,12 @@ function RoleHelp() {
   )
 }
 
+type Member = {
+  id: string
+  userId: string
+  role: string
+  user: { name: string; email: string; image?: string | null }
+}
 type Invite = { id: string; email: string; role?: string | null; expiresAt: Date | string }
 type Change = { member: Member; action: 'remove' | 'leave' | Role }
 
@@ -151,7 +157,9 @@ function check(result: { error: { message?: string } | null }) {
     throw new Error(result.error.message || 'Couldn’t update the organization. Try again.')
 }
 
-export function People({ id }: { id: string; role: string }) {
+export function People({ id, role }: { id: string; role: string }) {
+  const { data } = authClient.useSession()
+  const grantOwnership = can(role, 'member.grantOwnership')
   const [members, setMembers] = useState<Member[]>([])
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState<Role | 'all'>('all')
@@ -166,9 +174,25 @@ export function People({ id }: { id: string; role: string }) {
     let current = true
     if (attempt) setStatus('loading')
     async function load() {
-      const roster = await getMembers(id)
-      if (!current) return
-      setMembers(roster)
+      // The leave control needs the complete owner count, even on large teams.
+      const roster = new Map<string, Member>()
+      let offset = 0
+      while (current) {
+        const result = await authClient.organization.listMembers({
+          query: { organizationId: id, limit: 100, offset, sortBy: 'id' },
+        })
+        if (!current) return
+        if (result.error) {
+          setStatus('error')
+          return
+        }
+        const { members, total } = result.data
+        for (const member of members) roster.set(member.id, member)
+        offset += members.length
+        if (offset >= total) break
+        if (!members.length) throw new Error('Incomplete membership list')
+      }
+      setMembers([...roster.values()])
       setStatus('ready')
     }
     void load().catch(() => {
@@ -182,14 +206,14 @@ export function People({ id }: { id: string; role: string }) {
   const filtered = members
     .filter(
       (m) =>
-        (roleFilter === 'all' || m.role === roleFilter) &&
-        [m.name, m.email, m.role].some((value) => value.toLowerCase().includes(query)),
+        (roleFilter === 'all' || hasRole(m.role, roleFilter)) &&
+        [m.user.name, m.user.email, m.role].some((value) => value.toLowerCase().includes(query)),
     )
     .sort(
       (a, b) =>
-        Number('leave' in b.can) - Number('leave' in a.can) ||
-        a.name.localeCompare(b.name) ||
-        a.email.localeCompare(b.email),
+        Number(b.userId === data?.user.id) - Number(a.userId === data?.user.id) ||
+        a.user.name.localeCompare(b.user.name) ||
+        a.user.email.localeCompare(b.user.email),
     )
 
   if (status === 'loading') return <p role="status">Loading members…</p>
@@ -248,22 +272,22 @@ export function People({ id }: { id: string; role: string }) {
       )}
       <ul aria-label="Organization members" className="divide-y divide-line">
         {filtered.map((member) => {
-          const self = 'leave' in member.can
-          const edit = member.can.remove
+          const self = member.userId === data?.user.id
+          const edit = canManageMember(role, member.role, self)
           const total = work.counts?.get(member.id) ?? 0
           return (
             <li
               key={member.id}
               className="-mx-2 grid rounded-lg px-2 transition-colors hover:bg-white/90 focus-within:bg-white/90 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
-              <Avatar name={member.name} image={member.image} className="size-9" />
+              <Avatar name={member.user.name} image={member.user.image} className="size-9" />
               <div className="min-w-0">
-                <p className="truncate font-semibold" title={member.name}>
-                  {member.name}
+                <p className="truncate font-semibold" title={member.user.name}>
+                  {member.user.name}
                   {self && <span className="ml-2 text-xs font-normal text-muted">You</span>}
                 </p>
-                <p className="wrap-anywhere text-[13px] text-muted" title={member.email}>
-                  {member.email}
+                <p className="wrap-anywhere text-[13px] text-muted" title={member.user.email}>
+                  {member.user.email}
                 </p>
               </div>
               <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3 sm:justify-end">
@@ -271,7 +295,7 @@ export function People({ id }: { id: string; role: string }) {
                   <Button
                     variant="text"
                     className="min-h-8 rounded-full px-1.5 text-xs hover:bg-soft"
-                    aria-label={`${openCount(total)} for ${member.email}`}
+                    aria-label={`${openCount(total)} for ${member.user.email}`}
                     onClick={() => setReview(member)}
                   >
                     {openCount(total)}
@@ -281,16 +305,14 @@ export function People({ id }: { id: string; role: string }) {
                   <>
                     <RoleSelect<Role>
                       compact
-                      label={`Role for ${member.email}`}
+                      label={`Role for ${member.user.email}`}
                       value={member.role}
-                      options={
-                        member.can.setOwner || member.role === 'owner' ? memberRoles : inviteRoles
-                      }
+                      options={grantOwnership ? memberRoles : inviteRoles}
                       onChange={(action) => setChange({ member, action })}
                     />
                     <Button
                       variant="danger"
-                      aria-label={`Remove ${member.email}`}
+                      aria-label={`Remove ${member.user.email}`}
                       title="Remove member"
                       onClick={() => setChange({ member, action: 'remove' })}
                     >
@@ -302,7 +324,7 @@ export function People({ id }: { id: string; role: string }) {
                     <span className="rounded-full bg-soft px-3 py-1.5 text-[13px] font-medium capitalize">
                       {member.role}
                     </span>
-                    {self && member.can.leave && (
+                    {self && canLeave(member.role, members) && (
                       <Button variant="text" onClick={() => setChange({ member, action: 'leave' })}>
                         Leave
                       </Button>
@@ -335,7 +357,7 @@ export function People({ id }: { id: string; role: string }) {
         <MemberWork
           organizationId={id}
           memberId={review?.id ?? null}
-          name={review?.name ?? 'Former members'}
+          name={review?.user.name ?? 'Former members'}
           close={() => setReview(undefined)}
         />
       )}
@@ -348,8 +370,13 @@ export function People({ id }: { id: string; role: string }) {
           done={() => {
             if (change.action === 'remove') work.refresh()
             setNotice(change.action === 'remove' ? 'Member removed.' : 'Role updated.')
-            // A role change can also change who is allowed to leave or promote.
-            setAttempt((value) => value + 1)
+            setMembers((current) =>
+              change.action === 'remove'
+                ? current.filter((m) => m.id !== change.member.id)
+                : current.map((m) =>
+                    m.id === change.member.id ? { ...m, role: change.action } : m,
+                  ),
+            )
             setChange(undefined)
           }}
         />
@@ -387,8 +414,8 @@ function ConfirmChange({
           {leaving
             ? 'You’ll need a new invitation to rejoin.'
             : removing
-              ? `Remove ${member.email} from this organization?`
-              : `Change ${member.email} from ${member.role} to ${action}?`}
+              ? `Remove ${member.user.email} from this organization?`
+              : `Change ${member.user.email} from ${member.role} to ${action}?`}
         </p>
         {action === 'owner' && <Hint>Owners can grant ownership and manage other owners.</Hint>}
         {(removing || leaving) && (
@@ -417,7 +444,7 @@ function ConfirmChange({
                   check(
                     await authClient.organization.removeMember({
                       organizationId: id,
-                      memberId: member.id,
+                      memberIdOrEmail: member.id,
                     }),
                   )
                 else
@@ -517,7 +544,11 @@ export function Invitations({
         if (!current) return
         setFailed(!!result.error)
         if (result.data)
-          setPending(result.data.filter((i) => new Date(i.expiresAt).getTime() > Date.now()))
+          setPending(
+            result.data.filter(
+              (i) => i.status === 'pending' && new Date(i.expiresAt).getTime() > Date.now(),
+            ),
+          )
       })
       .catch(() => {
         if (current) setFailed(true)
@@ -756,12 +787,7 @@ function Pending({
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                check(
-                  await authClient.organization.cancelInvitation({
-                    organizationId,
-                    invitationId: invite.id,
-                  }),
-                )
+                check(await authClient.organization.cancelInvitation({ invitationId: invite.id }))
                 refresh('Invitation revoked.')
               })
             }

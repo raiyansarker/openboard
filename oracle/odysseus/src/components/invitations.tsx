@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { authClient } from '../client/auth-client'
-import { boardInbox } from '../client/invitations'
+import { boardInbox } from '../server/invitations'
 import { Users } from './icons'
 import { Button, buttonStyle } from './ui'
 

@@ -1,9 +1,9 @@
 import { Link, useLocation, useRouteContext } from '@tanstack/react-router'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useRef, useState } from 'react'
-import { inboxWatch } from '../client/inbox'
+import { liveInbox } from '../client/live-inbox'
 import { activity, isAssignment, notificationSearch } from '../domain/notifications'
-import { getNotifications, readNotifications, unreadCount } from '../client/notifications'
+import { getNotifications, readNotifications, unreadCount } from '../server/notifications'
 import {
   ArrowLeft,
   ArrowRight,
@@ -71,7 +71,7 @@ function Inbox({ member, className, onNavigate }: Props & { member: string }) {
   const saving = writes > 0
   const [writeFailed, setWriteFailed] = useState(false)
   const retry = useRef<() => void>(undefined)
-  useEffect(() => inboxWatch(member, () => retry.current?.()), [member])
+  useEffect(() => liveInbox(member, () => retry.current?.()), [member])
   const scroll = useRef<HTMLDivElement>(null)
   const before = pages.at(-1)
   const newest = pages[0] ? undefined : feed?.items[0]

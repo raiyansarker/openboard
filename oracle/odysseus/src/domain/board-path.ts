@@ -1,13 +1,13 @@
 // Sign-in may return to a board, one specific card or the board settings.
-const ulid = '[0-7][0-9a-hjkmnp-tv-z]{25}'
+const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const boardLink = new RegExp(
-  `^/(?:b/${ulid}(?:/settings|[?]card=${ulid}(?:&comments=true)?|[?]chat=true)?|shared/${ulid})$`,
+  `^/(?:b/${uuid}(?:/settings|[?]card=${uuid}(?:&comments=true)?|[?]chat=true)?|shared/${uuid})$`,
   'i',
 )
-const cardKey = new RegExp(`^${ulid}$`, 'i')
+const cardKey = new RegExp(`^${uuid}$`, 'i')
 
 export function linkedCard(value: unknown) {
-  return typeof value === 'string' && cardKey.test(value) ? value.toLowerCase() : undefined
+  return typeof value === 'string' && cardKey.test(value) ? value : undefined
 }
 
 export function boardPath(value: unknown) {

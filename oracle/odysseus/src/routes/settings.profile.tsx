@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { authClient, type User as Account } from '../client/auth-client'
+import { authClient } from '../client/auth-client'
 import { Lock } from '../components/icons'
 import { useSettingsForm } from '../components/settings-form'
 import { PhotoField, SettingsPage } from '../components/settings-page'
@@ -19,7 +19,7 @@ function Profile() {
   )
 }
 
-function ProfileForm({ user }: { user: Account }) {
+function ProfileForm({ user }: { user: typeof authClient.$Infer.Session.user }) {
   const {
     values: { name, image },
     update,

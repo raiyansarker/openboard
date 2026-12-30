@@ -2,34 +2,65 @@ import type { Command, CreateBoardInput } from '../domain/commands'
 import type { GuestChange, GuestDirectory, GuestRequest } from '../domain/guests'
 import type { Board, BoardEvent, CommentPage, Snapshot } from '../domain/model'
 
-import { request } from './http'
-export { ApiError } from './http'
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
 
 export type PhotoFiles = { id: string; file: File }[]
 
-function upload(command: Command, files?: PhotoFiles) {
-  if (!files?.length) return command
-  const form = new FormData()
-  form.set('command', JSON.stringify(command))
-  for (const photo of files) form.append('photos[]', photo.file, photo.id)
-  return form
+async function request<T>(
+  path: string,
+  body?: Command | CreateBoardInput | GuestChange | GuestRequest,
+  { files, organizationId }: { files?: PhotoFiles; organizationId?: string } = {},
+): Promise<T> {
+  let response: Response
+  try {
+    const headers = new Headers()
+    if (organizationId) headers.set('X-OpenBoard-Organization', organizationId)
+    const init: RequestInit = { cache: 'no-store', headers }
+    if (body && files?.length) {
+      // Multipart: the browser sets the boundary, so no Content-Type here.
+      const form = new FormData()
+      form.set('command', JSON.stringify(body))
+      for (const photo of files) form.set(photo.id, photo.file)
+      response = await fetch(path, { ...init, method: 'POST', body: form })
+    } else if (body) {
+      headers.set('Content-Type', 'application/json')
+      response = await fetch(path, {
+        ...init,
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+    } else {
+      response = await fetch(path, init)
+    }
+  } catch {
+    throw new ApiError(0, 'Connection lost. Check your network and try again.')
+  }
+  if (!response.ok) {
+    const result = await response.json<{ error?: string }>().catch(() => null)
+    throw new ApiError(response.status, result?.error ?? 'Couldn’t reach OpenBoard. Try again.')
+  }
+  return response.json<T>()
 }
-
-export const directoryPath = (id: string) => '/api/boards?organizationId=' + encodeURIComponent(id)
 
 export const api = {
   comments: (boardId: string, cardId: string, before?: number) =>
     request<CommentPage>(
       `/api/boards/${boardId}/cards/${cardId}/comments${before ? `?before=${before}` : ''}`,
     ),
-  boards: (organizationId: string) => request<Board[]>(directoryPath(organizationId)),
+  boards: (organizationId: string) =>
+    request<Board[]>('/api/boards', undefined, { organizationId }),
   create: (input: CreateBoardInput, organizationId: string) =>
-    request<Snapshot>(directoryPath(organizationId), input),
+    request<Snapshot>('/api/boards', input, { organizationId }),
   read: (id: string) => request<Snapshot>(`/api/boards/${id}`),
   change: (id: string, command: Command, files?: PhotoFiles) =>
-    request<BoardEvent>(`/api/boards/${id}`, upload(command, files)),
-  sharing: (boardId: string) =>
-    request<{ publicKey: string | null }>('/api/boards/' + boardId + '/sharing'),
+    request<BoardEvent>(`/api/boards/${id}`, command, { files }),
   guests: (boardId: string) => request<GuestDirectory>(`/api/boards/${boardId}/guests`),
   manageGuest: (boardId: string, input: GuestChange) =>
     request<{ mail?: 'queued' | 'disabled' | 'limited' | 'failed' }>(
@@ -37,7 +68,7 @@ export const api = {
       input,
     ),
   respondToBoard: (key: string, input: GuestRequest) =>
-    request<{ ok: true }>(`/api/shared/${key}`, input),
+    request<{ ok: true }>(`/shared/${key}`, input),
 }
 
 export function errorText(error: unknown) {

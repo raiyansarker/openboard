@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Card } from '../domain/model'
-import { boardRoster } from './queries'
+import { boardRoster } from '../server/queries'
 
 export type Person = NonNullable<Awaited<ReturnType<typeof boardRoster>>>[number]
 export type Roster = ReturnType<typeof useBoardRoster>

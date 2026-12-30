@@ -4,7 +4,7 @@ import { authClient } from '../client/auth-client'
 import { AccountPage } from '../components/account-page'
 import { Button } from '../components/ui'
 import { boardPath } from '../domain/board-path'
-import { loginOptions } from '../client/queries'
+import { loginOptions } from '../server/queries'
 
 export const Route = createFileRoute('/login')({
   head: () => ({ meta: [{ title: 'Sign in · OpenBoard' }] }),
@@ -33,6 +33,12 @@ function Login() {
       const result = await authClient.signIn.social({
         provider,
         callbackURL: destination ?? '/',
+        newUserCallbackURL: destination ?? '/onboarding',
+        errorCallbackURL: invite
+          ? `/login?invite=${invite}`
+          : next
+            ? `/login?next=${encodeURIComponent(next)}`
+            : '/login',
       })
       if (!result.error) return
       setMessage(
