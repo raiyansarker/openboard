@@ -1,58 +1,209 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;padding:0;background:transparent}
-.scene{position:relative;width:1088px;height:360px;font-family:Inter,"Helvetica Neue",Arial,sans-serif}
-.swirl{position:absolute;inset:0}
-.swirl path{fill:none;stroke:#b3a9e6;stroke-width:3;stroke-dasharray:13 11;stroke-linecap:round;opacity:.85}
-.board{position:absolute;left:150px;top:80px;width:780px;height:212px;background:#f6f4fc;border-radius:22px;
-box-shadow:0 18px 32px rgba(53,39,69,.14),0 2px 4px rgba(53,39,69,.05);transform:rotate(-2.2deg);
-padding:18px;box-sizing:border-box;display:flex;gap:16px}
-.col{width:174px;display:flex;flex-direction:column;gap:11px}
-.hdr{height:13px;border-radius:7px;background:#e3ddf5;display:flex;align-items:center;padding:0 5px}
-.hdr i{display:block;height:7px;border-radius:4px;background:#b3a9e6;width:54px}
-.card{background:#fff;border-radius:12px;border:1px solid #eae6f6;padding:9px;box-sizing:border-box;
-box-shadow:0 2px 5px rgba(53,39,69,.05)}
-.thumb{width:154px;height:46px;border-radius:8px;overflow:hidden;margin-bottom:8px}
-.thumb img{width:154px;height:46px;object-fit:cover;display:block}
-.b{display:block;height:7px;border-radius:4px;background:#dcd6ee;width:104px}
-.s{display:block;height:7px;border-radius:4px;background:#eae6f6;width:66px;margin-top:7px}
-.lbl{display:inline-block;height:8px;border-radius:4px;margin-top:8px}
-.card.ghost{height:40px;background:#fbfaff;border-style:dashed;border-color:#e0daf3;box-shadow:none}
-.card.focus{background:#6040c7;border-color:#6040c7;box-shadow:0 8px 18px rgba(96,64,199,.3)}
-.card.focus .b{background:#fff;opacity:.9}
-.card.focus .s{background:#c9bbf5}
-.card.focus .lbl{background:#ffd166}
-.bird{position:absolute;left:352px;top:10px;width:92px;height:92px}
-</style></head><body><div class="scene">
-<svg class="swirl" viewBox="0 0 1088 360" xmlns="http://www.w3.org/2000/svg">
-<path d="M-26 286 C 54 330, 126 284, 98 242 C 70 204, 18 240, 42 280 C 76 334, 168 328, 210 296" />
-<path d="M856 84 C 924 40, 996 62, 984 106 C 972 148, 906 146, 900 110 C 894 76, 962 46, 1034 66" />
-</svg>
-<div class="board">
-<div class="col"><div class="hdr"><i></i></div>
-<div class="card"><div class="thumb"><img src="../../../public/covers/tide.svg"></div><span class="b"></span><span class="lbl" style="background:#8fc7f0;width:30px"></span></div>
-<div class="card"><span class="b"></span><span class="s"></span><span class="lbl" style="background:#ffb27a;width:26px"></span></div></div>
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+      }
+      .scene {
+        position: relative;
+        width: 1088px;
+        height: 360px;
+        font-family: Inter, 'Helvetica Neue', Arial, sans-serif;
+      }
+      .swirl {
+        position: absolute;
+        inset: 0;
+      }
+      .swirl path {
+        fill: none;
+        stroke: #b3a9e6;
+        stroke-width: 3;
+        stroke-dasharray: 13 11;
+        stroke-linecap: round;
+        opacity: 0.85;
+      }
+      .board {
+        position: absolute;
+        left: 150px;
+        top: 80px;
+        width: 780px;
+        height: 212px;
+        background: #f6f4fc;
+        border-radius: 22px;
+        box-shadow:
+          0 18px 32px rgba(53, 39, 69, 0.14),
+          0 2px 4px rgba(53, 39, 69, 0.05);
+        transform: rotate(-2.2deg);
+        padding: 18px;
+        box-sizing: border-box;
+        display: flex;
+        gap: 16px;
+      }
+      .col {
+        width: 174px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      .hdr {
+        height: 13px;
+        border-radius: 7px;
+        background: #e3ddf5;
+        display: flex;
+        align-items: center;
+        padding: 0 5px;
+      }
+      .hdr i {
+        display: block;
+        height: 7px;
+        border-radius: 4px;
+        background: #b3a9e6;
+        width: 54px;
+      }
+      .card {
+        background: #fff;
+        border-radius: 12px;
+        border: 1px solid #eae6f6;
+        padding: 9px;
+        box-sizing: border-box;
+        box-shadow: 0 2px 5px rgba(53, 39, 69, 0.05);
+      }
+      .thumb {
+        width: 154px;
+        height: 46px;
+        border-radius: 8px;
+        overflow: hidden;
+        margin-bottom: 8px;
+      }
+      .thumb img {
+        width: 154px;
+        height: 46px;
+        object-fit: cover;
+        display: block;
+      }
+      .b {
+        display: block;
+        height: 7px;
+        border-radius: 4px;
+        background: #dcd6ee;
+        width: 104px;
+      }
+      .s {
+        display: block;
+        height: 7px;
+        border-radius: 4px;
+        background: #eae6f6;
+        width: 66px;
+        margin-top: 7px;
+      }
+      .lbl {
+        display: inline-block;
+        height: 8px;
+        border-radius: 4px;
+        margin-top: 8px;
+      }
+      .card.ghost {
+        height: 40px;
+        background: #fbfaff;
+        border-style: dashed;
+        border-color: #e0daf3;
+        box-shadow: none;
+      }
+      .card.focus {
+        background: #6040c7;
+        border-color: #6040c7;
+        box-shadow: 0 8px 18px rgba(96, 64, 199, 0.3);
+      }
+      .card.focus .b {
+        background: #fff;
+        opacity: 0.9;
+      }
+      .card.focus .s {
+        background: #c9bbf5;
+      }
+      .card.focus .lbl {
+        background: #ffd166;
+      }
+      .bird {
+        position: absolute;
+        left: 352px;
+        top: 10px;
+        width: 92px;
+        height: 92px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scene">
+      <svg class="swirl" viewBox="0 0 1088 360" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M-26 286 C 54 330, 126 284, 98 242 C 70 204, 18 240, 42 280 C 76 334, 168 328, 210 296"
+        />
+        <path
+          d="M856 84 C 924 40, 996 62, 984 106 C 972 148, 906 146, 900 110 C 894 76, 962 46, 1034 66"
+        />
+      </svg>
+      <div class="board">
+        <div class="col">
+          <div class="hdr"><i></i></div>
+          <div class="card">
+            <div class="thumb"><img src="../../../public/covers/tide.svg" /></div>
+            <span class="b"></span
+            ><span class="lbl" style="background: #8fc7f0; width: 30px"></span>
+          </div>
+          <div class="card">
+            <span class="b"></span><span class="s"></span
+            ><span class="lbl" style="background: #ffb27a; width: 26px"></span>
+          </div>
+        </div>
 
-<div class="col"><div class="hdr"><i></i></div>
-<div class="card focus"><span class="b"></span><span class="s"></span><span class="lbl" style="width:34px"></span></div>
-<div class="card"><span class="b"></span><span class="s"></span><span class="lbl" style="background:#9ad6b4;width:28px"></span></div></div>
+        <div class="col">
+          <div class="hdr"><i></i></div>
+          <div class="card focus">
+            <span class="b"></span><span class="s"></span
+            ><span class="lbl" style="width: 34px"></span>
+          </div>
+          <div class="card">
+            <span class="b"></span><span class="s"></span
+            ><span class="lbl" style="background: #9ad6b4; width: 28px"></span>
+          </div>
+        </div>
 
-<div class="col"><div class="hdr"><i></i></div>
-<div class="card"><div class="thumb"><img src="../../../public/covers/fold.svg"></div><span class="b"></span><span class="lbl" style="background:#f3a1b5;width:30px"></span></div>
-<div class="card ghost"><span class="s"></span></div></div>
+        <div class="col">
+          <div class="hdr"><i></i></div>
+          <div class="card">
+            <div class="thumb"><img src="../../../public/covers/fold.svg" /></div>
+            <span class="b"></span
+            ><span class="lbl" style="background: #f3a1b5; width: 30px"></span>
+          </div>
+          <div class="card ghost"><span class="s"></span></div>
+        </div>
 
-<div class="col"><div class="hdr"><i></i></div>
-<div class="card"><span class="b"></span><span class="s"></span><span class="lbl" style="background:#ffd166;width:24px"></span></div>
-<div class="card ghost"><span class="s"></span></div></div>
-</div>
-<svg class="bird" viewBox="0 0 110 110" xmlns="http://www.w3.org/2000/svg">
-<path d="M80 58 L106 46 L103 61 L82 69 Z" fill="#5138b8"/>
-<ellipse cx="55" cy="62" rx="26" ry="20" fill="#6b4fd8"/>
-<ellipse cx="52" cy="72" rx="17" ry="9" fill="#f4c9a8"/>
-<ellipse cx="58" cy="62" rx="15" ry="9" fill="#5138b8" transform="rotate(-8 58 62)"/>
-<circle cx="34" cy="44" r="15" fill="#6b4fd8"/>
-<circle cx="29" cy="41" r="2.6" fill="#2b2440"/>
-<path d="M21 41 L8 46 L21 50 Z" fill="#ff6446"/>
-<path d="M52 79 v9 M66 79 v9" stroke="#ff6446" stroke-width="3" stroke-linecap="round"/>
-<path d="M46 88 h10 M60 88 h10" stroke="#ff6446" stroke-width="3" stroke-linecap="round"/>
-</svg>
-</div></body></html>
+        <div class="col">
+          <div class="hdr"><i></i></div>
+          <div class="card">
+            <span class="b"></span><span class="s"></span
+            ><span class="lbl" style="background: #ffd166; width: 24px"></span>
+          </div>
+          <div class="card ghost"><span class="s"></span></div>
+        </div>
+      </div>
+      <svg class="bird" viewBox="0 0 110 110" xmlns="http://www.w3.org/2000/svg">
+        <path d="M80 58 L106 46 L103 61 L82 69 Z" fill="#5138b8" />
+        <ellipse cx="55" cy="62" rx="26" ry="20" fill="#6b4fd8" />
+        <ellipse cx="52" cy="72" rx="17" ry="9" fill="#f4c9a8" />
+        <ellipse cx="58" cy="62" rx="15" ry="9" fill="#5138b8" transform="rotate(-8 58 62)" />
+        <circle cx="34" cy="44" r="15" fill="#6b4fd8" />
+        <circle cx="29" cy="41" r="2.6" fill="#2b2440" />
+        <path d="M21 41 L8 46 L21 50 Z" fill="#ff6446" />
+        <path d="M52 79 v9 M66 79 v9" stroke="#ff6446" stroke-width="3" stroke-linecap="round" />
+        <path d="M46 88 h10 M60 88 h10" stroke="#ff6446" stroke-width="3" stroke-linecap="round" />
+      </svg>
+    </div>
+  </body>
+</html>

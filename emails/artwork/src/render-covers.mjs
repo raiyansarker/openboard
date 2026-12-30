@@ -25,7 +25,10 @@ for (const name of covers) {
     page,
     `<html><body style="margin:0"><img src="${source}" style="width:${WIDTH}px;height:${HEIGHT}px;object-fit:cover;display:block"></body></html>`,
   )
-  const tab = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 })
+  const tab = await browser.newPage({
+    viewport: { width: WIDTH, height: HEIGHT },
+    deviceScaleFactor: 1,
+  })
   await tab.goto(pathToFileURL(page).href)
   const loaded = await tab.evaluate(() => {
     const img = document.querySelector('img')
@@ -44,7 +47,10 @@ writeFileSync(
   neutral,
   `<html><body style="margin:0"><div style="width:${WIDTH}px;height:${HEIGHT}px;background:#efeaff"></div></body></html>`,
 )
-const tab = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 })
+const tab = await browser.newPage({
+  viewport: { width: WIDTH, height: HEIGHT },
+  deviceScaleFactor: 1,
+})
 await tab.goto(pathToFileURL(neutral).href)
 await tab.screenshot({ path: resolve(outDir, 'neutral.png') })
 await tab.close()

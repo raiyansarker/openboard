@@ -1,108 +1,189 @@
 <!doctype html>
 <html>
-<head>
-<meta charset="utf-8" />
-<style>
-  html, body { margin: 0; padding: 0; background: transparent; }
-  .scene {
-    position: relative;
-    width: 1088px;
-    height: 360px;
-    font-family: Inter, "Helvetica Neue", Arial, sans-serif;
-  }
-  .swirl { position: absolute; inset: 0; }
-  .swirl path {
-    fill: none;
-    stroke: #b3a9e6;
-    stroke-width: 3;
-    stroke-dasharray: 13 11;
-    stroke-linecap: round;
-    opacity: 0.9;
-  }
-  /* Card geometry leaves room for the rotated corners plus the drop shadow,
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: transparent;
+      }
+      .scene {
+        position: relative;
+        width: 1088px;
+        height: 360px;
+        font-family: Inter, 'Helvetica Neue', Arial, sans-serif;
+      }
+      .swirl {
+        position: absolute;
+        inset: 0;
+      }
+      .swirl path {
+        fill: none;
+        stroke: #b3a9e6;
+        stroke-width: 3;
+        stroke-dasharray: 13 11;
+        stroke-linecap: round;
+        opacity: 0.9;
+      }
+      /* Card geometry leaves room for the rotated corners plus the drop shadow,
      so nothing is clipped by the 1088x360 frame. */
-  .card {
-    position: absolute;
-    left: 374px;
-    top: 49px;
-    width: 340px;
-    padding: 12px 12px 15px;
-    background: #ffffff;
-    border-radius: 22px;
-    box-shadow: 0 14px 26px rgba(53, 39, 69, 0.16), 0 2px 4px rgba(53, 39, 69, 0.06);
-    transform: rotate(-6deg);
-  }
-  .cover {
-    width: 316px;
-    height: 128px;
-    border-radius: 14px;
-    overflow: hidden;
-    background: #f7c6be;
-  }
-  .cover img { width: 316px; height: 128px; object-fit: cover; display: block; }
-  .row { display: flex; align-items: center; gap: 9px; margin-top: 12px; }
-  .check {
-    width: 20px; height: 20px; border-radius: 50%;
-    background: #14934f; display: grid; place-items: center; flex: none;
-  }
-  .bar { height: 10px; border-radius: 5px; background: #3f3b4d; }
-  .bar.title { width: 152px; }
-  .bar.sub { width: 84px; background: #e6e2f2; margin-left: 3px; }
-  .people { display: flex; align-items: center; gap: 9px; }
-  .avatar {
-    width: 34px; height: 34px; border-radius: 50%; flex: none;
-    border: 2.4px solid #ffffff;
-    box-shadow: 0 2px 5px rgba(53, 39, 69, 0.16);
-  }
-  .a1 { background: #f4c9a8; }
-  .a2 { background: #6b4fd8; }
-  .slot {
-    width: 34px; height: 34px; border-radius: 50%; flex: none;
-    border: 2.2px dashed #9d8fd8;
-    display: grid; place-items: center;
-    background: #ffffff;
-  }
-  .cursor {
-    position: absolute;
-    left: 486px;
-    top: 272px;
-    width: 50px;
-    height: 58px;
-    transform: rotate(-8deg);
-    filter: drop-shadow(0 5px 8px rgba(53, 39, 69, 0.22));
-  }
-</style>
-</head>
-<body>
-  <div class="scene">
-    <svg class="swirl" viewBox="0 0 1088 360" xmlns="http://www.w3.org/2000/svg">
-      <path d="M-24 250 C 96 304, 186 232, 148 184 C 112 140, 44 184, 74 230 C 116 294, 236 288, 302 240" />
-      <path d="M792 120 C 872 62, 962 94, 942 150 C 922 204, 838 198, 832 152 C 826 106, 912 60, 1004 80 C 1054 91, 1084 114, 1112 134" />
-    </svg>
+      .card {
+        position: absolute;
+        left: 374px;
+        top: 49px;
+        width: 340px;
+        padding: 12px 12px 15px;
+        background: #ffffff;
+        border-radius: 22px;
+        box-shadow:
+          0 14px 26px rgba(53, 39, 69, 0.16),
+          0 2px 4px rgba(53, 39, 69, 0.06);
+        transform: rotate(-6deg);
+      }
+      .cover {
+        width: 316px;
+        height: 128px;
+        border-radius: 14px;
+        overflow: hidden;
+        background: #f7c6be;
+      }
+      .cover img {
+        width: 316px;
+        height: 128px;
+        object-fit: cover;
+        display: block;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-top: 12px;
+      }
+      .check {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #14934f;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .bar {
+        height: 10px;
+        border-radius: 5px;
+        background: #3f3b4d;
+      }
+      .bar.title {
+        width: 152px;
+      }
+      .bar.sub {
+        width: 84px;
+        background: #e6e2f2;
+        margin-left: 3px;
+      }
+      .people {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        flex: none;
+        border: 2.4px solid #ffffff;
+        box-shadow: 0 2px 5px rgba(53, 39, 69, 0.16);
+      }
+      .a1 {
+        background: #f4c9a8;
+      }
+      .a2 {
+        background: #6b4fd8;
+      }
+      .slot {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        flex: none;
+        border: 2.2px dashed #9d8fd8;
+        display: grid;
+        place-items: center;
+        background: #ffffff;
+      }
+      .cursor {
+        position: absolute;
+        left: 486px;
+        top: 272px;
+        width: 50px;
+        height: 58px;
+        transform: rotate(-8deg);
+        filter: drop-shadow(0 5px 8px rgba(53, 39, 69, 0.22));
+      }
+    </style>
+  </head>
+  <body>
+    <div class="scene">
+      <svg class="swirl" viewBox="0 0 1088 360" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M-24 250 C 96 304, 186 232, 148 184 C 112 140, 44 184, 74 230 C 116 294, 236 288, 302 240"
+        />
+        <path
+          d="M792 120 C 872 62, 962 94, 942 150 C 922 204, 838 198, 832 152 C 826 106, 912 60, 1004 80 C 1054 91, 1084 114, 1112 134"
+        />
+      </svg>
 
-    <div class="card">
-      <div class="cover"><img src="../../../public/covers/summit.svg" /></div>
-      <div class="row">
-        <div class="check">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-        </div>
-        <div class="bar title"></div>
-      </div>
-      <div class="row">
-        <div class="people">
-          <div class="avatar a1"></div>
-          <div class="avatar a2"></div>
-          <div class="slot">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6040c7" stroke-width="3.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      <div class="card">
+        <div class="cover"><img src="../../../public/covers/summit.svg" /></div>
+        <div class="row">
+          <div class="check">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#ffffff"
+              stroke-width="3.4"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
           </div>
+          <div class="bar title"></div>
         </div>
-        <div class="bar sub"></div>
+        <div class="row">
+          <div class="people">
+            <div class="avatar a1"></div>
+            <div class="avatar a2"></div>
+            <div class="slot">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="#6040c7"
+                stroke-width="3.4"
+                stroke-linecap="round"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </div>
+          </div>
+          <div class="bar sub"></div>
+        </div>
       </div>
-    </div>
 
-    <svg class="cursor" viewBox="0 0 44 50" xmlns="http://www.w3.org/2000/svg">
-      <path d="M5 4 L39 24 L22 27 L16 44 Z" fill="#6040c7" stroke="#ffffff" stroke-width="3.6" stroke-linejoin="round"/>
-    </svg>
-  </div>
-</body>
+      <svg class="cursor" viewBox="0 0 44 50" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M5 4 L39 24 L22 27 L16 44 Z"
+          fill="#6040c7"
+          stroke="#ffffff"
+          stroke-width="3.6"
+          stroke-linejoin="round"
+        />
+      </svg>
+    </div>
+  </body>
 </html>

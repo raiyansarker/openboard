@@ -67,12 +67,17 @@ async function borderInk(path) {
 
 for (const [rig, output] of HEROES) {
   const url = pathToFileURL(resolve(here, `${rig}.html`)).href
-  const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 })
+  const page = await browser.newPage({
+    viewport: { width: WIDTH, height: HEIGHT },
+    deviceScaleFactor: 1,
+  })
   await page.goto(url)
   await page.waitForTimeout(300)
 
   const missing = await page.evaluate(() =>
-    [...document.images].filter((img) => !(img.complete && img.naturalWidth > 0)).map((img) => img.getAttribute('src')),
+    [...document.images]
+      .filter((img) => !(img.complete && img.naturalWidth > 0))
+      .map((img) => img.getAttribute('src')),
   )
   if (missing.length) throw new Error(`${rig}: images failed to load: ${missing.join(', ')}`)
 
@@ -88,7 +93,9 @@ for (const [rig, output] of HEROES) {
     const ink = await borderInk(SHADOW_PROBE)
     const clipped = ink.top + ink.bottom + ink.left + ink.right
     if (clipped > 0) {
-      throw new Error(`${rig}: content or shadow is clipped at the frame edge ${JSON.stringify(ink)}`)
+      throw new Error(
+        `${rig}: content or shadow is clipped at the frame edge ${JSON.stringify(ink)}`,
+      )
     }
   }
 
