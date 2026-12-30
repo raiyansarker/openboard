@@ -116,6 +116,10 @@ test('create a board in another organization directly from the picker', async ({
     await page.goto(`/b/${initial.board.id}`)
     await page.getByRole('button', { name: /Switch boards/ }).click()
     const picker = page.getByRole('navigation', { name: 'Boards by organization' })
+    const navigations: string[] = []
+    page.on('request', (request) => {
+      if (request.isNavigationRequest()) navigations.push(request.url())
+    })
     const cedar = picker.getByRole('button', { name: 'Cedar', exact: true })
     await cedar.click()
     await expect(cedar).toHaveAttribute('aria-pressed', 'true')
@@ -146,10 +150,19 @@ test('create a board in another organization directly from the picker', async ({
       organizationId: teamId('four'),
       board: { title: 'Forest plan' },
     })
-    await expect(page.getByRole('button', { name: /Switch boards/ })).toContainText('Cedar')
+    const trigger = page.getByRole('button', { name: /Switch boards/ })
+    await expect(trigger).toContainText('Cedar')
+    await trigger.click()
+    await picker.getByRole('button', { name: 'Stone', exact: true }).click()
+    await picker.getByRole('button', { name: initial.board.title, exact: true }).click()
+    await expect(page).toHaveURL(`/b/${initial.board.id}`)
+    await expect(trigger).toContainText('Stone')
+    expect(navigations).toEqual([])
   } finally {
-    if (created)
+    if (created) {
+      await apiPost(context.request, `/api/organizations/${teamId('four')}/activate`)
       await apiPost(context.request, `/api/boards/${created}`, { data: { type: 'board.delete' } })
+    }
     await activate()
     await context.close()
   }

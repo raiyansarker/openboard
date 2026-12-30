@@ -33,12 +33,9 @@ export function NewBoard({ cancel, destination }: { cancel?: () => void; destina
         if (!canCreate || !title.trim() || !target) return
         void run(async () => {
           const input: CreateBoardInput = { title, template: blank ? 'blank' : 'kanban' }
-          if (destination) {
-            const { board } = await api.createInOrganization(input, destination)
-            window.location.assign(`/b/${board.id}`)
-            return
-          }
-          const { board } = await api.create(input, target)
+          const { board } = destination
+            ? await api.createInOrganization(input, destination)
+            : await api.create(input, target)
           await navigate({ to: '/b/$boardId', params: { boardId: board.id } })
         })
       }}
@@ -273,7 +270,9 @@ function OtherBoards({
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
-  function activate(path: string) {
+  const navigate = useNavigate()
+
+  function activate(boardId: string) {
     setSwitching(true)
     void run(async () => {
       const result = await authClient.organization.setActive({ organizationId: id })
@@ -282,7 +281,7 @@ function OtherBoards({
         setAttempt((attempt) => attempt + 1)
         throw new Error('Couldn’t switch organizations. Check your membership.')
       }
-      window.location.assign(path)
+      await navigate({ to: '/b/$boardId', params: { boardId } })
     }).finally(() => setSwitching(false))
   }
 
@@ -325,7 +324,7 @@ function OtherBoards({
                 key={b.id}
                 title={b.title}
                 className={pickerRow}
-                onClick={() => activate(`/b/${encodeURIComponent(b.id)}`)}
+                onClick={() => activate(b.id)}
               >
                 <Folder />
                 <span className="truncate">{b.title}</span>
