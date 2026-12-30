@@ -1,11 +1,5 @@
 import { useHotkeys } from '@tanstack/react-hotkeys'
 import { useNavigate, useRouteContext, useRouter } from '@tanstack/react-router'
-import {
-  createHoverCardController,
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from '@ui-sdk/react/hover-card'
 import { motion } from 'motion/react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -33,6 +27,7 @@ import { Columns } from './columns'
 import { Close, Filter } from './icons'
 import { ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
+import { PersonTips, PersonTipTrigger } from './person-tips'
 import { Avatar } from './workspace-menus'
 import { useNavigationSlots } from './workspace-layout'
 
@@ -239,37 +234,39 @@ export function BoardPage({
         setFilter,
       }}
     >
-      <div
-        // Keep every background layer viewport-sized as the available board width changes.
-        className="isolate flex h-dvh w-screen flex-col overflow-hidden pt-16 pr-[calc(100vw-100cqw)] md:pt-19"
-        style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
-        data-board-surface
-      >
-        <Toolbar
-          boardsOpen={panel?.kind === 'boards'}
-          shareOpen={panel?.kind === 'share'}
-          chatOpen={chatOpen}
-          onChat={setChatOpen}
-        />
-        <div className="flex min-h-0 min-w-0 flex-1">
-          <Columns />
-        </div>
-        {sidebar(<BoardChat open={chatOpen} onClose={() => setChatOpen(false)} />)}
-        {panel && panel.kind !== 'boards' && panel.kind !== 'share' && (
-          <Panels panel={panel} key={panel.kind} />
-        )}
-        {panel?.kind !== 'card' && (
-          <div
-            role="status"
-            className={twMerge(
-              'pointer-events-none fixed bottom-6 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 translate-y-3 rounded-2xl bg-charcoal px-4 py-3 text-white opacity-0 shadow-float transition-all',
-              notice && 'translate-y-0 opacity-100',
-            )}
-          >
-            {notice}
+      <PersonTips>
+        <div
+          // Keep every background layer viewport-sized as the available board width changes.
+          className="isolate flex h-dvh w-screen flex-col overflow-hidden pt-16 pr-[calc(100vw-100cqw)] md:pt-19"
+          style={boardSurface(live.board.pattern, live.board.tone, pictureUrl(live.board))}
+          data-board-surface
+        >
+          <Toolbar
+            boardsOpen={panel?.kind === 'boards'}
+            shareOpen={panel?.kind === 'share'}
+            chatOpen={chatOpen}
+            onChat={setChatOpen}
+          />
+          <div className="flex min-h-0 min-w-0 flex-1">
+            <Columns />
           </div>
-        )}
-      </div>
+          {sidebar(<BoardChat open={chatOpen} onClose={() => setChatOpen(false)} />)}
+          {panel && panel.kind !== 'boards' && panel.kind !== 'share' && (
+            <Panels panel={panel} key={panel.kind} />
+          )}
+          {panel?.kind !== 'card' && (
+            <div
+              role="status"
+              className={twMerge(
+                'pointer-events-none fixed bottom-6 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 translate-y-3 rounded-2xl bg-charcoal px-4 py-3 text-white opacity-0 shadow-float transition-all',
+                notice && 'translate-y-0 opacity-100',
+              )}
+            >
+              {notice}
+            </div>
+          )}
+        </div>
+      </PersonTips>
     </BoardContext>
   )
 }
@@ -380,52 +377,9 @@ function Reconnecting({ connecting }: { connecting: boolean }) {
 // Merge devices by membership and reserve a spot for the current user.
 // Presence carries names only, so the scoped roster supplies photos and roles.
 const presenceLimit = 3
-const roleNames: Record<string, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' }
-
-function roleLabel(role: string | undefined) {
-  const names = (role ?? '')
-    .split(',')
-    .map((part) => roleNames[part])
-    .filter(Boolean)
-  return names.join(' · ')
-}
-
-function PersonCard({ person, color }: { person: Participant; color: ListColor }) {
-  const { viewer, roster } = useWorkspace()
-  const record = roster.members?.get(person.id)
-  const self = person.id === viewer.id
-  const role = roleLabel(record?.role)
-  return (
-    <div className="flex min-w-0 items-start gap-3">
-      <Avatar
-        name={person.name}
-        image={record?.image}
-        className="size-10"
-        style={{ backgroundColor: listPalette[color] }}
-      />
-      <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-ink" title={person.name}>
-          {person.name}
-          {self && <span className="ml-1.5 font-normal text-muted">(you)</span>}
-        </p>
-        {role && <p className="text-xs text-muted">{role}</p>}
-        {record?.email && (
-          <p className="wrap-anywhere text-xs text-muted" title={record.email}>
-            {record.email}
-          </p>
-        )}
-      </div>
-    </div>
-  )
-}
-
-type PresenceCard = { person: Participant; color: ListColor }
 
 function People({ people }: { people: Participant[] }) {
   const { viewer, roster } = useWorkspace()
-  // One card follows the hovered avatar through a shared controller. A card per
-  // chip would close and reopen between neighbours, which reads as a jump.
-  const [card] = useState(() => createHoverCardController<PresenceCard>())
   // Presence carries names only, so the scoped roster supplies the photos and
   // the presence list drives its fetch. Hooks stay above the early return.
   useResolveMembers(
@@ -459,10 +413,9 @@ function People({ people }: { people: Participant[] }) {
       <span className="sr-only">{names.length ? `${count}: ${names.join(', ')}` : count}</span>
       <span className="flex items-center -space-x-2 sm:-space-x-1.5">
         {chips.map(({ person, color }) => (
-          <HoverCardTrigger
+          <PersonTipTrigger
             key={person.id}
-            controller={card}
-            payload={{ person, color }}
+            tip={{ memberId: person.id, name: person.name, color }}
             render={
               <Avatar
                 name={person.name}
@@ -481,20 +434,6 @@ function People({ people }: { people: Participant[] }) {
           </span>
         )}
       </span>
-      <HoverCard controller={card}>
-        <HoverCardContent<PresenceCard>
-          side="bottom"
-          align="end"
-          sideOffset={8}
-          className="popup-surface z-50 w-60 rounded-2xl border border-line bg-white p-3 shadow-panel"
-        >
-          {(state) =>
-            state.payload ? (
-              <PersonCard person={state.payload.person} color={state.payload.color} />
-            ) : null
-          }
-        </HoverCardContent>
-      </HoverCard>
     </>
   )
 }

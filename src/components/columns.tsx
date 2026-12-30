@@ -624,6 +624,7 @@ function CardTile({
             },
             toggle,
             discuss: () => show({ kind: 'card', id: card.id, comments: 'read' }),
+            activate: () => show({ kind: 'card', id: card.id }),
           }}
         />
       </article>

@@ -11,6 +11,7 @@ import { can, ownsComment } from '../domain/permissions'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
 import { MemberMark } from './card-face'
 import { AddReaction, ChevronDown, Message, Reply as ReplyIcon, Send, Trash } from './icons'
+import { PersonTipTrigger } from './person-tips'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
 import { Button } from './ui'
@@ -104,10 +105,15 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
   const [expanded, setExpanded] = useState(true)
   return (
     <article className="flex items-start gap-2.5 sm:gap-3">
-      <MemberMark
-        id={comment.memberId ?? comment.author}
-        person={comment.memberId ? roster.members?.get(comment.memberId) : undefined}
-        signature={comment.author}
+      <PersonTipTrigger
+        tip={{ memberId: comment.memberId ?? comment.author, name: comment.author }}
+        render={
+          <MemberMark
+            id={comment.memberId ?? comment.author}
+            person={comment.memberId ? roster.members?.get(comment.memberId) : undefined}
+            signature={comment.author}
+          />
+        }
       />
       <div className="min-w-0 flex-1">
         <header className="group flex items-start gap-2">

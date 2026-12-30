@@ -118,6 +118,7 @@ Playwright builds the app, applies migrations to an isolated `.wrangler/test-sta
 | `hydration.spec.ts`                           | Opening a card and starting entry before the client bundle loads                                 |
 | `new-card.spec.ts`                            | Creation with optional fields, keyboard submission and rejected writes                           |
 | `review.spec.ts`                              | Pinned comment box, drafts, replies, pickers, checklist dragging and phone calendar              |
+| `persons.spec.ts`                             | Member previews on card assignees and comment authors, and the click the chip keeps              |
 | `settings.spec.ts`                            | Live preview and appearance on small screens                                                     |
 | `photos.spec.ts`                              | Uploads, cache responses and deletion                                                            |
 | `worker.spec.ts`                              | HTTP and WebSocket behavior                                                                      |

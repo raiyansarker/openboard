@@ -5,23 +5,27 @@ import type { Person, Roster } from '../client/use-board-roster'
 import { avatarColor, type Card, initials, listPalette } from '../domain/model'
 import { photoPath, photosIn } from '../domain/rich-text'
 import { Calendar, Check, Image as ImageIcon } from './icons'
+import { PersonTipTrigger } from './person-tips'
 import { Tag } from './primitives'
 
 export function MemberMark({
   id,
   person,
   signature,
+  ...rest
 }: {
   id: string
   person?: Person
   signature?: string
-}) {
+} & Omit<ComponentProps<'span'>, 'className' | 'children'>) {
   const [broken, setBroken] = useState<string>()
   const image = person?.image
   const name = signature ?? person?.name
   return (
     <span
+      {...rest}
       aria-hidden="true"
+      data-member={id}
       className={twMerge(
         'grid size-5 shrink-0 place-items-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-white',
         signature && 'size-7 text-[11px] sm:size-8',
@@ -49,6 +53,9 @@ type CardActions = {
   open: ComponentProps<'button'>
   toggle: () => void
   discuss: () => void
+  // The assignee chip sits above the title's hit area, so it opens the card
+  // itself instead of letting that overlay take the click.
+  activate: () => void
 }
 
 // The tile, drag overlay and settings preview share the same layout. Only a
@@ -231,13 +238,28 @@ export function CardFace({
               </span>
             )}
             {assigneeId && roster && (
-              <span className="ml-auto min-w-0 max-w-full" title={roster.name(assigneeId)}>
-                <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
-                <span className="truncate">
-                  <span className="sr-only">Assigned to </span>
-                  {roster.name(assigneeId)}
-                </span>
-              </span>
+              <PersonTipTrigger
+                tip={{ memberId: assigneeId, name: roster.name(assigneeId) }}
+                render={
+                  <button
+                    type="button"
+                    // The title's hit area covers the card, so the chip lifts
+                    // above it to keep the pointer and its own click. It stays
+                    // out of the tab order: the title button already opens the
+                    // card, and this one only restores the click it takes over.
+                    tabIndex={-1}
+                    className="relative z-10 ml-auto flex min-w-0 max-w-full cursor-grab items-center gap-1 text-left"
+                    data-assignee={assigneeId}
+                    onClick={actions?.activate}
+                  >
+                    <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
+                    <span className="truncate">
+                      <span className="sr-only">Assigned to </span>
+                      {roster.name(assigneeId)}
+                    </span>
+                  </button>
+                }
+              />
             )}
           </div>
         )}
