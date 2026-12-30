@@ -1,0 +1,112 @@
+package boards
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/web"
+)
+
+type Card struct {
+	ID               string            `json:"id"`
+	BoardID          string            `json:"boardId"`
+	ListID           string            `json:"listId"`
+	Position         string            `json:"position"`
+	Version          int64             `json:"version"`
+	Title            string            `json:"title"`
+	Description      string            `json:"description"`
+	DescriptionDoc   *json.RawMessage  `json:"descriptionDoc"`
+	CommentCount     int               `json:"commentCount"`
+	CommentsRevision int64             `json:"commentsRevision"`
+	Labels           []json.RawMessage `json:"labels" db:"-"`
+	Cover            *string           `json:"cover"`
+	PhotoCover       *string           `json:"photoCover"`
+	DueDate          *string           `json:"dueDate"`
+	AssigneeID       *string           `json:"assigneeId"`
+	Completed        bool              `json:"completed"`
+	Checklist        []json.RawMessage `json:"checklist" db:"-"`
+}
+
+func (c *Card) defaults() {
+	c.Labels = []json.RawMessage{}
+	c.Checklist = []json.RawMessage{}
+}
+
+type command struct {
+	Type   string `json:"type"`
+	Title  string `json:"title"`
+	ListID string `json:"listId"`
+	Color  string `json:"color"`
+	Icon   string `json:"icon"`
+}
+type event struct {
+	Type   string         `json:"type"`
+	Board  Board          `json:"board"`
+	Change map[string]any `json:"change"`
+}
+
+func Update(r *web.Request) *web.Response {
+	if !validID(r.PathValue("board")) {
+		return problem(404, "Board not found.")
+	}
+	var cmd command
+	if failure := body(r, &cmd); failure != nil {
+		return failure
+	}
+	cmd.Title = strings.TrimSpace(cmd.Title)
+	if !cmd.valid() {
+		return problem(400, "Unsupported or invalid board command.")
+	}
+	var updated event
+	err := db.Transaction(r, func(ctx context.Context) error {
+		board, err := scoped(ctx, r, " FOR UPDATE")
+		if err != nil {
+			return err
+		}
+		updated, err = apply(ctx, board, cmd)
+		return err
+	})
+	return result(updated, err)
+}
+
+func apply(ctx context.Context, board Board, cmd command) (event, error) {
+	var change map[string]any
+	switch cmd.Type {
+	case "board.rename":
+		board.Title = cmd.Title
+		change = map[string]any{"kind": "board.update"}
+	case "list.create":
+		if cmd.Icon == "" {
+			cmd.Icon = "none"
+		}
+		list, err := db.SelectOne[List](ctx, `INSERT INTO lists(board_id,title,color,icon,position)
+ VALUES (?,?,?,?,?) RETURNING *`, board.ID, cmd.Title, cmd.Color, cmd.Icon, position(board.Revision))
+		if err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "list.put", "list": list}
+	case "card.create":
+		card, err := db.SelectOne[Card](ctx, `INSERT INTO cards(board_id,list_id,title,position)
+ SELECT board_id,id,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`, cmd.Title, position(board.Revision), board.ID, cmd.ListID)
+		if err != nil {
+			return event{}, err
+		}
+		card.defaults()
+		change = map[string]any{"kind": "card.put", "card": card}
+	}
+	board.Revision++
+	board.UpdatedAt = time.Now().UnixMilli()
+	updated := event{"change", board, change}
+	data, err := json.Marshal(updated)
+	if err != nil {
+		return event{}, err
+	}
+	if _, err = db.Exec(ctx, "UPDATE boards SET title=?,revision=?,updated_at=? WHERE id=?", board.Title, board.Revision, board.UpdatedAt, board.ID); err != nil {
+		return event{}, err
+	}
+	_, err = db.Exec(ctx, "INSERT INTO board_events(board_id,revision,payload) VALUES (?,?,?::jsonb)", board.ID, board.Revision, string(data))
+	return updated, err
+}
