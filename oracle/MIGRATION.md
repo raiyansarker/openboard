@@ -153,6 +153,16 @@ The dev server no longer proxies `/api`. Odysseus calls the origin named by
 exercises the same CORS, cookie and redirect path a deployment uses. A
 deployment sets neither and serves the SPA from the API's own origin.
 
+Both settings are origins, and the host inside them matters as much as the port.
+Keep `localhost` everywhere, including in the address bar: `127.0.0.1` and
+`localhost` are different sites to the browser, so a `SameSite=Lax` session
+cookie set by one is never sent to the other. A missing `VITE_API_URL` is the
+other failure mode, and a quiet one — the app calls its own dev server, which
+answers `406 Only HTML requests are supported here`, and the board shows a
+connection error that has nothing to do with the network. Both are now called
+out: the client logs the missing variable, and Agamemnon warns at boot when
+`FRONTEND_URL` is absent or is not a bare origin.
+
 Opening that path exposed two live endpoints the Worker left behind. Neither
 existed in Agamemnon, and both had been dead since the runtime was removed:
 

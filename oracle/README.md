@@ -52,11 +52,14 @@ Use Bun 1.5+ and Node 24 in another terminal at the worktree root.
 
 ```sh
 cd oracle/odysseus
+cp .env.example .env
 bun install --frozen-lockfile
 bun run dev
 ```
 
 Open http://localhost:5173, sign in with a verified provider account, then create an organization.
+
+`.env` names the API origin, `http://localhost:8000`. Without it the app calls its own dev server and every request answers 406, because the dev server serves pages and nothing else. `agamemnon/.env` must name this origin in `FRONTEND_URL` (`.env.example` already does), and both files must use the same host as the address bar: `localhost:5173` and `127.0.0.1:5173` are different sites to the browser, and the `SameSite=Lax` session cookie does not travel between them.
 
 The dev server does not proxy `/api`. Odysseus calls the API origin named by
 `VITE_API_URL` (see `odysseus/.env.example`), and Agamemnon allows that origin

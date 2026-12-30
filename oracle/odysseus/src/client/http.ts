@@ -6,6 +6,15 @@
 const configured = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')
 export const apiOrigin = configured
 
+// The dev server has no /api proxy, so an unset VITE_API_URL sends every call
+// back to the dev server, which answers "Only HTML requests are supported here"
+// with a 406. That reads like a broken board, so name the missing setting.
+if (import.meta.env.DEV && !configured) {
+  console.error(
+    '[OpenBoard] VITE_API_URL is empty, so the app is calling its own dev server instead of Agamemnon. Copy oracle/odysseus/.env.example to .env, then restart the dev server.',
+  )
+}
+
 // apiUrl places a path on the API origin.
 export function apiUrl(path: string) {
   return apiOrigin + path

@@ -39,7 +39,7 @@ Drizzle/D1 layer are gone, and their behaviour now lives in Agamemnon.
 Requires **Bun 1.5+** with **Node 24**, and Agamemnon running on its own port.
 
 ```bash
-cp .env.example .env     # VITE_API_URL=http://127.0.0.1:8000
+cp .env.example .env     # VITE_API_URL=http://localhost:8000
 bun install
 bun run dev              # http://localhost:5173
 ```
@@ -49,6 +49,12 @@ The dev server has no `/api` proxy on purpose: the browser calls the origin in
 the same in development as in a deployment, where Agamemnon serves the built SPA
 from one origin. Start the API with `go run . serve` in `../agamemnon`, and point
 its `FRONTEND_URL` at this origin so it allows the request.
+
+Use `localhost` in both places. The session cookie is `SameSite=Lax`, so the
+browser only sends it between hosts it considers one site: open the page at
+`127.0.0.1:5173` while `VITE_API_URL` says `localhost:8000` and every request
+arrives signed out. `FRONTEND_URL` must match the address bar exactly too, or
+CORS withholds credentials and sign-in appears to do nothing.
 
 ## Scripts
 

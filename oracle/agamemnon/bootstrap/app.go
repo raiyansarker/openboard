@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"log/slog"
 	"time"
 
 	laravel "go.laravel.com"
@@ -45,7 +46,8 @@ func Options() laravel.Options {
 			// origin plus credentials, so the session cookie travels. With
 			// no frontend origin the SPA is served from here and Laravel's
 			// default CORS, which shares no credentials, stays in place.
-			if origin := services.Frontend(app.Env().String("FRONTEND_URL")); origin != "" {
+			configured := app.Env().String("FRONTEND_URL")
+			if origin := services.Frontend(configured); origin != "" {
 				app.Middleware(func(m *laravel.Middleware) {
 					m.Replace(middleware.HandleCORS{
 						Paths:            []string{"api/*"},
@@ -54,6 +56,16 @@ func Options() laravel.Options {
 						MaxAge:           time.Hour,
 					})
 				})
+			} else if configured != "" {
+				// Silently falling back would turn a stray path or trailing
+				// word into CORS answers the browser refuses, which reads as a
+				// broken application rather than a broken setting.
+				slog.Warn("FRONTEND_URL is not a bare http or https origin, so it was ignored", "FRONTEND_URL", configured)
+			} else if app.Env().String("APP_ENV", string(config.Production)) == string(config.Local) {
+				slog.Warn(
+					"FRONTEND_URL is empty, so cross-origin requests are answered without credentials and arrive signed out",
+					"hint", "set it to the origin the dev server prints, for example http://localhost:5173",
+				)
 			}
 
 			return nil
