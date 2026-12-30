@@ -418,3 +418,11 @@ section + section {
     max-width: 100%;
   }
 }
+
+.create-board {
+  width: min(100%, 560px);
+  flex-wrap: wrap;
+}
+.create-board input {
+  flex: 1 1 160px;
+}

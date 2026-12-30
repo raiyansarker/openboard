@@ -1,6 +1,14 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, directoryQuery, organizationsQuery, type Snapshot } from '../api'
+import { useEffect } from 'react'
+import {
+  api,
+  ApiError,
+  directoryPath,
+  directoryQuery,
+  organizationsQuery,
+  type Snapshot,
+} from '../api'
 
 import { InvitationInbox } from '../invitations'
 
@@ -9,7 +17,7 @@ export const Route = createFileRoute('/')({ component: Directory })
 function Directory() {
   const navigate = useNavigate()
   const cache = useQueryClient()
-  const teams = useQuery(organizationsQuery)
+  const teams = useQuery({ ...organizationsQuery, staleTime: 0 })
   const active = teams.data?.find((team) => team.active)
   const boards = useQuery(directoryQuery(active?.id ?? ''))
   const organization = useMutation({
@@ -23,12 +31,22 @@ function Directory() {
     onSuccess: () => cache.invalidateQueries({ queryKey: organizationsQuery.queryKey }),
   })
   const board = useMutation({
-    mutationFn: (title: string) => api<Snapshot>('boards', { title }),
+    mutationFn: (form: { organizationId: string; title: string; template: string }) =>
+      api<Snapshot>(directoryPath(form.organizationId), {
+        title: form.title,
+        template: form.template,
+      }),
     onSuccess: async (snapshot) => {
       void cache.invalidateQueries({ queryKey: ['boards'] })
       await navigate({ to: '/b/$boardId', params: { boardId: snapshot.board.id } })
     },
   })
+  const directoryError = boards.error ?? board.error
+  useEffect(() => {
+    if (directoryError instanceof ApiError && [404, 409].includes(directoryError.status)) {
+      void cache.invalidateQueries({ queryKey: organizationsQuery.queryKey })
+    }
+  }, [cache, directoryError])
   const busy = organization.isPending || board.isPending
   return (
     <main className="directory">
@@ -116,9 +134,16 @@ function Directory() {
             <>
               <h2>Your boards</h2>
               <form
+                className="create-board"
+                key={active.id}
                 onSubmit={(event) => {
                   event.preventDefault()
-                  board.mutate(String(new FormData(event.currentTarget).get('title')))
+                  const form = new FormData(event.currentTarget)
+                  board.mutate({
+                    organizationId: active.id,
+                    title: String(form.get('title')),
+                    template: String(form.get('template')),
+                  })
                 }}
               >
                 <input
@@ -128,6 +153,10 @@ function Directory() {
                   placeholder="Board name"
                   aria-label="Board name"
                 />
+                <select name="template" aria-label="Board template" disabled={busy}>
+                  <option value="kanban">Kanban</option>
+                  <option value="blank">Blank</option>
+                </select>
                 <button disabled={busy}>Create board</button>
               </form>
               {board.error && <p role="alert">{board.error.message}</p>}

@@ -13,6 +13,8 @@ export type Board = { id: string; title: string; revision: number }
 export type BoardList = { id: string; title: string; color: string; icon: string; position: string }
 export type Card = { id: string; listId: string; title: string; position: string; version: number }
 export type Snapshot = {
+  organizationId: string
+  access: { id: string; role: Role }
   board: Board
   lists: BoardList[]
   cards: Card[]
@@ -70,9 +72,11 @@ export const organizationsQuery = queryOptions({
   queryFn: () => api<Organization[]>('organizations'),
 })
 
+export const directoryPath = (id: string) => 'boards?organizationId=' + encodeURIComponent(id)
+
 export const directoryQuery = (id: string) =>
   queryOptions({
     queryKey: ['boards', id],
-    queryFn: () => api<Board[]>('boards'),
+    queryFn: () => api<Board[]>(directoryPath(id)),
     enabled: !!id,
   })
