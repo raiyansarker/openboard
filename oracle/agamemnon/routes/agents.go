@@ -18,4 +18,5 @@ func Agents(route *routing.Router, _ *config.Config) {
 	r.Post("/oauth/token", agents.Token).Middleware(middleware.ThrottlePerMinute(120))
 	r.Post("/mcp", agents.Call).Middleware(middleware.ThrottlePerMinute(300))
 	r.Get("/mcp", agents.Stream)
+	r.Delete("/mcp", agents.Call).Middleware(middleware.ThrottlePerMinute(300))
 }

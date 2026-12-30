@@ -7,6 +7,7 @@ type Grant = {
   title: string
   scope: string
   expiresAt: number
+  lastUsedAt: number | null
 }
 
 type AgentChange = {

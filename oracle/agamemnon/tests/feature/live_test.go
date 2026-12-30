@@ -226,8 +226,8 @@ func TestAgentPresenceFollowsTheGrantWithoutCountingItsOwnerAsOnline(t *testing.
             FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.id=?`, id, board, peer.MemberID); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec(ctx, `INSERT INTO mcp_activity(grant_id,action,expires_at)
-            VALUES (?,'viewing',unixepoch()+?)`, id, expiry); err != nil {
+		if _, err := db.Exec(ctx, `INSERT INTO mcp_sessions(id,grant_id,session_hash,action,expires_at,session_until)
+            VALUES (?,?,?,'viewing',unixepoch()+?,unixepoch()+3600)`, id, id, id, expiry); err != nil {
 			t.Fatal(err)
 		}
 		return id

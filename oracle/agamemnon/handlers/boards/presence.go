@@ -66,17 +66,17 @@ type roomState struct {
 // in the database any more, and a closed tab stops renewing within a minute.
 func (s liveSession) room(ctx context.Context) (roomState, error) {
 	return db.SelectOne[roomState](ctx, `WITH agents AS (
-        SELECT g.id, g.client, m.id AS member_id, a.action, a.card_id,
+        SELECT a.id, g.client, m.id AS member_id, a.action, a.card_id,
             CASE WHEN trim(u.name)='' OR lower(trim(u.name))=lower(u.email)
                 THEN 'Member' ELSE substr(trim(u.name),1,80) END AS name,
             min(a.expires_at, g.expires_at) AS expiry
         FROM mcp_grants g
-        JOIN mcp_activity a ON a.grant_id=g.id
+        JOIN mcp_sessions a ON a.grant_id=g.id
         JOIN boards target ON target.id=g.board_id
         JOIN memberships m ON m.id=g.member_id AND m.organization_id=target.organization_id
         JOIN users u ON u.id=m.user_id AND u.email=g.email
         WHERE g.board_id=? AND a.expires_at>unixepoch() AND g.expires_at>unixepoch()
-        ORDER BY g.id
+        ORDER BY a.id
     )
     SELECT b.revision,b.organization_id,viewer.user_id AS viewer_id,viewer.id AS member_id,viewer.role,
  (SELECT coalesce(max(sequence),0) FROM board_chat WHERE board_id=b.id) AS chat_sequence,

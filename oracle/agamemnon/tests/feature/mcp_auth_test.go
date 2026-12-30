@@ -66,7 +66,11 @@ func TestMCPDelegation(t *testing.T) {
 	client := agent.WithToken(token.Access)
 	msg := payload{"id": 1, "jsonrpc": "2.0", "method": "initialize", "params": payload{"protocolVersion": "2025-11-25"}}
 	client.WithHeader("Origin", "https://other.example").PostJSON("/mcp", msg).AssertStatus(403)
-	client.PostJSON("/mcp", msg).AssertOK().AssertSee("OpenBoard")
+	key := client.PostJSON("/mcp", msg).AssertOK().AssertSee("OpenBoard").Header.Get("Mcp-Session-Id")
+	if key == "" {
+		t.Fatal("missing transport session")
+	}
+	client = client.WithHeader("Mcp-Session-Id", key)
 	client.PostJSON("/mcp", payload{"jsonrpc": "2.0", "method": "notifications/initialized"}).AssertStatus(202)
 	msg["method"] = "tools/list"
 	client.PostJSON("/mcp", msg).AssertOK().AssertSee("create_card")
@@ -80,7 +84,7 @@ func TestMCPDelegation(t *testing.T) {
 	refresh := url.Values{"client_id": {id}, "resource": {base + "/mcp"}, "grant_type": {"refresh_token"}, "refresh_token": {token.Refresh}}
 	fresh := agent.Post("/oauth/token", refresh).AssertOK().JSON[tokens]()
 	client.PostJSON("/mcp", msg).AssertStatus(401)
-	newer := agent.WithToken(fresh.Access)
+	newer := agent.WithToken(fresh.Access).WithHeader("Mcp-Session-Id", key)
 	msg["method"] = "ping"
 	newer.PostJSON("/mcp", msg).AssertOK()
 	agent.Post("/oauth/token", refresh).AssertStatus(400)

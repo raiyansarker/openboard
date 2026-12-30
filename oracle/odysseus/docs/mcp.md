@@ -23,8 +23,8 @@ board requires a separate authorization.
   A claim assigns unclaimed work to the approving member. Review conflicts
   before retrying. There are no tools to delete, share, comment or manage users.
 - A successful board tool call shows the latest activity for that connection
-  for 12 seconds. Human avatar counts stay independent. Repeated calls on one
-  grant share one indicator. Discovery, tool listing and ping do not access
+  for 12 seconds. Human avatar counts stay independent. Each initialized session
+  has its own indicator, even under the same approval. Discovery, tool listing and ping do not access
   board content or create presence.
 - Disconnecting in settings revokes both tokens and clears activity.
   The approving user can review the last 20 changes across their current
@@ -39,6 +39,11 @@ to the browser origin if it differs. Route `/agents/authorize` and
 `/settings/agents` to the SPA. Route `/mcp`, `/oauth/*`, `/.well-known/oauth-*`
 and `/api/*` to Agamemnon. Keep authorization headers, OAuth request bodies
 and callback queries out of logs.
+
+Send the returned `Mcp-Session-Id` header and the bearer token on requests
+after initialization. Sessions expire after an hour of inactivity. On a 404
+for an expired session, initialize again. Send DELETE to the same endpoint
+with both headers to end one session without revoking its grant.
 
 The server accepts one exact HTTP loopback redirect URI with an explicit
 port per public client. Hosted callbacks and client secrets are unsupported.

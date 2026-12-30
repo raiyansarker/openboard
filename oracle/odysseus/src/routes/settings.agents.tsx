@@ -72,7 +72,10 @@ function ConnectedAgents() {
                   {grant.scope.split(' ').includes('board:write') ? 'Read and edit' : 'Read only'}
                 </p>
                 <p className="text-xs text-muted">
-                  Expires {new Date(grant.expiresAt * 1000).toLocaleString()}
+                  {grant.lastUsedAt
+                    ? 'Last used ' + new Date(grant.lastUsedAt * 1000).toLocaleString()
+                    : 'No board activity yet'}{' '}
+                  · Expires {new Date(grant.expiresAt * 1000).toLocaleString()}
                 </p>
               </div>
               <Button variant="secondary" onClick={() => setPending(grant.id)}>

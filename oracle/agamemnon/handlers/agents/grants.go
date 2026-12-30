@@ -15,13 +15,14 @@ import (
 )
 
 type grant struct {
-	ID        string `json:"id"`
-	MemberID  string `json:"-"`
-	Client    string `json:"client"`
-	BoardID   string `json:"boardId"`
-	Title     string `json:"title"`
-	Scope     string `json:"scope"`
-	ExpiresAt int64  `json:"expiresAt"`
+	ID         string `json:"id"`
+	MemberID   string `json:"-"`
+	Client     string `json:"client"`
+	BoardID    string `json:"boardId"`
+	Title      string `json:"title"`
+	Scope      string `json:"scope"`
+	LastUsedAt *int64 `json:"lastUsedAt"`
+	ExpiresAt  int64  `json:"expiresAt"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -34,7 +35,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.expires_at FROM mcp_grants g JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
+	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.expires_at,g.last_used_at FROM mcp_grants g JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}

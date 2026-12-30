@@ -47,4 +47,5 @@ var All = []db.Migration{
 	{Name: "2026_12_31_000002_former_assignments", Run: formerAssignments},
 	{Name: "2026_12_31_000003_media_disk", Run: mediaDisk},
 	{Name: "2026_12_31_000004_mcp", Run: agents},
+	{Name: "2026_12_31_000005_agent_sessions", Run: agentSessions},
 }

@@ -60,12 +60,42 @@ for (const write of [false, true]) {
       await peer.goto(page.url())
       const avatars = page.locator('[data-status] [data-avatar]')
       await expect(avatars).toHaveCount(2)
-      const call = (name = 'read_board', args: Record<string, unknown> = {}) =>
-        agent.post('/mcp', {
-          headers: {
-            Accept: 'application/json, text/event-stream',
-            Authorization: 'Bearer ' + credentials.access_token,
+      const headers = {
+        Accept: 'application/json, text/event-stream',
+        Authorization: 'Bearer ' + credentials.access_token,
+      }
+      const initialize = async () => {
+        const init = await agent.post('/mcp', {
+          headers,
+          data: {
+            jsonrpc: '2.0',
+            id: 0,
+            method: 'initialize',
+            params: {
+              protocolVersion: '2025-11-25',
+              capabilities: {},
+              clientInfo: { name: 'Test assistant', version: '1' },
+            },
           },
+        })
+        expect(init.status()).toBe(200)
+        const session = init.headers()['mcp-session-id']
+        if (!session) throw new Error('No MCP session returned')
+        const active = { ...headers, 'Mcp-Session-Id': session }
+        expect(
+          (
+            await agent.post('/mcp', {
+              headers: active,
+              data: { jsonrpc: '2.0', method: 'notifications/initialized' },
+            })
+          ).status(),
+        ).toBe(202)
+        return active
+      }
+      const first = await initialize()
+      const call = (name = 'read_board', args: Record<string, unknown> = {}, connection = first) =>
+        agent.post('/mcp', {
+          headers: connection,
           data: {
             jsonrpc: '2.0',
             id: 1,
@@ -86,6 +116,13 @@ for (const write of [false, true]) {
       await expect(observer).toContainText('Test assistant is viewing this board for ')
       await expect(observer).not.toContainText('for you')
 
+      const second = await initialize()
+      expect((await call('read_board', {}, second)).status()).toBe(200)
+      await expect(observer.getByText('Test assistant', { exact: true })).toHaveCount(2)
+      await expect(avatars).toHaveCount(2)
+      expect((await agent.delete('/mcp', { headers: second })).status()).toBe(204)
+      await expect(observer.getByText('Test assistant', { exact: true })).toHaveCount(1)
+      expect((await call('read_board', {}, second)).status()).toBe(404)
       const create = await call('create_card', {
         title: 'Agent draft',
         listId: initial.lists[0]!.id,
@@ -102,6 +139,7 @@ for (const write of [false, true]) {
         expect(result.isError).toBe(true)
       }
       await approval.goto('/settings/agents')
+      await expect(approval.getByText(/Last used/).first()).toBeVisible()
       if (write)
         await expect(approval.getByText('claimed “Agent draft”', { exact: false })).toBeVisible()
       await approval
