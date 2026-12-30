@@ -76,8 +76,17 @@ func TestNotificationSettingsArePersonalAndBoardScoped(t *testing.T) {
 	path := "/api/notifications/preferences"
 	c.GetJSON(path).AssertOK().AssertJSON(payload{"preferences": payload{"assignmentsInApp": true}, "available": false, "digestAvailable": false, "emailVerified": true})
 	c.PatchJSON(path, payload{"key": "assignmentsInApp", "enabled": false}).AssertNoContent()
-	c.PatchJSON(path, payload{"key": "assignmentEmail", "enabled": true}).AssertStatus(503)
+	// Turning an email on needs the consent the screen confirms, so a
+	// request that skipped it cannot subscribe an address.
+	c.PatchJSON(path, payload{"key": "assignmentEmail", "enabled": true}).AssertStatus(400)
+	c.PatchJSON(path, payload{"key": "assignmentEmail", "enabled": true, "confirmedVersion": 1}).AssertNoContent()
+	c.AssertDatabaseCount("email_consents", 1)
+	c.PatchJSON(path, payload{"key": "assignmentEmail", "enabled": false}).AssertNoContent()
+	c.AssertDatabaseCount("email_consents", 2)
+	// A digest zone needs digest delivery, which this deployment has not
+	// configured. Clearing it is always allowed.
 	c.PatchJSON(path+"/digest", payload{"zone": "Asia/Dhaka"}).AssertStatus(503)
+	c.PatchJSON(path+"/digest", payload{"zone": nil}).AssertNoContent()
 	c.PatchJSON(path, payload{"key": "bad", "enabled": false}).AssertStatus(400)
 	mute := payload{"boardId": board, "muteAssignments": true, "muteEmails": false}
 	c.PatchJSON(path+"/board", mute).AssertNoContent()

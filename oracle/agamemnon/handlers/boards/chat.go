@@ -8,6 +8,7 @@ import (
 	"unicode/utf16"
 
 	"app/models"
+	"app/notices"
 	"app/policies"
 	"app/workspace"
 	"github.com/coder/websocket"
@@ -143,7 +144,7 @@ func (s liveSession) postChat(ctx context.Context, msg chatInput, targets inboxe
 		for _, hit := range mentions {
 			ids = append(ids, hit.MemberID)
 		}
-		return targets.record(ctx, activity{board: s.board, actor: actor.ID, name: displayName(&user), kind: "chat", recipients: ids})
+		return targets.record(ctx, activity{board: s.board, actor: actor.ID, name: displayName(&user), kind: notices.Chat, recipients: ids})
 	})
 }
 

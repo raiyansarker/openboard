@@ -109,8 +109,43 @@ sequence that keeps each step reviewable:
 7. Re-apply the three justified components, and rebuild `new-card.tsx` and
    `card-composer.tsx` with "Add and open" working.
 
-## Still missing from the backend
+## Email
 
-Email is the only user-visible gap: invitation mail, instant activity mail and the
-daily digest are all absent, and the notification settings screen shows controls
-that return `503`. See `README.md` for the contract that does exist.
+All four flows now send, and the notification settings screen reports real state
+instead of `503`:
+
+| Flow | Where |
+| --- | --- |
+| Organization invitation | `handlers/organizations/invitations.go`, `mails.OrganizationInvitation` |
+| Board invitation | `handlers/boards/guests.go`, `mails.BoardInvitation` |
+| Assignment and mention mail | `handlers/boards/notices.go`, `mails.Activity` |
+| Daily digest | `commands/digests.go`, `mails.ActivityDigest` |
+
+Loops stays the provider, because the designs in `emails/*.lmx` are the product's
+email design and re-authoring them would be a design change. The rewrite had
+silently swapped Loops for Resend/SMTP and wired neither; this restores the
+original provider as a first-class mailer.
+
+- `mail/loops` is a `mail.Transport`, so delivery runs through the framework's
+  mailer: rendering, validation, queueing with retries and `mailtest`. Sending
+  names the `loops` mailer explicitly, so another default mailer for other mail
+  cannot change how these leave.
+- A design is available only when its key and transactional ID are set. Without
+  them the deployment still runs: invitation links and the inbox work, and the
+  contract the screens read is `disabled` for a new invitation, `limited` when
+  the delivery budget refuses it.
+- `invites.Window` (35s) keeps a stale `queued` row from claiming progress, and
+  `invites.Retention` (24h) bounds both the budget and the guest list.
+- The delivery budget is one atomic statement: 60s per recipient, 10 per
+  recipient, 50 per sender per hour.
+- A retried job reuses its reservation's identifier as the provider's
+  idempotency key, so a timeout cannot send twice. A 409 counts as sent.
+- Digests are rows until the scheduled `digests:send` command runs, which
+  consumes each group before contacting the provider. The time is the next local
+  09:00 computed on the wall clock, so a daylight saving change overnight still
+  delivers at 09:00.
+
+Deliberately preserved from the original: the origin in a link comes from
+`APP_URL` and never from a request header, display names are collapsed, bounded
+and broken at dots so they cannot auto-link a domain, and provider errors never
+carry the recipient address into a log.

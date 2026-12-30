@@ -6,6 +6,7 @@ import (
 	"unicode/utf16"
 
 	"app/models"
+	"app/notices"
 	"app/policies"
 
 	"go.laravel.com/auth"
@@ -178,9 +179,9 @@ func postComment(ctx context.Context, board Board, cmd command) error {
 	if err := cmd.storePhotos(ctx, cmd.CardID, &id, doc.photoIDs()); err != nil {
 		return err
 	}
-	kind := "comment"
+	kind := notices.Comment
 	if parent != nil {
-		kind = "reply"
+		kind = notices.Reply
 	}
 	return cmd.inboxes.record(ctx, activity{board: board.ID, actor: board.MemberID, name: author, kind: kind, card: &cmd.CardID, comment: &id, recipients: doc.mentions()})
 }

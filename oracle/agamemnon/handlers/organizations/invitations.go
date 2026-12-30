@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"app/invites"
 	"app/models"
 	"app/policies"
 	"app/services"
@@ -72,7 +73,8 @@ func Invite(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
+	var offer *invites.Invitation
+	response := changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
 		if err := auth.Authorize(ctx, policies.InviteMember(actor, input.Role)); err != nil {
 			return err
 		}
@@ -89,14 +91,54 @@ func Invite(r *web.Request) *web.Response {
 		if _, err = db.Exec(ctx, "DELETE FROM invitations WHERE organization_id=? AND expires_at<=?", org, now); err != nil {
 			return err
 		}
+		id := str.ULID()
+		expires := now.Add(invitationLifetime)
 		_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role,expires_at)
-			VALUES (?,?,?,?,?,?)`, str.ULID(), org, actor.ID, input.Email, input.Role, now.Add(48*time.Hour))
+			VALUES (?,?,?,?,?,?)`, id, org, actor.ID, input.Email, input.Role, expires)
 		if db.IsUniqueViolation(err) {
 			return &web.Error{Status: 409, Message: "An invitation is already pending for this email."}
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		names, err := db.SelectOne[names](ctx, `SELECT u.name AS inviter_name,o.name AS organization_name
+			FROM organizations o
+			JOIN memberships m ON m.organization_id=o.id AND m.id=?
+			JOIN users u ON u.id=m.user_id
+			WHERE o.id=?`, actor.ID, org)
+		if err != nil {
+			return err
+		}
+		offer = &invites.Invitation{
+			Kind:             invites.Organization,
+			ID:               id,
+			Email:            input.Email,
+			SenderID:         actor.UserID,
+			InviterName:      names.InviterName,
+			OrganizationName: names.OrganizationName,
+			Role:             string(input.Role),
+			ExpiresAt:        expires,
+		}
+
+		return nil
 	})
+	// The invitation is committed, so a mailing problem can no longer undo
+	// it. A manager can always copy the link instead.
+	if offer != nil && response.Status == 204 {
+		invites.Queue(r, *offer)
+	}
+
+	return response
 }
+
+// names are the display values an invitation email shows.
+type names struct {
+	InviterName      string `json:"inviterName"`
+	OrganizationName string `json:"organizationName"`
+}
+
+// invitationLifetime is how long an invitation stays acceptable.
+const invitationLifetime = 48 * time.Hour
 
 func Revoke(r *web.Request) *web.Response {
 	return changeTeam(r, func(ctx context.Context, org string, actor models.Membership) error {
@@ -167,5 +209,22 @@ func InvitationMail(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, policies.ViewInvitations(actor)); err != nil {
 		return web.Fail(err)
 	}
-	return web.JSON(map[string]any{"enabled": false, "deliveries": []any{}})
+	rows, err := db.Select[delivery](r, `SELECT i.id AS id,
+		(SELECT CASE WHEN status='queued' AND queued_at<? THEN 'unknown' ELSE status END
+		 FROM invitation_mail WHERE invitation_id=i.id AND queued_at>?
+		 ORDER BY queued_at DESC LIMIT 1) AS status
+		FROM invitations i
+		WHERE i.organization_id=? AND i.expires_at>?
+		ORDER BY i.expires_at,i.id`, date.Now(r).Add(-invites.Window).UnixMilli(), date.Now(r).Add(-invites.Retention).UnixMilli(), actor.OrganizationID, date.Now(r))
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.JSON(map[string]any{"enabled": services.From(r).Mail.OrganizationConfigured(), "deliveries": rows})
+}
+
+// delivery is one invitation's email state for the people screen.
+type delivery struct {
+	ID     string  `json:"id"`
+	Status *string `json:"status"`
 }

@@ -42,4 +42,5 @@ var All = []db.Migration{
 	{Name: "2026_12_30_000012_board_chat", Run: boardChat},
 	{Name: "2026_12_30_000013_notifications", Run: notifications},
 	{Name: "2026_12_30_000014_board_photos", Run: boardPhotos},
+	{Name: "2026_12_30_000015_mail", Run: mail},
 }
