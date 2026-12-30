@@ -124,6 +124,11 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
             >
               {comment.author}
             </strong>
+            {comment.agent && (
+              <span className="inline-block max-w-full rounded bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-950 wrap-anywhere">
+                AI via <bdi>{comment.agent}</bdi>
+              </span>
+            )}
             <time
               dateTime={new Date(comment.createdAt).toISOString()}
               className="block text-[11px] leading-4 text-muted sm:text-xs"

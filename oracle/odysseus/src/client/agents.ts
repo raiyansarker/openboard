@@ -15,7 +15,7 @@ type AgentChange = {
   title: string
   revision: number
   client: string
-  tool: 'create_card' | 'update_card' | 'move_card' | 'claim_card'
+  tool: 'create_card' | 'update_card' | 'move_card' | 'claim_card' | 'post_comment' | 'post_handoff'
   card: string | null
   createdAt: number
 }
@@ -41,8 +41,16 @@ export async function agentRequest(search: string) {
   return { ...consent, path, boards }
 }
 
-export async function decideAgent(path: string, approve: boolean, boardId: string, write: boolean) {
-  const scope = write ? 'board:read board:write' : 'board:read'
+export async function decideAgent(
+  path: string,
+  approve: boolean,
+  boardId: string,
+  write: boolean,
+  comment: boolean,
+) {
+  const scope = ['board:read', write && 'board:write', comment && 'board:comment']
+    .filter(Boolean)
+    .join(' ')
   const { redirect } = await request<{ redirect: string }>(path, { approve, boardId, scope })
   sessionStorage.removeItem('openboard.agent.request')
   window.location.replace(redirect)

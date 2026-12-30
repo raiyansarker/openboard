@@ -17,6 +17,8 @@ const actions = {
   update_card: 'edited',
   move_card: 'moved',
   claim_card: 'claimed',
+  post_comment: 'commented on',
+  post_handoff: 'posted a handoff on',
 }
 
 function ConnectedAgents() {
@@ -69,7 +71,15 @@ function ConnectedAgents() {
                 </h3>
                 <p>
                   {grant.title} ·{' '}
-                  {grant.scope.split(' ').includes('board:write') ? 'Read and edit' : 'Read only'}
+                  {grant.scope === 'board:read'
+                    ? 'Read only'
+                    : [
+                        'Read',
+                        grant.scope.split(' ').includes('board:write') && 'edit',
+                        grant.scope.split(' ').includes('board:comment') && 'comment',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                 </p>
                 <p className="text-xs text-muted">
                   {grant.lastUsedAt

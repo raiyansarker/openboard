@@ -9,7 +9,7 @@ In **Settings → Connected agents**, copy the server URL into a desktop MCP
 client that supports Streamable HTTP, dynamic registration and OAuth with S256
 PKCE. The default endpoint is `http://localhost:8000/mcp`. Check that you
 started the connection and recognize the local callback. The app name is
-provided by the client. Choose a board and optionally allow edits. A second
+provided by the client. Choose a board and optionally allow edits or comments. A second
 board requires a separate authorization.
 
 ## Scope and activity
@@ -23,7 +23,18 @@ board requires a separate authorization.
   read-only access. `create_card` and `move_card` require the current board
   revision. `update_card` and `claim_card` require the current card version.
   A claim assigns open, unclaimed work to the approving member. Review conflicts
-  before retrying. There are no tools to delete, share, comment or manage users.
+  before retrying. There are no tools to delete, share or manage users.
+- Request `board:comment` alongside `board:read` to post comments independently
+  of editing. Existing grants need fresh consent to add this permission.
+  `post_comment` takes a card `id`, the current board `revision` and plain
+  `text`. For `post_handoff`, supply the same ID and revision plus `completed`,
+  `verification`, `risks`, `nextOwner` and `nextStep`. Each handoff field is
+  a single line of up to 240 characters. A handoff leaves the assignee
+  unchanged. Names and @mentions are plain text and trigger no notifications.
+  Both tools return a comment ID and a new board revision. After a lost
+  response, check the discussion before posting again. Board members see
+  the author and agent label. Shared readers see the author and a generic AI
+  label. Comments remain visible after disconnection.
 - A successful board tool call shows the latest activity for that connection
   for 12 seconds. Human avatar counts stay independent. Each initialized session
   has its own indicator, even under the same approval. Discovery, tool listing and ping do not access

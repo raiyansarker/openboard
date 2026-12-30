@@ -34,10 +34,12 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
   const [boardId, setBoard] = useState('')
   const [write, setWrite] = useState(false)
   const { busy, run, error } = useOperation()
+  const [comment, setComment] = useState(false)
   const selected = boards.find((board) => board.id === boardId)
   const canWrite = scope.split(' ').includes('board:write')
+  const canComment = scope.split(' ').includes('board:comment')
   function decide(approve: boolean) {
-    void run(() => decideAgent(path, approve, boardId, canWrite && write))
+    void run(() => decideAgent(path, approve, boardId, canWrite && write, canComment && comment))
   }
   return (
     <main
@@ -72,6 +74,7 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
                 onChange={(event) => {
                   setBoard(event.target.value)
                   setWrite(false)
+                  setComment(false)
                 }}
               >
                 <option value="" disabled>
@@ -99,6 +102,19 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
                 </span>
               </label>
             )}
+            {canComment && (
+              <label className="mt-1 flex min-h-11 flex-row cursor-pointer items-start gap-2.5 py-2">
+                <Checkbox
+                  checked={comment}
+                  disabled={busy || !selected}
+                  onChange={(e) => setComment(e.target.checked)}
+                />
+                <span>
+                  Post comments and handoffs in my name, marked as AI activity. Anyone who can read
+                  the board can see them.
+                </span>
+              </label>
+            )}
             <p className="my-4 text-[13px] text-muted">
               Other members can see when this agent works on your behalf, even while you’re offline.
               Revoke access in Settings under Connected agents.
@@ -118,7 +134,13 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
             Deny
           </Button>
           <Button className="flex-1" disabled={busy || !selected} onClick={() => decide(true)}>
-            {write ? 'Allow edits' : 'Allow read access'}
+            {comment
+              ? write
+                ? 'Allow edits and comments'
+                : 'Allow comments'
+              : write
+                ? 'Allow edits'
+                : 'Allow read access'}
           </Button>
         </div>
       </section>
