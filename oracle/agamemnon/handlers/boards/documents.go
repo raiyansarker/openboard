@@ -185,11 +185,13 @@ func (o object) inline(n *Node) bool {
 	default:
 		return false
 	}
-	if !o.optional("marks", &n.Marks) || len(n.Marks) > 3 {
+	if !o.optional("marks", &n.Marks) || len(n.Marks) > 6 {
 		return false
 	}
 	for _, mark := range n.Marks {
-		if mark.Type != "italic" && mark.Type != "bold" && mark.Type != "strike" {
+		switch mark.Type {
+		case "bold", "italic", "strike", "underline", "code", "highlight":
+		default:
 			return false
 		}
 	}

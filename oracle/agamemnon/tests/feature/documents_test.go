@@ -34,16 +34,18 @@ func TestRichDescriptionsResolveMentionsAndPreservePlainText(t *testing.T) {
 	path := "/api/boards/" + view.Board.ID
 	initial := c.PostJSON(path, payload{"type": "card.create", "title": "Draft", "listId": view.Lists[0].ID}).AssertOK().JSON[frame]().Change.Card
 	bold := text("Review")
-	bold["marks"] = []payload{{"type": "bold"}}
+	bold["marks"] = []payload{{"type": "bold"}, {"type": "italic"}, {"type": "underline"}, {"type": "highlight"}}
+	code := text(" build")
+	code["marks"] = []payload{{"type": "code"}}
 	doc := document(
-		paragraph(bold, payload{"type": "hardBreak"}, mention(strings.ToUpper(peer.MemberID), "Hector")),
+		paragraph(bold, code, payload{"type": "hardBreak"}, mention(strings.ToUpper(peer.MemberID), "Hector")),
 		payload{"type": "orderedList", "attrs": payload{"start": 2, "type": nil}, "content": []payload{
 			{"type": "listItem", "content": []payload{paragraph(mention(foreign.MemberID, "Hermes"))}},
 			{"type": "listItem", "content": []payload{paragraph(mention(peer.MemberID, "Wrong"))}},
 		}},
 	)
 	updated := c.PostJSON(path, patch(initial, payload{"description": doc})).AssertOK().JSON[frame]().Change.Card
-	if updated.Description != "Review\n@Hector\n@Hermes\n@Wrong" || updated.DescriptionDoc == nil {
+	if updated.Description != "Review build\n@Hector\n@Hermes\n@Wrong" || updated.DescriptionDoc == nil {
 		t.Fatalf("bad description %+v", updated)
 	}
 	saved := c.GetJSON(path).AssertOK().JSON[boards.Snapshot]().Cards[0]
@@ -51,8 +53,11 @@ func TestRichDescriptionsResolveMentionsAndPreservePlainText(t *testing.T) {
 		t.Fatal("rich description missing from snapshot")
 	}
 	nodes := saved.DescriptionDoc.V.Content
-	if nodes[0].Content[0].Marks[0].Type != "bold" || nodes[0].Content[2].Attrs.MemberID != peer.MemberID || nodes[1].Attrs.Start != 2 {
+	if nodes[0].Content[0].Marks[0].Type != "bold" || nodes[0].Content[3].Attrs.MemberID != peer.MemberID || nodes[1].Attrs.Start != 2 {
 		t.Fatalf("lost markup %+v", nodes)
+	}
+	if marks := nodes[0].Content[0].Marks; len(marks) != 4 || marks[2].Type != "underline" || marks[3].Type != "highlight" || nodes[0].Content[1].Marks[0].Type != "code" {
+		t.Fatal("lost inline formatting")
 	}
 	for _, child := range nodes[1].Content {
 		name := child.Content[0].Content[0]
