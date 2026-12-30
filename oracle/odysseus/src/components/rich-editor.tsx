@@ -28,6 +28,7 @@ import {
   ListOrdered,
   Strikethrough,
 } from './icons'
+import { linkDecorations, LinkedText } from './compact-links'
 import { PhotoNode } from './photo-node'
 import { photoAlbum, PhotoPreview } from './photo-viewer'
 
@@ -156,6 +157,7 @@ export function RichEditor({
     autofocus: focusOnMount ? 'end' : false,
     injectCSS: false,
     editorProps: {
+      decorations: linkDecorations,
       attributes: {
         role: 'textbox',
         'aria-multiline': 'true',
@@ -406,8 +408,10 @@ function renderNode(
             name={node.attrs.name}
             mine={node.attrs.memberId === viewerId}
           />
-        ) : (
+        ) : node.marks?.some((mark) => mark.type === 'code') ? (
           node.text
+        ) : (
+          <LinkedText text={node.text ?? ''} />
         )
       for (const mark of node.marks ?? []) {
         if (mark.type === 'bold') text = <strong>{text}</strong>

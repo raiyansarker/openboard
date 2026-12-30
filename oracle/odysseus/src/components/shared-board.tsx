@@ -8,6 +8,7 @@ import type { Command } from '../domain/commands'
 import type { GuestRole } from '../domain/guests'
 import { type publicBoard, publicComments } from '../server/public-board'
 import { boardSurface, listStyle } from './board-design'
+import { LinkedText } from './compact-links'
 import { CardFace } from './card-face'
 import { Check, Edit, Eye, Globe, Lock, Plus, Search, Close } from './icons'
 import { ListMark, Modal, Tag, useOperation } from './primitives'
@@ -313,7 +314,9 @@ export function SharedBoard({
               {current.descriptionDoc ? (
                 <RichContent value={current.descriptionDoc} photoUrl={photo} />
               ) : (
-                <p className="whitespace-pre-wrap">{current.description}</p>
+                <p className="whitespace-pre-wrap">
+                  <LinkedText text={current.description} />
+                </p>
               )}
               {current.checklist.length > 0 && (
                 <ul className="space-y-2">
