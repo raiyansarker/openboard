@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>OpenBoard digest — banner height preview</title>
+<!--
+  Local preview for the weekly digest email. Costs nothing to iterate on:
+  no email is sent. Serve the artwork folder so ../covers resolves, e.g.
+
+    python3 -m http.server 4173 --directory emails/artwork
+
+  then open http://localhost:4173/preview/
+
+  The banner height here is a CSS crop of the real 96px cover strips in
+  ../covers. If you change the height in the email template, re-render those
+  strips with src/render-covers.mjs at the matching ratio first.
+-->
+<style>
+  :root { --ban: 96px; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #eceaf1; color: #242238;
+    font-family: Inter, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell { display: flex; gap: 28px; padding: 26px; align-items: flex-start; }
+  .side { position: sticky; top: 26px; width: 300px; flex: none; }
+  .panel { background: #fff; border-radius: 14px; padding: 18px; box-shadow: 0 8px 22px rgba(53,39,69,.10); }
+  h1 { font-size: 16px; margin: 0 0 6px; letter-spacing: -.2px; }
+  .hint { font-size: 12.5px; line-height: 1.5; color: #6a687b; margin: 0 0 16px; }
+  .rowlabel { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; color: #6040c7; margin: 0 0 6px; }
+  .val { font-size: 28px; font-weight: 800; letter-spacing: -.6px; margin: 0 0 2px; }
+  .valsub { font-size: 12px; color: #8a8699; margin: 0 0 14px; }
+  input[type=range] { width: 100%; accent-color: #6040c7; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 0; }
+  .presets button {
+    font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+    border: 1px solid #dad4ee; background: #faf9fe; color: #4a485d;
+    border-radius: 9px; padding: 7px 11px;
+  }
+  .presets button.on { background: #6040c7; border-color: #6040c7; color: #fff; }
+  .note { font-size: 12px; line-height: 1.55; color: #6a687b; margin: 16px 0 0; padding-top: 14px; border-top: 1px solid #eeebf6; }
+
+  .email {
+    width: 600px; background: #fff; border-radius: 14px; padding: 32px 22px 26px;
+    box-shadow: 0 14px 34px rgba(53,39,69,.12); text-align: center; flex: none;
+  }
+  .logo { width: 148px; margin: 0 auto 14px; display: block; }
+  .hero { width: 544px; height: 180px; display: block; margin: 0 0 16px; }
+  .eyebrow { font-size: 14px; line-height: 1.35; color: #6242bf; font-weight: 700; margin: 0 0 6px; }
+  .email h2 { font-size: 26px; line-height: 1.2; letter-spacing: -.5px; margin: 0 0 12px; }
+  .intro { font-size: 16px; line-height: 1.55; color: #4a485d; margin: 0 0 10px; }
+  .items { text-align: left; }
+  .item img {
+    width: 544px; height: var(--ban); object-fit: cover; display: block;
+    border-radius: 10px; margin: 0 0 8px;
+  }
+  .item .t { font-size: 15px; font-weight: 700; color: #282739; line-height: 1.4; }
+  .item .m { font-size: 13px; color: #6a687b; line-height: 1.4; margin-top: 2px; padding-bottom: 18px; }
+  .item .m .due { color: #6040c7; }
+  .btn {
+    display: inline-block; margin: 8px 0 14px; padding: 14px 28px; background: #6040c7;
+    color: #fff; font-size: 16px; font-weight: 600; border-radius: 24px; text-decoration: none;
+  }
+  .signin { font-size: 14px; line-height: 1.45; color: #5b596d; margin: 0 0 20px; }
+  .divider { border: 0; border-top: 1px solid #e8e7ef; margin: 26px 0 20px; }
+  .fr { font-size: 13px; line-height: 1.65; color: #5b596d; text-align: left; margin: 0 0 10px; }
+  .fr strong { color: #282739; }
+  .fl { font-size: 13px; line-height: 1.6; text-align: left; margin: 0; color: #6a687b; }
+  .fl a { color: #5e3cbd; text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="side">
+    <div class="panel">
+      <h1>Digest banner height</h1>
+      <p class="hint">Drag the slider. Nothing is sent — this page only renders the email in your browser.</p>
+      <p class="rowlabel">Banner height</p>
+      <p class="val"><span id="readout">96</span>px</p>
+      <p class="valsub">at 544px wide · taller means more art, longer email</p>
+      <input id="slider" type="range" min="24" max="120" step="2" value="96" />
+      <div class="presets" id="presets">
+        <button data-h="40">40</button>
+        <button data-h="56">56</button>
+        <button data-h="74">74</button>
+        <button data-h="96">96 shipped</button>
+      </div>
+      <p class="note">The email currently ships 96px, rendered from <code>covers/*.png</code> at <code>1088×192</code>. The slider is an approximation; change the strips with <code>src/render-covers.mjs</code> to ship another height.</p>
+    </div>
+  </div>
+
+  <div class="email">
+    <img class="logo" src="../openboard-logo.png" alt="OpenBoard" />
+    <img class="hero" src="../openboard-weekly-digest.png" alt="" />
+    <p class="eyebrow">Your week</p>
+    <h2>Raiyan, here is your week</h2>
+    <p class="intro">Everything on your plate, from every board you follow.</p>
+
+    <div class="items">
+      <div class="item">
+        <img src="../covers/tide.png" alt="" />
+        <div class="t">Redesign the checkout flow</div>
+        <div class="m">Q4 Product Launch · <span class="due">Due Jan 8</span></div>
+      </div>
+      <div class="item">
+        <img src="../covers/fold.png" alt="" />
+        <div class="t">Ship the board chat empty state</div>
+        <div class="m">Product Polish · <span class="due">Due Jan 9</span></div>
+      </div>
+      <div class="item">
+        <img src="../covers/orbit.png" alt="" />
+        <div class="t">Audit guest invite limits</div>
+        <div class="m">Access and Permissions · <span class="due">Due Jan 12</span></div>
+      </div>
+    </div>
+
+    <a class="btn" href="#">Open OpenBoard</a>
+    <p class="signin">Sign in with this email address.</p>
+    <hr class="divider" />
+    <p class="fr">You received this email from <strong><a href="#" style="color:#5e3cbd">OpenBoard</a></strong> because these cards are assigned to you.</p>
+    <p class="fl"><strong><a href="#">OpenBoard</a></strong> · <a href="#">Notification settings</a></p>
+  </div>
+</div>
+
+<script>
+  const root = document.documentElement
+  const slider = document.getElementById('slider')
+  const readout = document.getElementById('readout')
+  const presets = [...document.querySelectorAll('#presets button')]
+  function apply(height) {
+    root.style.setProperty('--ban', height + 'px')
+    slider.value = height
+    readout.textContent = height
+    presets.forEach((b) => b.classList.toggle('on', Number(b.dataset.h) === Number(height)))
+  }
+  slider.addEventListener('input', (e) => apply(e.target.value))
+  presets.forEach((b) => b.addEventListener('click', () => apply(b.dataset.h)))
+  apply(96)
+</script>
+</body>
+</html>
