@@ -12,7 +12,11 @@ export const Route = createRootRoute({
     if (/^\/public\/[^/]+$/.test(path))
       return { organizationId: null, navigation: null, viewer: null }
     const { state: access, ...context } = await accessState()
-    if (access === 'guest' && path === '/') return context
+    if (access === 'guest' && path === '/') {
+      const error = new URLSearchParams(location.searchStr).get('login')
+      if (error) throw redirect({ to: '/login', search: { error }, replace: true })
+      return context
+    }
     if (path.startsWith('/shared/') && boardPath(path)) {
       if (access === 'guest')
         throw redirect({ to: '/login', search: { next: path }, replace: true })

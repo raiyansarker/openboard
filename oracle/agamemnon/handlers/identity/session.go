@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 
 	"app/models"
@@ -49,12 +50,44 @@ func Redirect(r *web.Request) *web.Response {
 
 // Only return to a known application resource, never a URL supplied by a provider.
 func localPath(path string) string {
-	for _, prefix := range []string{"/invitations/", "/organizations/", "/b/"} {
+	for _, prefix := range []string{"/invitations/", "/organizations/", "/shared/"} {
 		if id, ok := strings.CutPrefix(path, prefix); ok && routing.ULID(id) {
 			return prefix + strings.ToLower(id)
 		}
 	}
+	board, ok := strings.CutPrefix(path, "/b/")
+	if !ok || len(board) < 26 || !routing.ULID(board[:26]) {
+		return "/"
+	}
+	base, suffix := "/b/"+strings.ToLower(board[:26]), board[26:]
+	switch suffix {
+	case "", "/settings", "?chat=true":
+		return base + suffix
+	}
+	if card, ok := strings.CutPrefix(suffix, "?card="); ok {
+		id, comments := strings.CutSuffix(card, "&comments=true")
+		if routing.ULID(id) {
+			next := base + "?card=" + strings.ToLower(id)
+			if comments {
+				next += "&comments=true"
+			}
+			return next
+		}
+	}
 	return "/"
+}
+
+func failedLogin(path, reason string) *web.Response {
+	if path == "/" {
+		return web.Redirect("/?login=" + reason)
+	}
+	query := url.Values{"error": {reason}}
+	if invite, ok := strings.CutPrefix(path, "/invitations/"); ok {
+		query.Set("invite", invite)
+	} else {
+		query.Set("next", path)
+	}
+	return web.Redirect("/login?" + query.Encode())
 }
 
 func Callback(r *web.Request) *web.Response {
@@ -66,11 +99,11 @@ func Callback(r *web.Request) *web.Response {
 	path := localPath(target)
 	profile, err := social.User(r, provider)
 	if err != nil || profile.ID == "" {
-		return web.Redirect(path + "?login=failed")
+		return failedLogin(path, "failed")
 	}
 	email := strings.ToLower(strings.TrimSpace(profile.VerifiedEmail()))
 	if email == "" {
-		return web.Redirect(path + "?login=unverified")
+		return failedLogin(path, "unverified")
 	}
 	var user models.User
 	err = db.Transaction(r, func(ctx context.Context) error {
@@ -106,7 +139,7 @@ func Callback(r *web.Request) *web.Response {
 	})
 	var missing *db.NotFoundError
 	if errors.As(err, &missing) || db.IsUniqueViolation(err) {
-		return web.Redirect(path + "?login=existing")
+		return failedLogin(path, "existing")
 	}
 	if err != nil {
 		return web.Fail(err)
