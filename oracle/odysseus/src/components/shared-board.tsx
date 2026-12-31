@@ -175,7 +175,7 @@ export function SharedBoard({
           </div>
         )}
       </header>
-      <div className="flex min-h-0 flex-1 snap-x gap-4 overflow-x-auto scroll-px-4 px-4 pb-4 sm:scroll-px-7 sm:px-7">
+      <div className="flex min-h-0 flex-1 max-sm:snap-x gap-4 overflow-x-auto scroll-px-4 px-4 pb-4 sm:scroll-px-7 sm:px-7">
         {columns.length === 0 && !editor && (
           <div className="m-auto grid justify-items-center gap-2 rounded-2xl bg-white/90 p-6 shadow-card">
             <img src={picture} className="h-20 w-44 rounded-xl object-cover" alt="" />
@@ -223,7 +223,7 @@ export function SharedBoard({
                 {cards.map((card) => (
                   <article
                     key={card.id}
-                    className="relative rounded-[14px] bg-white shadow-card ring-1 ring-ink/5 transition-shadow hover:shadow-float hover:ring-ink/20"
+                    className="relative rounded-[14px] bg-white shadow-card ring-1 ring-ink/5 hover:ring-ink/20"
                   >
                     <CardFace card={card} photoUrl={photo} today={today} />
                     <button

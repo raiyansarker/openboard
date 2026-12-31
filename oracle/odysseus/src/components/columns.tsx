@@ -113,7 +113,13 @@ const locateSlot: CollisionDetection = ({
     const stack = container.node.current
     if (!stack) continue
     const rect = stack.getBoundingClientRect()
-    if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) continue
+    if (x < rect.left || x > rect.right || y < rect.top) continue
+    // The add control and blank space below the scrollport still accept drops.
+    if (y > rect.bottom) {
+      const column = stack.closest('[data-list-id]')
+      if (column && y <= column.getBoundingClientRect().bottom) return [{ id: container.id }]
+      continue
+    }
     const pointer = y - rect.top + stack.scrollTop
     for (const slot of stack.querySelectorAll<HTMLElement>('[data-card-id]')) {
       const id = slot.dataset.cardId
@@ -333,7 +339,7 @@ export function Columns() {
         <motion.main
           layoutScroll
           aria-label={board.title}
-          className="flex min-h-0 w-full flex-1 snap-x snap-proximity scroll-px-3.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem]"
+          className="flex min-h-0 w-full flex-1 max-sm:snap-x max-sm:snap-proximity scroll-px-3.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem]"
           data-dragging={!!dragging}
         >
           {/* Chat changes the scrollport, while lists keep their full-board widths. */}
@@ -528,28 +534,24 @@ function Column({
             navigate={navigate}
           />
         ))}
+      </CardStack>
+      <div className="shrink-0 pb-4">
         {composing ? (
           <CardComposer listId={list.id} close={() => setComposing(false)} />
         ) : (
-          <motion.div
-            layout="position"
-            layoutDependency={items.length}
-            className="relative min-h-12 flex-1"
+          <button
+            type="button"
+            className={twMerge(
+              'flex h-9 w-full items-center gap-2.5 rounded-xl bg-white/70 px-3.5 text-[13px] font-medium text-ink/75 hover:bg-white hover:text-ink pointer-coarse:min-h-11',
+              !items.length && 'h-11 border border-dashed border-ink/20 bg-white/60',
+            )}
+            data-new-card
+            onClick={add}
           >
-            <button
-              type="button"
-              className={twMerge(
-                'flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-white/40 text-[13px] font-medium text-muted hover:bg-white/85 hover:text-ink',
-                !items.length && 'h-12 border border-dashed border-ink/20 bg-white/45',
-              )}
-              data-new-card
-              onClick={add}
-            >
-              <Plus size={15} /> Add a card
-            </button>
-          </motion.div>
+            <Plus size={15} /> Add a card
+          </button>
         )}
-      </CardStack>
+      </div>
     </section>
   )
 }
@@ -563,7 +565,7 @@ function CardStack({ list, children }: { list: BoardList; children: ReactNode })
     <motion.div
       layoutScroll
       ref={setNodeRef}
-      className="relative -mx-2 -mt-1 flex min-h-0 flex-1 flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 pt-1 pb-6 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] hover:[scrollbar-color:#20221e22_transparent]"
+      className="relative -mx-2 -mt-1 mb-1 flex min-h-0 flex-col gap-2 mask-b-from-[calc(100%-0.5rem)] overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 pt-1 pb-2 empty:pb-0 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] hover:[scrollbar-color:#20221e22_transparent]"
     >
       {children}
     </motion.div>
@@ -629,7 +631,7 @@ function CardTile({
       )}
     >
       <article
-        className="card-surface transition-[box-shadow,border-color] hover:border-stone-300 hover:shadow-float data-[dragging=true]:opacity-0"
+        className="card-surface hover:border-stone-300 data-[dragging=true]:opacity-0"
         data-dragging={isDragging}
         ref={setNodeRef}
       >

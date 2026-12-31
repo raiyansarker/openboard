@@ -107,7 +107,12 @@ export function CardComposer({ listId, close }: { listId: string; close: () => v
       }
       setTitle('')
       requestAnimationFrame(() => {
-        input.current?.form?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        if (change.kind === 'card.put') {
+          document.querySelector(`[data-card-id="${change.card.id}"]`)?.scrollIntoView({
+            block: 'nearest',
+            inline: 'nearest',
+          })
+        }
       })
     })
   }
