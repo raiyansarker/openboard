@@ -171,7 +171,8 @@ func TestMCPResultProjectionAndPaging(t *testing.T) {
 	path := "/api/boards/" + view.Board.ID
 	a, _ := agentGrant(t, owner, team.MemberID, view.Board.ID)
 	session := a.WithHeader("Mcp-Session-Id", agentSession(t, a))
-	session.PostJSON("/mcp", payload{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).AssertOK().AssertSee("outputSchema").AssertDontSee("delete_card")
+	session.PostJSON("/mcp", payload{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).
+		AssertOK().AssertSee("outputSchema").AssertSee("assigneeIds").AssertDontSee("delete_card")
 	var ids []string
 	for range 51 {
 		card := owner.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[0].ID, "title": "Review"}).AssertOK().JSON[frame]().Change.Card

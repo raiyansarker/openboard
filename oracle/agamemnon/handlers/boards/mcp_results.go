@@ -52,10 +52,11 @@ func toolOutput(name string) schema {
 		return toolObject(schema{"commentId": text, "cardId": text, "revision": number}, "commentId", "cardId", "revision")
 	case "read_card":
 		optional := schema{"type": []string{"string", "null"}}
+		ids := schema{"type": "array", "items": text}
 		return toolObject(schema{
 			"id": text, "boardId": text, "listId": text, "version": number, "position": text, "url": text,
 			"title": text, "description": text, "labels": rows, "checklist": rows, "completed": schema{"type": "boolean"},
-			"assigneeId": optional, "dueDate": optional, "blockedBy": schema{"type": "array", "items": text},
+			"assigneeId": optional, "assigneeIds": ids, "dueDate": optional, "blockedBy": ids,
 		}, "id", "boardId", "listId", "version", "position", "url", "title", "description", "labels", "checklist", "completed", "assigneeId", "dueDate", "blockedBy")
 	default:
 		return toolObject(schema{"card": toolOutput("read_card"), "revision": number}, "card", "revision")
