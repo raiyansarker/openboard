@@ -12,9 +12,16 @@ oracle/
 └── MIGRATION.md what the rewrite changed and why
 ```
 
-Start with the [setup guide](oracle/README.md). Each app keeps its own README:
-[Agamemnon](oracle/agamemnon/README.md) documents the API and its processes,
-[Odysseus](oracle/odysseus/README.md) the client, its scripts and its tests.
+Start with the [setup guide](oracle/README.md). See
+[Agamemnon](oracle/README.md#start-agamemnon) for the API and
+[Odysseus](oracle/odysseus/README.md) for the client, its scripts and its tests.
+
+## Connect an MCP client
+
+Copy the server URL from **Settings → Connected agents**. The local endpoint
+is `http://localhost:8000/mcp`. Choose one board and review the permissions
+before approving access. The [MCP guide](oracle/odysseus/docs/mcp.md) covers
+client setup, live activity, assignment approvals and revocation.
 
 ## Layout notes
 

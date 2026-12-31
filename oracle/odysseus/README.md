@@ -70,6 +70,7 @@ CORS withholds credentials and sign-in appears to do nothing.
 ## Documentation
 
 - [Using OpenBoard](docs/using-openboard.md) — create, review and discuss cards, use keyboard shortcuts and change board appearance
+- [Connect an MCP client](docs/mcp.md) — approve access to a board, review agent activity and disconnect a client
 - [Authorization and agent handoff](docs/authorization.md) — role matrix, operation inventory and enforcement
 - [Data model](docs/data-model.md) — schema, invariants, ordering
 - [HTTP and WebSocket API](docs/api.md) — endpoints, commands, event stream
