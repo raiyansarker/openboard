@@ -5,7 +5,7 @@ import { apiPost, apiURL, create, expect, memberId, required, state, test } from
 async function connect(
   agent: APIRequestContext,
   approval: Page,
-  boardId: string,
+  board: { id: string; title: string },
   write: boolean,
   clientName: string,
   comment = false,
@@ -44,17 +44,30 @@ async function connect(
   })
   await approval.route(redirect + '**', (route) => route.fulfill({ body: 'Connected' }))
   await approval.goto('/agents/authorize?' + query)
-  await approval.getByRole('combobox').selectOption(boardId)
-  const editBox = approval.getByRole('checkbox', { name: /Create, edit/ })
-  const commentBox = approval.getByRole('checkbox', { name: /Post comments/ })
-  await expect(editBox).not.toBeChecked()
-  await expect(commentBox).not.toBeChecked()
-  if (write) await editBox.check()
-  if (comment) await commentBox.check()
+  // Members of more than one organization pick it before the board. The
+  // organization step may not have rendered yet, so look for either step.
+  const orgStep = approval.getByRole('radiogroup', { name: 'Organization' })
+  const boardPicker = approval.getByRole('combobox', { name: 'Board it works on' })
+  await expect(orgStep.or(boardPicker).first()).toBeVisible()
+  if (await orgStep.count()) {
+    await expect(async () => {
+      await approval.getByRole('radio').filter({ hasNotText: '0 boards' }).first().click()
+      await approval.getByRole('button', { name: 'Continue' }).click()
+      await expect(boardPicker).toBeVisible({ timeout: 1500 })
+    }).toPass({ timeout: 15000 })
+  }
+  await boardPicker.click()
+  await approval.getByRole('option', { name: board.title }).click()
+  const editSwitch = approval.getByRole('switch', { name: /Create, edit/ })
+  const commentSwitch = approval.getByRole('switch', { name: /Post comments/ })
+  await expect(editSwitch).toHaveAttribute('aria-checked', 'false')
+  await expect(commentSwitch).toHaveAttribute('aria-checked', 'false')
+  if (write) await editSwitch.click()
+  if (comment) await commentSwitch.click()
   if (assign) {
-    const box = approval.getByRole('checkbox', { name: /List member names/ })
-    await expect(box).not.toBeChecked()
-    await box.check()
+    const box = approval.getByRole('switch', { name: /List member names/ })
+    await expect(box).toHaveAttribute('aria-checked', 'false')
+    await box.click()
   }
   const label = comment
     ? write
@@ -145,7 +158,7 @@ for (const write of [false, true]) {
       const { initialize, call } = await connect(
         agent,
         approval,
-        initial.board.id,
+        initial.board,
         write,
         'Test assistant',
       )
@@ -228,8 +241,8 @@ test('two members can run agents independently after one browser closes', async 
   const other = await request.newContext({ baseURL: apiURL })
   try {
     const [a, b] = await Promise.all([
-      connect(agent, page, initial.board.id, false, 'Reader'),
-      connect(other, peer, initial.board.id, false, 'Planner'),
+      connect(agent, page, initial.board, false, 'Reader'),
+      connect(other, peer, initial.board, false, 'Planner'),
     ])
     const board = '/b/' + initial.board.id
     await Promise.all([page.goto(board), peer.goto(board)])
@@ -271,8 +284,8 @@ test('two authorized agents competing for one task produce a single assignment',
   const other = await request.newContext({ baseURL: apiURL })
   try {
     const [a, b] = await Promise.all([
-      connect(agent, page, initial.board.id, true, 'Reader'),
-      connect(other, peer, initial.board.id, true, 'Planner'),
+      connect(agent, page, initial.board, true, 'Reader'),
+      connect(other, peer, initial.board, true, 'Planner'),
     ])
     const response = await a.call('create_card', {
       title: 'Unclaimed task',
@@ -331,7 +344,7 @@ test('approval excludes other boards that the same member can edit', async ({
     })
     expect(created.status()).toBe(200)
     const { change } = await created.json()
-    const { call } = await connect(agent, page, initial.board.id, true, 'Board assistant')
+    const { call } = await connect(agent, page, initial.board, true, 'Board assistant')
     const search = await call('search_cards', { query: 'Outside the grant' })
     expect(JSON.parse((await search.json()).result.content[0].text).cards).toEqual([])
     const read = await call('read_card', { id: change.card.id })
@@ -368,7 +381,7 @@ test('comment-only approval publishes attributed handoffs without editing or not
   const peer = await browser.newPage({ storageState: state('peer') })
   const agent = await request.newContext({ baseURL: apiURL })
   try {
-    const { call } = await connect(agent, approval, initial.board.id, false, 'Reviewer', true)
+    const { call } = await connect(agent, approval, initial.board, false, 'Reviewer', true)
     const board = '/b/' + initial.board.id
     await peer.goto(board)
     const edit = await call('update_card', {
@@ -450,7 +463,7 @@ test('a linked blocker follows its prerequisite and controls available work', as
   const agent = await request.newContext({ baseURL: apiURL })
   const approval = await page.context().newPage()
   try {
-    const { call } = await connect(agent, approval, initial.board.id, true, 'Planner', true)
+    const { call } = await connect(agent, approval, initial.board, true, 'Planner', true)
     const read = async (name: string) =>
       JSON.parse((await (await call(name)).json()).result.content[0].text)
     const { board } = await read('read_board')
@@ -509,7 +522,7 @@ test('the approving member reviews the exact reassignment before it changes a ca
   const card = created.change.card
   const agent = await request.newContext({ baseURL: apiURL })
   try {
-    const { call } = await connect(agent, page, initial.board.id, true, 'Planner', false, true)
+    const { call } = await connect(agent, page, initial.board, true, 'Planner', false, true)
     const members = (await (await call('list_assignees')).json()).result.structuredContent.members
     const target = members.find((person: { id: string }) => person.id === memberId('peer'))
     expect(target).toBeDefined()
@@ -582,7 +595,7 @@ test('small screens keep activity readable, scrollable and separate from four hu
   const board = '/b/' + initial.board.id
   const client = 'Assistant ' + 'A'.repeat(54)
   try {
-    const { call, initialize } = await connect(agent, approval, initial.board.id, true, client)
+    const { call, initialize } = await connect(agent, approval, initial.board, true, client)
     await Promise.all([page, ...peers].map((person) => person.goto(board)))
     const humans = page.locator('[data-status]')
     await expect(humans).toContainText('4 people online')
