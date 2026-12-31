@@ -107,7 +107,7 @@ func directory(ctx context.Context, r *web.Request) (models.Membership, error) {
 	if query.OrganizationID != nil && !validID(*query.OrganizationID) {
 		return models.Membership{}, web.Errorf(400, "Invalid organization.")
 	}
-	viewer, err := db.SelectOne[models.Membership](ctx, `SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`, models.CurrentUser(r).ID, workspace.Active(r))
+	viewer, err := teammate(ctx, r)
 	if err != nil {
 		return models.Membership{}, err
 	}
@@ -242,10 +242,32 @@ func listsFor(ctx context.Context, boardID string) ([]List, error) {
 	return db.Select[List](ctx, "SELECT * FROM lists WHERE board_id=? ORDER BY position", boardID)
 }
 
+// teammate is the membership this browser is acting as. An account with no
+// membership is onboarding, not asking after a board that does not exist, so
+// it is refused rather than answered as missing: the answer is the same
+// whichever board it names, and a 404 would describe a board lookup that never
+// happened. Laravel would call this the policy's before check; here it is one
+// query that every board route shares.
+func teammate(ctx context.Context, r *web.Request) (models.Membership, error) {
+	viewer, err := db.SelectOne[models.Membership](ctx,
+		`SELECT id,user_id,role,organization_id FROM (`+workspace.Current+`) selected`,
+		models.CurrentUser(r).ID, workspace.Active(r))
+	if db.IsNotFound(err) {
+		return viewer, web.Errorf(403, "Join or create an organization before opening boards.")
+	}
+	return viewer, err
+}
+
+// scoped loads the board this membership can see. A board from another team is
+// missing rather than forbidden: the caller must not learn that it exists.
 func scoped(ctx context.Context, r *web.Request) (Board, error) {
-	board, err := db.SelectOne[Board](ctx, `SELECT b.*,viewer.id AS member_id,viewer.user_id AS viewer_id,viewer.role FROM boards b
-        JOIN (`+workspace.Current+`) viewer ON viewer.organization_id=b.organization_id WHERE b.id=?`,
-		models.CurrentUser(r).ID, workspace.Active(r), r.PathValue("board"))
+	viewer, err := teammate(ctx, r)
+	if err != nil {
+		return Board{}, err
+	}
+	board, err := db.SelectOne[Board](ctx, `SELECT b.*,? AS member_id,? AS viewer_id,? AS role FROM boards b
+        WHERE b.id=? AND b.organization_id=?`,
+		viewer.ID, viewer.UserID, viewer.Role, r.PathValue("board"), viewer.OrganizationID)
 	if err != nil {
 		return Board{}, err
 	}

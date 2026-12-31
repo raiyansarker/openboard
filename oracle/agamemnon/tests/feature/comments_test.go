@@ -103,7 +103,9 @@ func TestDiscussionReactionsAndDeparture(t *testing.T) {
 	}
 	owner.PostJSON(path, patch(card, payload{"assigneeId": member.MemberID})).AssertOK()
 	owner.DeleteJSON("/api/organizations/" + team.ID + "/members/" + member.MemberID).AssertNoContent()
-	peer.GetJSON(comments).AssertNotFound()
+	// A removed member has no team to read from, so the answer is a refusal
+	// rather than a board that cannot be found.
+	peer.GetJSON(comments).AssertForbidden()
 	after := owner.GetJSON(path).AssertOK().JSON[boards.Snapshot]()
 	// The board moves once so subscribers refetch, and each thread keeps its
 	// place in the log, but the cards themselves are not rewritten.

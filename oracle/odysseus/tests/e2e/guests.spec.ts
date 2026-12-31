@@ -1,5 +1,16 @@
 import type { APIRequestContext } from '@playwright/test'
-import { apiGet, apiPost, create, expect, required, state, teamId, test } from './fixtures'
+import { newId } from '../../src/client/id'
+import {
+  apiGet,
+  apiPost,
+  create,
+  expect,
+  memberId,
+  required,
+  state,
+  teamId,
+  test,
+} from './fixtures'
 
 async function invite(request: APIRequestContext, url: string, email: string, role = 'viewer') {
   const result = await apiPost(request, url + '/guests', {
@@ -8,7 +19,7 @@ async function invite(request: APIRequestContext, url: string, email: string, ro
   expect(result.status(), await result.text()).toBe(201)
   const { id, mail } = await result.json()
   expect(mail).toBe('disabled')
-  expect(id).toMatch(/^[a-f0-9-]{36}$/)
+  expect(id).toMatch(/^[0-9a-hjkmnp-tv-z]{26}$/)
   return id as string
 }
 
@@ -30,7 +41,7 @@ test('only the verified recipient can review and accept a private board invitati
       type: 'card.create',
       title: 'Private proof',
       listId: required(initial.lists[0]).id,
-      assigneeId: 'member',
+      assigneeId: memberId('member'),
     })
     if (card.change.kind !== 'card.put') throw new Error('Expected a card')
     await change({
@@ -43,7 +54,8 @@ test('only the verified recipient can review and accept a private board invitati
         ],
       },
     })
-    const imageId = crypto.randomUUID()
+    // A photo's id is the field name in the upload, and ids are ULIDs.
+    const imageId = newId()
     const png = {
       name: 'pixel.png',
       mimeType: 'image/png',
@@ -55,7 +67,10 @@ test('only the verified recipient can review and accept a private board invitati
     expect(
       (
         await apiPost(request, url, {
-          multipart: { command: JSON.stringify({ type: 'board.cover' }), [imageId]: png },
+          multipart: {
+            command: JSON.stringify({ type: 'board.cover' }),
+            'photos[]': { ...png, name: imageId },
+          },
         })
       ).status(),
     ).toBe(200)
@@ -68,7 +83,11 @@ test('only the verified recipient can review and accept a private board invitati
     const accept = { type: 'accept', role: 'viewer' }
     const anon = await signedOut.newPage()
     await anon.goto(path)
-    expect(new URL(anon.url()).searchParams.get('next')).toBe(path)
+    // The redirect runs after the shell hydrates, so wait for it rather than
+    // reading the address the navigation landed on.
+    await expect(anon).toHaveURL(
+      (url) => url.pathname === '/login' && url.searchParams.get('next') === path,
+    )
     await expect(anon.getByText('Sign in with the email address on your invitation.')).toBeVisible()
     expect((await apiPost(signedOut.request, apiPath, { data: accept })).status()).toBe(401)
     expect((await apiGet(request, apiPath)).status()).toBe(404)
@@ -100,10 +119,10 @@ test('only the verified recipient can review and accept a private board invitati
     await page.keyboard.press('Escape')
     for (const resource of [url, url + '/live', url + '/guests', '/api/boards'])
       expect((await apiGet(visitor.request, resource)).status()).toBe(403)
-    expect((await apiPost(visitor.request, path, { data: accept })).status()).toBe(404)
+    expect((await apiPost(visitor.request, apiPath, { data: accept })).status()).toBe(404)
     expect(
       (
-        await apiPost(visitor.request, path, {
+        await apiPost(visitor.request, apiPath, {
           data: {
             type: 'edit',
             command: {
@@ -184,7 +203,7 @@ test('guest edits are scoped to the accepted board and current role', async ({
       { type: 'board.delete' },
       { type: 'list.delete', id: list.id },
       { type: 'card.delete', id: card.id },
-      { ...createCard, assigneeId: 'member' },
+      { ...createCard, assigneeId: memberId('member') },
       {
         type: 'card.update',
         id: card.id,
@@ -248,6 +267,10 @@ test('a guest keeps their own team and gets independent roles on two outside boa
     const editor = await invite(request, otherUrl, 'outside@example.com', 'editor')
     const viewPath = '/api/shared/' + viewer
     const editPath = '/api/shared/' + editor
+    // The inbox links to the page the guest opens, not to the API route that
+    // answers it.
+    const viewHref = '/shared/' + viewer
+    const editHref = '/shared/' + editor
     for (const [path, role] of [
       [viewPath, 'viewer'],
       [editPath, 'editor'],
@@ -266,8 +289,8 @@ test('a guest keeps their own team and gets independent roles on two outside boa
     await page.goto('/')
     const inbox = page.getByRole('region', { name: 'Your invitations' })
     await expect(inbox.getByRole('link', { name: 'Open board' })).toHaveCount(2)
-    await expect(inbox.locator(`a[href="${viewPath}"]`)).toBeVisible()
-    await expect(inbox.locator(`a[href="${editPath}"]`)).toBeVisible()
+    await expect(inbox.locator(`a[href="${viewHref}"]`)).toBeVisible()
+    await expect(inbox.locator(`a[href="${editHref}"]`)).toBeVisible()
     const readList = required(initial.lists[0]).id
     const writeList = required(other.lists[0]).id
     expect((await edit(viewPath, readList)).status()).toBe(403)
@@ -282,7 +305,7 @@ test('a guest keeps their own team and gets independent roles on two outside boa
     expect((await apiGet(guest.request, viewPath)).ok()).toBe(true)
     await page.reload()
     await expect(inbox.getByRole('link', { name: 'Open board' })).toHaveCount(1)
-    await expect(inbox.locator(`a[href="${viewPath}"]`)).toBeVisible()
+    await expect(inbox.locator(`a[href="${viewHref}"]`)).toBeVisible()
   } finally {
     await guest.close()
     await apiPost(request, otherUrl, { data: { type: 'board.delete' } })

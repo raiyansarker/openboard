@@ -59,7 +59,10 @@ func TestDirectoryAndContactsRespectOrganizationBoundaries(t *testing.T) {
 	owner.GetJSON("/api/organizations/" + other.ID + "/boards").AssertNotFound()
 	outsider := owner.NewBrowser()
 	signIn(t, outsider, "Paris")
-	outsider.GetJSON(roster).AssertNotFound()
+	// A person with no team at all cannot reach a board, which is a refusal. A
+	// team they are not part of is answered as missing, because naming it must
+	// not confirm that it exists.
+	outsider.GetJSON(roster).AssertForbidden()
 	outsider.GetJSON(path + "/boards").AssertNotFound()
 }
 

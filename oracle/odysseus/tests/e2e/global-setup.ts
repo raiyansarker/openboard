@@ -41,6 +41,7 @@ const actors = [
   'policyAdmin',
   'policyMember',
   'policyOwner',
+  'policyUnassigned',
   'profile',
   'settings',
   'sharingadmin',
