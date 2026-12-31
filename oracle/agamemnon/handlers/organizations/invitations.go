@@ -2,6 +2,7 @@ package organizations
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"app/invites"
@@ -30,16 +31,31 @@ type invitation struct {
 	InviterEmail string `json:"inviterEmail"`
 }
 
+// offered is the role a form asks for. It is read leniently on purpose: the
+// invite policy, not the decoder, decides which roles may be handed out, so a
+// list, a number or a word nobody grants is a refusal rather than a malformed
+// body. That keeps one answer for every role a manager may not give.
+type offered string
+
+func (o *offered) UnmarshalJSON(data []byte) error {
+	var name string
+	if json.Unmarshal(data, &name) != nil {
+		*o = ""
+		return nil
+	}
+	*o = offered(name)
+	return nil
+}
+
 type invitationForm struct {
-	Email  string      `json:"email" transform:"lowercase"`
-	Role   models.Role `json:"role"`
-	Resend bool        `json:"resend"`
+	Email  string  `json:"email" transform:"lowercase"`
+	Role   offered `json:"role"`
+	Resend bool    `json:"resend"`
 }
 
 func (f *invitationForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Email, rule.Required, rule.Max(254), rule.Email),
-		rule.Field(&f.Role, rule.Required, rule.In(models.Member, models.Admin)),
 	)
 }
 
@@ -76,7 +92,7 @@ func Invite(r *web.Request) *web.Response {
 	}
 	var offer *invites.Invitation
 	response := changeTeamResult(r, func(ctx context.Context, org string, actor models.Membership) (invitation, error) {
-		if err := auth.Authorize(ctx, policies.InviteMember(actor, input.Role)); err != nil {
+		if err := auth.Authorize(ctx, policies.InviteMember(actor, models.Role(input.Role))); err != nil {
 			return invitation{}, err
 		}
 		exists, err := db.SelectOne[bool](ctx, `SELECT EXISTS(
@@ -95,11 +111,11 @@ func Invite(r *web.Request) *web.Response {
 		expires := now.Add(invitationLifetime)
 		// A resend keeps the link the first offer handed out, so a manager can
 		// chase a person without invalidating the address they already have.
-		sent := invitation{Email: input.Email, Role: input.Role, ExpiresAt: expires}
+		sent := invitation{Email: input.Email, Role: models.Role(input.Role), ExpiresAt: expires}
 		if input.Resend {
 			row, err := db.SelectOne[invitationRow](ctx, `UPDATE invitations SET role=?,expires_at=?
 				WHERE organization_id=? AND email=? RETURNING id,email,role,expires_at`,
-				input.Role, expires, org, input.Email)
+				models.Role(input.Role), expires, org, input.Email)
 			if err != nil {
 				return invitation{}, &web.Error{Status: 404, Message: "There is no invitation to resend."}
 			}
@@ -107,7 +123,7 @@ func Invite(r *web.Request) *web.Response {
 		} else {
 			sent.ID = str.ULID()
 			_, err = db.Exec(ctx, `INSERT INTO invitations(id,organization_id,inviter_id,email,role,expires_at)
-				VALUES (?,?,?,?,?,?)`, sent.ID, org, actor.ID, input.Email, input.Role, expires)
+				VALUES (?,?,?,?,?,?)`, sent.ID, org, actor.ID, input.Email, models.Role(input.Role), expires)
 			if db.IsUniqueViolation(err) {
 				return invitation{}, &web.Error{Status: 409, Message: "An invitation is already pending for this email."}
 			}

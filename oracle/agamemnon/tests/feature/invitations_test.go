@@ -57,7 +57,9 @@ func TestInvitationRequiresTheRecipientAndCanOnlyBeConsumedOnce(t *testing.T) {
 	path := "/api/organizations/" + team.ID + "/invitations"
 	recipient := owner.NewBrowser()
 	user := signIn(t, recipient, "Hermes")
-	owner.PostJSON(path, payload{"email": user.Email, "role": "owner"}).AssertStatus(422)
+	// Ownership is granted from the roster, never by invitation, so the answer is
+	// a refusal rather than a body the form could correct.
+	owner.PostJSON(path, payload{"email": user.Email, "role": "owner"}).AssertForbidden()
 	owner.PostJSON(path, payload{"email": "bad-address", "role": "member"}).AssertStatus(422)
 	id := invite(t, owner, team, user.Email, models.Member)
 	owner.PostJSON(path, payload{"email": user.Email, "role": "admin"}).AssertStatus(409)
