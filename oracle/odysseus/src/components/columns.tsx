@@ -376,9 +376,11 @@ export function Columns() {
                 />
               ))}
             </SortableContext>
+            {/* As wide as a column and as tall as a column heading, so it reads
+                as the board's last column rather than a stray button. */}
             <button
               type="button"
-              className="flex h-10 w-32 shrink-0 snap-end items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-ink/20 bg-white/60 text-[13px] font-medium text-muted hover:bg-ink/5 hover:text-ink"
+              className="flex h-10 w-[82vw] shrink-0 snap-start items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-ink/20 bg-white/50 text-[13px] font-medium text-muted transition-colors hover:border-ink/30 hover:bg-white/80 hover:text-ink sm:w-auto sm:max-w-80 compact:sm:max-w-68 compact:sm:basis-60 sm:flex-[1_0_clamp(16rem,calc(25%_-_3rem),18.5rem)]"
               onClick={() => show({ kind: 'list' })}
             >
               <Plus size={17} /> Add a list
