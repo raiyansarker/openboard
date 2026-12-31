@@ -46,9 +46,9 @@ Both origins are `localhost`, not `127.0.0.1`: the session cookie is
   `invitation_mail` table through miniflare. Delivery is covered where it now
   happens, by `oracle/agamemnon/tests/feature/mail_test.go`.
 
-## Known failures
+## Initial board interactions
 
-The first spec run against the seeded stack fails in `hydration.spec.ts`: the
-board page never renders the created card, so two clicks wait until the test
-times out. Sign-in, the API fixtures and the seed all work; the board route is
-what needs fixing next.
+The client resolves the signed-in account and loads the board in the
+browser. The first-interaction tests in `hydration.spec.ts` delay the live
+socket after the initial snapshot, then check that the selected card or the
+new-card form stays open when the connection becomes live.

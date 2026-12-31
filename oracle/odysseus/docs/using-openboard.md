@@ -1,6 +1,6 @@
 # Using OpenBoard
 
-When signed out, select **Try the board** to explore Field Notes. Drag a sample card or open it and choose another list. **Reset board** and reloading both restore the example. Choose **Get started** to sign in.
+Opening OpenBoard while signed out takes you to the sign-in page. If you opened a board link, OpenBoard returns you to that board after you sign in.
 
 ## Manage your workspace
 
