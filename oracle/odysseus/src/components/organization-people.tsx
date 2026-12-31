@@ -787,7 +787,12 @@ function Pending({
             disabled={busy}
             onClick={() =>
               void run(async () => {
-                check(await authClient.organization.cancelInvitation({ invitationId: invite.id }))
+                check(
+                  await authClient.organization.cancelInvitation({
+                    organizationId,
+                    invitationId: invite.id,
+                  }),
+                )
                 refresh('Invitation revoked.')
               })
             }

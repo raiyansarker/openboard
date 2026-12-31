@@ -55,8 +55,9 @@ export const getSession = singleFlight(async () => {
   }
 })
 export const getOrganizations = singleFlight(() => request<Organization[]>('/api/organizations'))
-const invitations = async () =>
-  (await request<Invitation[]>('/api/invitations')).map((row) => ({
+// Both inbox and manager endpoints return outstanding invitations only.
+const invitations = async (path: string) =>
+  (await request<Omit<Invitation, 'status'>[]>(path)).map((row) => ({
     ...row,
     status: 'pending' as const,
   }))
@@ -189,10 +190,10 @@ export const authClient = {
         { role },
         'PATCH',
       ),
-    listUserInvitations: () => result(invitations),
+    listUserInvitations: () => result(() => invitations('/api/invitations')),
     getInvitation: ({ query: { id } }: { query: { id: string } }) =>
       result(async () => {
-        const invitation = (await invitations()).find((entry) => entry.id === id)
+        const invitation = (await invitations('/api/invitations')).find((entry) => entry.id === id)
         if (!invitation) throw new ApiError(404, 'Invitation unavailable.')
         return invitation
       }),
@@ -201,7 +202,7 @@ export const authClient = {
     rejectInvitation: ({ invitationId }: Offer) =>
       change('/api/invitations/' + encodeURIComponent(invitationId) + '/decline'),
     listInvitations: ({ query: { organizationId } }: { query: Team }) =>
-      result(() => request<Invitation[]>(teamPath(organizationId) + '/invitations')),
+      result(() => invitations(teamPath(organizationId) + '/invitations')),
     inviteMember: ({
       organizationId,
       email,
@@ -209,10 +210,7 @@ export const authClient = {
       resend,
     }: Team & { email: string; role: 'member' | 'admin'; resend?: boolean }) =>
       change(teamPath(organizationId) + '/invitations', { email, role, resend }),
-    cancelInvitation: async ({ organizationId, invitationId }: Partial<Team> & Offer) => {
-      const team = organizationId ?? (await getOrganizations()).find((entry) => entry.active)?.id
-      if (!team) return result(async () => Promise.reject(new ApiError(0, 'Choose a team first.')))
-      return change(teamPath(team) + '/invitations/' + invitationId, undefined, 'DELETE')
-    },
+    cancelInvitation: ({ organizationId, invitationId }: Team & Offer) =>
+      change(teamPath(organizationId) + '/invitations/' + invitationId, undefined, 'DELETE'),
   },
 }

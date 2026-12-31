@@ -53,10 +53,12 @@ test('an expired guest key stays invalid after a fresh offer for the same email'
   const url = '/api/boards/' + board + '/guests'
   const guest = await browser.newContext({ storageState: state('late') })
   try {
-    expect((await apiGet(guest.request, '/shared/' + key)).status()).toBe(404)
+    expect((await apiGet(guest.request, '/api/shared/' + key)).status()).toBe(404)
     expect(
       (
-        await apiPost(guest.request, '/shared/' + key, { data: { type: 'accept', role: 'editor' } })
+        await apiPost(guest.request, '/api/shared/' + key, {
+          data: { type: 'accept', role: 'editor' },
+        })
       ).status(),
     ).toBe(404)
     expect((await (await apiGet(request, url)).json()).guests).toEqual([])
@@ -66,12 +68,12 @@ test('an expired guest key stays invalid after a fresh offer for the same email'
     expect(offer.status(), await offer.text()).toBe(201)
     const { id } = await offer.json()
     expect(id).not.toBe(key)
-    expect((await apiGet(guest.request, '/shared/' + key)).status()).toBe(404)
+    expect((await apiGet(guest.request, '/api/shared/' + key)).status()).toBe(404)
     expect((await apiPost(request, url, { data: { type: 'role', id, role: 'editor' } })).ok()).toBe(
       true,
     )
     const respond = (role: string) =>
-      apiPost(guest.request, '/shared/' + id, { data: { type: 'accept', role } })
+      apiPost(guest.request, '/api/shared/' + id, { data: { type: 'accept', role } })
     expect((await respond('viewer')).status()).toBe(404)
     expect((await respond('editor')).status()).toBe(200)
   } finally {
@@ -91,9 +93,12 @@ test('organization invitations enforce the role policy on initial offers and res
       headers,
       data: { email: 'unverified@example.com', role, resend },
     })
-  for (const role of ['owner', 'member,owner', ['member', 'admin'], 'unknown']) {
+  for (const role of ['owner', 'member,owner', 'unknown']) {
     expect((await invite(request, role)).status()).toBe(403)
   }
+  const malformed = await invite(request, ['member', 'admin'])
+  expect(malformed.status()).toBe(422)
+  expect((await malformed.json()).errors.role).toHaveLength(1)
   const update = await apiPatch(
     request,
     `/api/organizations/${teamId('sharing')}/members/${memberId('sharingowner', 'sharing')}`,
@@ -153,9 +158,9 @@ test('demotion invalidates outstanding team and guest invitations', async ({
       data: { type: 'invite', email: 'pending@example.com', role: 'viewer' },
     })
     expect(offer.status(), await offer.text()).toBe(201)
-    const path = '/shared/' + (await offer.json()).id
+    const path = '/api/shared/' + (await offer.json()).id
     expect((await apiGet(guest.request, path)).ok()).toBe(true)
-    expect((await update('member')).status()).toBe(200)
+    expect((await update('member')).status()).toBe(204)
     expect((await apiGet(admin.request, url + '/guests')).status()).toBe(403)
     expect(
       (await apiGet(admin.request, `/api/organizations/${teamId('sharing')}/invitations`)).status(),
@@ -186,7 +191,7 @@ test('joining a team replaces a guest grant and leaving cannot revive it', async
       data: { type: 'invite', email: 'joiner@example.com', role: 'editor' },
     })
     expect(offer.status()).toBe(201)
-    const path = '/shared/' + (await offer.json()).id
+    const path = '/api/shared/' + (await offer.json()).id
     expect(
       (await apiPost(guest.request, path, { data: { type: 'accept', role: 'editor' } })).ok(),
     ).toBe(true)

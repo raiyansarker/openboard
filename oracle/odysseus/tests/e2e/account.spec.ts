@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
-import { apiGet, apiPost, create, expect, state, teamId, test } from './fixtures'
+import { apiGet, apiPost, apiURL, create, expect, state, teamId, test } from './fixtures'
 
 async function setSession(page: Page, key: 'invited' | 'first' | 'profile' | 'settings') {
   const { cookies } = JSON.parse(readFileSync(state(key), 'utf8'))
@@ -68,7 +68,9 @@ test('onboarding is required until an organization exists', async ({ page, initi
   const handle = page.getByLabel('Organization handle')
   await expect(handle).toHaveValue('north-star')
   await handle.fill('north-star-team')
-  const request = page.waitForRequest('**/api/auth/organization/create')
+  const request = page.waitForRequest(
+    (r) => r.method() === 'POST' && r.url() === apiURL + '/api/organizations',
+  )
   await page.getByRole('button', { name: 'Create organization' }).click()
   expect((await request).postDataJSON()).toMatchObject({
     name: 'North Star',
@@ -160,7 +162,8 @@ test('account dropdown shows provider photo, edits a profile and signs out', asy
   await displayName.fill('Temporary draft')
   await page.getByRole('button', { name: 'Discard changes' }).click()
   await expect(displayName).toHaveValue('Robin Hill')
-  await expect(account.locator('img')).toHaveAttribute('src', /^data:image\/webp/)
+  await expect(account.locator('img')).toHaveAttribute('src', /\/avatars\/[^?]+\.webp(?:\?|$)/)
+  await expect(account.locator('img')).toHaveJSProperty('naturalWidth', 192)
   await page.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(account.locator('img')).toHaveCount(0)
@@ -266,11 +269,11 @@ test('invite a new user, promote them and remove board access', async ({
     expect((await apiGet(guest.request, url)).status()).toBe(200)
     expect(
       (
-        await apiPost(guest.request, '/api/auth/organization/invite-member', {
-          data: { organizationId: 'one', email: 'other@example.com', role: 'member' },
+        await apiPost(guest.request, `/api/organizations/${teamId('one')}/invitations`, {
+          data: { email: 'other@example.com', role: 'member' },
         })
-      ).ok(),
-    ).toBe(false)
+      ).status(),
+    ).toBe(403)
     await page.getByRole('link', { name: 'Members', exact: true }).click()
     await page.getByLabel(`Role for ${email}`).click()
     await page.getByRole('option', { name: 'Admin', exact: true }).click()
@@ -279,7 +282,7 @@ test('invite a new user, promote them and remove board access', async ({
     await guest.evaluate(
       (url) =>
         new Promise<void>((resolve, reject) => {
-          const ws = new WebSocket(`${url}/live`)
+          const ws = new WebSocket(`${url}/live?since=0`)
           ws.onopen = () => resolve()
           ws.onerror = () => reject()
           ws.onclose = (e) => (document.body.dataset.closed = String(e.code))
@@ -287,7 +290,7 @@ test('invite a new user, promote them and remove board access', async ({
             if (e.data.includes('After removal')) document.body.dataset.leaked = 'true'
           }
         }),
-      url,
+      apiURL + url,
     )
     await page.getByLabel(`Remove ${email}`).click()
     await page.getByRole('button', { name: 'Remove member' }).click()

@@ -61,15 +61,13 @@ test('organization links retain drafts until the user chooses to leave', async (
 
 test('the invitation inbox and review page can recover from service failures', async ({ page }) => {
   let offline = true
-  for (const api of ['list-user-invitations', 'get-invitation']) {
-    await page.route(`**/api/auth/organization/${api}*`, (route) =>
-      offline ? route.fulfill({ status: 503, json: { message: 'Unavailable' } }) : route.continue(),
-    )
-  }
+  await page.route('**/api/invitations', (route) =>
+    offline ? route.fulfill({ status: 503, json: { message: 'Unavailable' } }) : route.continue(),
+  )
   await page.goto('/')
   await expect(page.getByRole('alert')).toContainText('Couldn’t check for invitations')
   offline = false
-  const inbox = page.waitForResponse('**/api/auth/organization/list-user-invitations*')
+  const inbox = page.waitForResponse('**/api/invitations')
   await page.getByRole('button', { name: 'Retry' }).click()
   expect((await inbox).status()).toBe(200)
   await expect(page.getByRole('alert')).toHaveCount(0)
@@ -106,7 +104,7 @@ test('mobile organization edits show validation and discard failed changes clean
   await expect(handle).toBeInViewport({ ratio: 1 })
   await handle.fill('new-handle')
   await expect(save).toBeEnabled()
-  await page.route('**/api/auth/organization/update', (route) =>
+  await page.route('**/api/organizations/*', (route) =>
     route.fulfill({
       status: 400,
       json: { code: 'ORGANIZATION_SLUG_ALREADY_TAKEN', message: 'Taken' },
