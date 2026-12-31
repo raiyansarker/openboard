@@ -8,13 +8,13 @@ import type { Card } from '../domain/model'
 import { can } from '../domain/permissions'
 import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
 import { AssigneePicker } from './assignee-picker'
-import { listStyle } from './board-design'
+import { errorText } from '../client/api'
+import { CardHeader, CardBody } from './card-sheet'
 import { CoverPicker, DueDate, fieldButton, LabelPicker, SelectedLabels } from './card-fields'
 import { Checklist } from './checklist'
 import { Discussion } from './discussion'
-import { AlignLeft, CheckboxChecked, ChevronRight, LinkIcon, MoveHorizontal, Trash } from './icons'
-import { PhotoPreview } from './photo-viewer'
-import { ListMark, useOperation } from './primitives'
+import { AlignLeft, CheckboxChecked, Archive, LinkIcon, MoveHorizontal, Trash } from './icons'
+import { useOperation } from './primitives'
 import { RichEditor } from './rich-editor'
 import { Button } from './ui'
 
@@ -73,7 +73,6 @@ export default function CardEditor({
       link.current?.select()
     }
   }
-  const list = lists.find((entry) => entry.id === card.listId)
   const close = () => show(null)
   const changed =
     !!file || JSON.stringify(content(draft)) !== JSON.stringify(content(card)) || !!item.trim()
@@ -99,6 +98,24 @@ export default function CardEditor({
     notify('Post or clear your message before leaving this card.')
     requestAnimationFrame(() => pending.querySelector<HTMLElement>('[role=textbox]')?.focus())
     return true
+  }
+
+  function archive() {
+    if (locked || hasPendingMessage()) return
+    if (changed) {
+      notify('Save changes before archiving this card.')
+      return
+    }
+    void run(async () => {
+      const { change } = await submit({ type: 'card.archive', id: card.id, version: card.version })
+      if (change.kind !== 'card.put') return
+      close()
+      notify('Card archived', () => {
+        void submit({ type: 'card.restore', id: card.id, version: change.card.version }).catch(
+          (error) => notify(errorText(error)),
+        )
+      })
+    })
   }
 
   function browse(step: number) {
@@ -198,50 +215,17 @@ export default function CardEditor({
       }}
       className="flex h-full min-h-0 flex-col bg-soft outline-none focus-visible:outline-none"
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 bg-soft pr-12 pl-3 sm:h-14 sm:gap-3 sm:pr-16 sm:pl-5">
-        <div
-          style={list ? listStyle(list) : undefined}
-          className="list-heading flex min-w-0 items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 ring-ink/5"
-        >
-          {list && (
-            <ListMark
-              color={list.color}
-              icon={list.icon}
-              stage={{ index: lists.indexOf(list), count: lists.length }}
-            />
-          )}
-          <span className="truncate">{list?.title}</span>
-        </div>
-        {index >= 0 && siblings.length > 1 && (
-          <nav
-            aria-label="Browse cards"
-            className="flex shrink-0 items-center gap-1 rounded-full bg-white px-0.5 shadow-card"
-          >
-            <Button
-              variant="icon"
-              aria-label="Previous card"
-              aria-keyshortcuts="ArrowLeft"
-              title={changed ? 'Save changes before browsing' : siblings[index - 1]?.title}
-              disabled={locked || changed || index === 0}
-              onClick={() => browse(-1)}
-            >
-              <ChevronRight className="rotate-180" />
-            </Button>
-            <span aria-live="polite" className="text-xs font-medium tabular-nums text-muted">
-              {index + 1} of {siblings.length}
-            </span>
-            <Button
-              variant="icon"
-              aria-label="Next card"
-              aria-keyshortcuts="ArrowRight"
-              title={changed ? 'Save changes before browsing' : siblings[index + 1]?.title}
-              disabled={locked || changed || index === siblings.length - 1}
-              onClick={() => browse(1)}
-            >
-              <ChevronRight />
-            </Button>
-          </nav>
-        )}
+      <CardHeader
+        card={card}
+        lists={lists}
+        siblings={siblings}
+        index={index}
+        browse={browse}
+        locked={locked}
+        changed={changed}
+        comments={comments}
+        setComments={setComments}
+      >
         <Button
           variant="icon"
           className="ml-auto w-auto gap-1.5 rounded-full bg-white px-2 text-xs shadow-card sm:px-3"
@@ -253,25 +237,7 @@ export default function CardEditor({
           <MoveHorizontal size={16} />
           <span className="hidden sm:inline">{changed ? 'Save and move' : 'Move card'}</span>
         </Button>
-      </div>
-      <div className="mx-2 mb-2 flex h-11 shrink-0 items-stretch gap-1 rounded-xl bg-soft p-1 sheet:hidden">
-        <button
-          type="button"
-          className="flex-1 rounded-[9px] text-[13px] font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
-          aria-pressed={!comments}
-          onClick={() => setComments(false)}
-        >
-          Details
-        </button>
-        <button
-          type="button"
-          className="flex-1 rounded-[9px] text-[13px] font-semibold text-muted aria-pressed:bg-white aria-pressed:text-ink aria-pressed:shadow-card"
-          aria-pressed={comments}
-          onClick={() => setComments(true)}
-        >
-          Comments ({card.commentCount})
-        </button>
-      </div>
+      </CardHeader>
       {notice && (
         <p
           role="status"
@@ -291,18 +257,8 @@ export default function CardEditor({
             save()
           }}
         >
-          <div className="mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-2xl bg-white p-3.5 [scrollbar-width:thin] sm:mx-3 sm:p-4 sheet:mr-0 sheet:ml-4 sheet:rounded-[20px]">
-            {photo ? (
-              <PhotoPreview cover src={photo} alt="Cover photo" />
-            ) : (
-              draft.cover && (
-                <img
-                  src={`/covers/${draft.cover}.svg`}
-                  alt=""
-                  className="h-28 w-full rounded-xl object-cover sm:h-36"
-                />
-              )
-            )}
+          <CardBody photo={photo} cover={draft.cover}>
+            {' '}
             <div className="flex items-start gap-2">
               <input
                 className="mt-2 size-5 rounded-full border-stone-400 checked:border-success checked:bg-success"
@@ -408,7 +364,7 @@ export default function CardEditor({
                 }}
               />
             )}
-          </div>
+          </CardBody>
           {conflict && (
             <div role="alert" className="bg-orange-50 px-5 py-2.5 text-[13px] text-orange-900">
               Someone else edited this card. Copy any changes you want to keep before reloading.{' '}
@@ -440,6 +396,19 @@ export default function CardEditor({
             </label>
           )}
           <footer className="flex shrink-0 items-center gap-1 bg-soft px-2 py-3 sm:gap-2 md:px-5">
+            {can(viewer.role, 'card.archive') && (
+              <Button
+                variant="icon"
+                className="w-auto gap-1.5 rounded-full bg-white px-2 text-xs shadow-card sm:px-3"
+                aria-label="Archive card"
+                title="Archive card"
+                disabled={locked}
+                onClick={archive}
+              >
+                <Archive size={16} />
+                <span className="hidden sm:inline">Archive</span>
+              </Button>
+            )}
             {can(viewer.role, 'card.delete') && (
               <Button
                 variant="danger"

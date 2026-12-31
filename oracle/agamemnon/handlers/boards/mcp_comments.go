@@ -72,7 +72,7 @@ func postAgentComment(ctx context.Context, board Board, name string, input objec
 		return AgentResult{}, err
 	}
 	if preview {
-		_, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE board_id=? AND id=?", board.ID, id)
+		_, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE archived_at IS NULL AND board_id=? AND id=?", board.ID, id)
 		return AgentResult{CardID: id}, err
 	}
 	author, err := db.SelectOne[models.User](ctx, "SELECT id,name,email FROM users WHERE id=?", board.ViewerID)
@@ -96,10 +96,11 @@ func postAgentComment(ctx context.Context, board Board, name string, input objec
 }
 
 // Both endpoints and the entire path are checked in the write transaction.
-// Follow completed edges too, since reopening a card must never create a cycle.
+// Follow inactive edges too. Reopening or restoring a card must never create a cycle.
 func checkBlocker(ctx context.Context, boardID, cardID, blockerID string) (string, error) {
 	title, err := db.SelectOne[string](ctx, `SELECT p.title FROM cards c JOIN cards p ON p.board_id=c.board_id
-    WHERE c.board_id=? AND c.id=? AND p.id=? AND c.completed=0 AND p.completed=0`, boardID, cardID, blockerID)
+    WHERE c.board_id=? AND c.id=? AND p.id=? AND c.completed=0 AND p.completed=0
+    AND c.archived_at IS NULL AND p.archived_at IS NULL`, boardID, cardID, blockerID)
 	if err != nil {
 		return "", err
 	}

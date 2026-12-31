@@ -154,7 +154,7 @@ function MyWork() {
                   key={board.id}
                   to="/b/$boardId"
                   params={{ boardId: board.id }}
-                  className="flex items-center gap-3 rounded-2xl bg-white p-4 text-sm font-semibold shadow-card hover:text-accent"
+                  className="flex items-center gap-3 rounded-2xl bg-white p-4 compact:p-2.5 text-sm font-semibold shadow-card hover:text-accent"
                 >
                   <ListTodo />
                   <span className="truncate">{board.title}</span>
@@ -197,7 +197,7 @@ function MyWork() {
                       to="/b/$boardId"
                       params={{ boardId: card.boardId }}
                       search={{ card: card.id }}
-                      className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl py-3 pr-1 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
+                      className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl py-3 pr-1 compact:gap-y-0 compact:py-1.5 sm:grid-cols-[minmax(0,1fr)_auto_auto]"
                     >
                       <span
                         className={`font-[600] leading-snug wrap-anywhere ${completed ? 'text-muted line-through' : ''}`}

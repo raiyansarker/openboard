@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { motion, useReducedMotion } from 'motion/react'
 import { Fragment, type ReactNode, useEffect, useId, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
-import { Close, Home, ListTodo, MenuIcon, Sliders, UserIcon, Users } from './icons'
+import { Close, Home, ListTodo, MenuIcon, SettingsIcon, UserIcon, Users } from './icons'
 import { NotificationButton } from './notifications'
 import { collapseSpring, navigationSpring } from './navigation-motion'
 
@@ -22,7 +22,7 @@ const destinations = [
   { to: '/work', label: 'My work', Icon: ListTodo },
   { to: '/settings/organizations', label: 'Organizations', Icon: Users },
   { to: '/settings/profile', label: 'My profile', Icon: UserIcon },
-  { to: '/settings', label: 'Workspace settings', Icon: Sliders },
+  { to: '/settings', label: 'Workspace settings', Icon: SettingsIcon },
 ] as const
 
 export function ToolRail({

@@ -107,6 +107,11 @@ export const boardCommand = z.discriminatedUnion('type', [
     fields: cardFields.partial().refine((patch) => Object.keys(patch).length > 0),
   }),
   z.strictObject({ type: z.literal('card.move'), id, listId: id, beforeId }),
+  z.strictObject({ type: z.literal('list.archive-completed'), id }),
+  z.strictObject({ type: z.literal('cards.undo-archive'), revision: z.int().positive() }),
+  z.strictObject({ type: z.literal('cards.restore-all'), revision: z.int().positive() }),
+  z.strictObject({ type: z.literal('card.archive'), id, version: z.int().positive() }),
+  z.strictObject({ type: z.literal('card.restore'), id, version: z.int().positive() }),
   z.strictObject({ type: z.literal('card.delete'), id }),
   z.strictObject({
     type: z.literal('comment.create'),

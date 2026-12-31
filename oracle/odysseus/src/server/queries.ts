@@ -81,7 +81,7 @@ export async function accessState() {
   return {
     state: 'member',
     navigation: {
-      account: { name: me.name, image: me.image, email: me.email },
+      account: me,
       organization: { name: active.name, logo: active.logo },
     },
     organizationId: active.id,

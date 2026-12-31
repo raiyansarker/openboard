@@ -36,7 +36,8 @@ type Workspace = ReturnType<typeof useBoard> &
     viewer: { id: string; name: string; role: string }
     show: (panel: Panel | null) => void
     today: string
-    notify: (message: string) => void
+    archived: Card[]
+    notify: (message: string, undo?: () => void) => void
     notice: string
     filter: Filter
     setFilter: (filter: Filter) => void

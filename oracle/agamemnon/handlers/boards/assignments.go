@@ -97,7 +97,7 @@ func FormerCards(r *web.Request) *web.Response {
             b.id AS board_id,b.title AS board,l.title AS list,l.color
             FROM cards c JOIN boards b ON b.id=c.board_id
             JOIN lists l ON l.board_id=b.id AND l.id=c.list_id
-            WHERE c.completed=0 AND b.organization_id=? AND c.assignee_id IS NOT NULL
+            WHERE c.archived_at IS NULL AND c.completed=0 AND b.organization_id=? AND c.assignee_id IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.id=c.assignee_id AND m.organization_id=b.organization_id)
             ORDER BY b.title COLLATE NOCASE,b.id,l.position,c.position,c.id`, viewer.OrganizationID)
 		return err
@@ -110,7 +110,7 @@ func assignedCards(ctx context.Context, member models.Membership, openOnly bool)
         b.title AS board,l.title AS list,l.color
         FROM cards c JOIN boards b ON b.id=c.board_id
         JOIN lists l ON l.board_id=b.id AND l.id=c.list_id
-        WHERE c.assignee_id=? AND b.organization_id=? AND (NOT ? OR c.completed=0)
+        WHERE c.archived_at IS NULL AND c.assignee_id=? AND b.organization_id=? AND (NOT ? OR c.completed=0)
         ORDER BY c.completed,c.due_date IS NULL,c.due_date,b.title COLLATE NOCASE,b.id,l.position,c.position,c.id`,
 		member.ID, member.OrganizationID, openOnly)
 }

@@ -1,12 +1,13 @@
+import { Link } from '@tanstack/react-router'
 import { Dropdown } from './dropdown'
 import { formatForDisplay } from '@tanstack/react-hotkeys'
 import { lazy, Suspense, useState } from 'react'
 import { navigateResults } from '../client/shortcuts'
-import { noFilter, type Panel, useWorkspace } from '../client/workspace'
+import { type Panel, useWorkspace } from '../client/workspace'
 import type { BoardList, Card } from '../domain/model'
 import { can } from '../domain/permissions'
-import { AssigneePicker } from './assignee-picker'
-import { Filter, HelpIcon, ListPlus, ListTodo, MoveHorizontal, Search, Trash } from './icons'
+import { CardFilters } from './card-filters'
+import { Archive, HelpIcon, ListPlus, ListTodo, MoveHorizontal, Search, Trash } from './icons'
 import { ListAppearance } from './list-menu'
 import NewCard from './new-card'
 import { ListMark, Modal, OperationButtons, useOperation } from './primitives'
@@ -15,7 +16,7 @@ import { SearchInput, Input, Button, CheckLine, Hint, PanelForm } from './ui'
 const CardEditor = lazy(() => import('./card-editor'))
 
 export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' | 'share' }> }) {
-  const { board, cards, lists, show } = useWorkspace()
+  const { board, cards, archived, lists, show } = useWorkspace()
   const close = () => show(null)
   const list = 'id' in panel ? lists.find((item) => item.id === panel.id) : undefined
   const card = 'id' in panel ? cards.find((item) => item.id === panel.id) : undefined
@@ -28,7 +29,7 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' | 'sh
     case 'search':
       return <FindCard />
     case 'filter':
-      return <Filters />
+      return <CardFilters />
     case 'help':
       return <Help />
     case 'new-card':
@@ -36,6 +37,23 @@ export function Panels({ panel }: { panel: Exclude<Panel, { kind: 'boards' | 'sh
     case 'list':
       return panel.id && !list ? missing : <EditList list={list} />
     case 'card':
+      if (!card && archived.some((item) => item.id === panel.id)) {
+        return (
+          <Modal icon={Archive} title="Card archived" onDismiss={close}>
+            <div className="space-y-4">
+              <p>You can still read this card and its comments in the archive.</p>
+              <Link
+                to="/b/$boardId/archive"
+                search={{ card: panel.id }}
+                params={{ boardId: board.id }}
+                className="font-semibold text-accent hover:underline"
+              >
+                View archived card
+              </Link>
+            </div>
+          </Modal>
+        )
+      }
       return card ? (
         <Modal
           title="Card details"
@@ -203,7 +221,7 @@ function DeleteItem({
       <div className="flex flex-col gap-5">
         <p>
           “{title}”{type === 'card' ? ' and its discussion' : ' and all its contents'} will be
-          permanently removed for everyone.
+          permanently removed for everyone.{type !== 'card' && ' This includes archived cards.'}
         </p>
         {error}
         <div className="ml-auto flex items-center justify-end gap-2">
@@ -282,78 +300,6 @@ function FindCard() {
           ))}
         </div>
       </fieldset>
-    </Modal>
-  )
-}
-
-function Filters() {
-  const { filter, setFilter, show, cards } = useWorkspace()
-  const labels = [...new Set(cards.flatMap((card) => card.labels.map((l) => l.name)))].sort()
-  const [options, setOptions] = useState(filter)
-  const close = () => show(null)
-  return (
-    <Modal icon={Filter} title="Filter cards" onDismiss={close}>
-      <PanelForm
-        onSubmit={(e) => {
-          e.preventDefault()
-          setFilter(options)
-          close()
-        }}
-      >
-        <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium">Completion</span>
-          <Dropdown
-            label="Completion"
-            value={options.done}
-            onChange={(done) => setOptions({ ...options, done })}
-            options={
-              [
-                { value: 'all', label: 'All cards' },
-                { value: 'open', label: 'Incomplete' },
-                { value: 'done', label: 'Complete' },
-              ] as const
-            }
-          />
-        </div>
-        <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium">Assignee</span>
-          <AssigneePicker
-            filter
-            value={options.assigneeId}
-            change={(assigneeId) => setOptions({ ...options, assigneeId })}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <span className="block text-[13px] font-medium">Label</span>
-          <Dropdown
-            label="Label"
-            value={options.label}
-            onChange={(label) => setOptions({ ...options, label })}
-            options={[
-              { value: '', label: 'All labels' },
-              ...labels.map((label) => ({ value: label, label })),
-            ]}
-          />
-        </div>
-        <CheckLine
-          checked={options.dated}
-          onChange={(e) => setOptions({ ...options, dated: e.target.checked })}
-        >
-          Has a due date
-        </CheckLine>
-        <div className="ml-auto flex items-center justify-end gap-2">
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setFilter(noFilter)
-              close()
-            }}
-          >
-            Clear
-          </Button>
-          <Button type="submit">Apply filters</Button>
-        </div>
-      </PanelForm>
     </Modal>
   )
 }

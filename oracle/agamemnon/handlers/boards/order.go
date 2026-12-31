@@ -23,8 +23,14 @@ func position(ctx context.Context, board, list, moving, before string) (string, 
 	}
 	right := ""
 	if before != "" {
+		// Archived cards keep their ranks for restoration, but cannot be
+		// the visible destination of a move.
+		target := from
+		if list != "" {
+			target += " AND archived_at IS NULL"
+		}
 		var err error
-		right, err = db.SelectOne[string](ctx, "SELECT coalesce((SELECT position"+from+" AND id=?),'')", append(args, before)...)
+		right, err = db.SelectOne[string](ctx, "SELECT coalesce((SELECT position"+target+" AND id=?),'')", append(args, before)...)
 		if err != nil {
 			return "", err
 		}

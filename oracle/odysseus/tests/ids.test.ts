@@ -26,6 +26,8 @@ describe('identifiers', () => {
 describe('board links a visitor may be sent back to', () => {
   it('accepts every board route the app serves', () => {
     expect(boardPath(`/b/${board}`)).toBe(`/b/${board}`)
+    expect(boardPath(`/b/${board}/archive?card=${card}`)).toBe(`/b/${board}/archive?card=${card}`)
+    expect(boardPath(`/b/${board}/archive`)).toBe(`/b/${board}/archive`)
     expect(boardPath(`/b/${board}/settings`)).toBe(`/b/${board}/settings`)
     expect(boardPath(`/b/${board}?card=${card}`)).toBe(`/b/${board}?card=${card}`)
     expect(boardPath(`/b/${board}?card=${card}&comments=true`)).toBe(

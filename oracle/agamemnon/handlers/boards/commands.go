@@ -33,7 +33,7 @@ type command struct {
 	HasCover                   bool
 	Type, ID, ListID, BeforeID string
 	Title, Color, Icon         string
-	Version                    int64
+	Version, Revision          int64
 	Fields                     object
 }
 
@@ -163,7 +163,7 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 			change = map[string]any{"kind": "list.put", "list": list}
 		} else {
 			card, err := db.SelectOne[Card](ctx, `UPDATE cards SET list_id=?,position=?
- WHERE board_id=? AND id=? AND EXISTS (SELECT 1 FROM lists WHERE board_id=? AND id=?) RETURNING *`, cmd.ListID, key, board.ID, cmd.ID, board.ID, cmd.ListID)
+ WHERE board_id=? AND id=? AND archived_at IS NULL AND EXISTS (SELECT 1 FROM lists WHERE board_id=? AND id=?) RETURNING *`, cmd.ListID, key, board.ID, cmd.ID, board.ID, cmd.ListID)
 			if err != nil {
 				return event{}, err
 			}
@@ -182,6 +182,62 @@ func apply(ctx context.Context, board Board, cmd command, guest *models.BoardGue
 		change = map[string]any{"kind": "list.put", "list": list}
 	case "comment.create", "comment.delete", "comment.react":
 		card, err := discuss(ctx, board, cmd)
+		if err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "card.put", "card": card}
+	case "list.archive-completed":
+		at := date.Now(ctx).UnixMilli()
+		ids, err := db.Select[string](ctx, `UPDATE cards SET archived_at=?,version=version+1
+   WHERE board_id=? AND list_id=? AND completed=1 AND archived_at IS NULL RETURNING id`, at, board.ID, cmd.ID)
+		if err != nil {
+			return event{}, err
+		}
+		if len(ids) == 0 {
+			return event{}, web.Errorf(409, "There are no completed cards to archive in this list.")
+		}
+		change = map[string]any{"kind": "cards.archived", "ids": ids, "at": at}
+	case "cards.undo-archive":
+		// Use the server's batch, even if the board was filtered or another
+		// member changed a different card before Undo was pressed.
+		ids, err := db.Select[string](ctx, `UPDATE cards SET archived_at=NULL,version=version+1
+        WHERE board_id=? AND (id,archived_at) IN (
+          SELECT item.value,json_extract(e.payload,'$.change.at')
+          FROM board_events e,json_each(e.payload,'$.change.ids') item
+          WHERE e.board_id=? AND e.revision=? AND json_extract(e.payload,'$.change.kind')='cards.archived'
+        ) RETURNING id`, board.ID, board.ID, cmd.Revision)
+		if err != nil {
+			return event{}, err
+		}
+		if len(ids) == 0 {
+			return event{}, web.Errorf(409, "This archive can no longer be undone. Review the archived cards.")
+		}
+		change = map[string]any{"kind": "cards.restored", "ids": ids}
+	case "cards.restore-all":
+		// Only restore the set the member confirmed, even if another tab archives more cards.
+		if board.Revision != cmd.Revision {
+			return event{}, web.Errorf(409, "The board changed. Review the archive and try again.")
+		}
+		ids, err := db.Select[string](ctx, `UPDATE cards SET archived_at=NULL,version=version+1
+    WHERE board_id=? AND archived_at IS NOT NULL RETURNING id`, board.ID)
+		if err != nil {
+			return event{}, err
+		}
+		if len(ids) == 0 {
+			return event{}, web.Errorf(409, "There are no archived cards to restore.")
+		}
+		change = map[string]any{"kind": "cards.restored", "ids": ids}
+	case "card.archive":
+		at := date.Now(ctx).UnixMilli()
+		card, err := db.SelectOne[Card](ctx, `UPDATE cards SET archived_at=?,version=version+1
+   WHERE board_id=? AND id=? AND version=? AND archived_at IS NULL RETURNING *`, at, board.ID, cmd.ID, cmd.Version)
+		if err != nil {
+			return event{}, err
+		}
+		change = map[string]any{"kind": "card.put", "card": card}
+	case "card.restore":
+		card, err := db.SelectOne[Card](ctx, `UPDATE cards SET archived_at=NULL,version=version+1
+   WHERE board_id=? AND id=? AND version=? AND archived_at IS NOT NULL RETURNING *`, board.ID, cmd.ID, cmd.Version)
 		if err != nil {
 			return event{}, err
 		}

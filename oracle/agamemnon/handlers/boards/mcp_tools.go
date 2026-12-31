@@ -158,7 +158,7 @@ func agentTool(ctx context.Context, memberID, boardID, name string, args json.Ra
 		if !input.id("id", &id) || len(input) != 0 {
 			return AgentResult{}, invalid
 		}
-		card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", board.ID, id)
+		card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE archived_at IS NULL AND board_id=? AND id=?", board.ID, id)
 		if err != nil {
 			return AgentResult{}, err
 		}
@@ -207,7 +207,7 @@ func validateAgentEdit(ctx context.Context, board Board, cmd command) error {
 		}
 	}
 	if cmd.ID != "" {
-		version, err := db.SelectOne[int64](ctx, "SELECT version FROM cards WHERE board_id=? AND id=?", board.ID, cmd.ID)
+		version, err := db.SelectOne[int64](ctx, "SELECT version FROM cards WHERE archived_at IS NULL AND board_id=? AND id=?", board.ID, cmd.ID)
 		if err != nil {
 			return err
 		}
@@ -230,7 +230,7 @@ func validateAgentEdit(ctx context.Context, board Board, cmd command) error {
 
 // Keep discovery and claiming in agreement, including when a prerequisite reopens.
 const openBlockers = ` FROM comments r JOIN cards p ON p.id=r.blocker_id
- WHERE r.card_id=c.id AND p.board_id=c.board_id AND p.completed=0`
+ WHERE r.card_id=c.id AND p.board_id=c.board_id AND p.completed=0 AND p.archived_at IS NULL`
 const availableCard = `c.completed=0 AND c.assignee_id IS NULL AND NOT EXISTS(SELECT 1` + openBlockers + `)`
 
 func agentPage(ctx context.Context, board Board, query string, offset int, available bool) (AgentResult, error) {
@@ -251,7 +251,7 @@ func agentPage(ctx context.Context, board Board, query string, offset int, avail
 	}
 	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.due_date,
         (SELECT json_group_array(p.id ORDER BY p.id)`+openBlockers+`) AS blocked_by
-        FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.board_id=?
+        FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.archived_at IS NULL AND c.board_id=?
         AND (NOT ? OR (`+availableCard+`))
         AND (?='' OR instr(lower(c.title),lower(?))>0 OR instr(lower(c.description),lower(?))>0)
         ORDER BY l.position,c.position LIMIT 51 OFFSET ?`, board.ID, available, query, query, query, offset)
@@ -317,7 +317,7 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 			if len(input) != 0 {
 				return command{}, invalid
 			}
-			free, err := db.SelectOne[bool](ctx, "SELECT "+availableCard+" FROM cards c WHERE c.board_id=? AND c.id=?", board.ID, cmd.ID)
+			free, err := db.SelectOne[bool](ctx, "SELECT "+availableCard+" FROM cards c WHERE c.board_id=? AND c.id=? AND c.archived_at IS NULL", board.ID, cmd.ID)
 			if err != nil {
 				return command{}, err
 			}
@@ -349,7 +349,7 @@ func agentPatch(ctx context.Context, boardID, cardID string, fields object) erro
 			}
 			// The ordinary editor can remove attachments by replacing the document.
 			// A plain-text tool cannot represent or safely retain embedded photos.
-			card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", boardID, cardID)
+			card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE archived_at IS NULL AND board_id=? AND id=?", boardID, cardID)
 			if err != nil {
 				return err
 			}

@@ -66,12 +66,21 @@ func Comments(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		page, err = readComments(ctx, board, r.PathValue("card"), before)
+		cardID := r.PathValue("card")
+		archived, err := db.SelectOne[bool](ctx, "SELECT archived_at IS NOT NULL FROM cards WHERE board_id=? AND id=?", board.ID, cardID)
+		if err != nil {
+			return err
+		}
+		page, err = readComments(ctx, board, cardID, before)
 		if err != nil {
 			return err
 		}
 		for i := range page.Items {
 			c := &page.Items[i]
+			if archived {
+				c.Can = policies.Permissions{"reply": false, "react": false, "delete": false}
+				continue
+			}
 			author := ""
 			if c.MemberID != nil {
 				author = *c.MemberID
@@ -90,11 +99,9 @@ func Comments(r *web.Request) *web.Response {
 	return result(page, err)
 }
 
+// Callers verify that the card belongs to the board and is visible to the reader.
 func readComments(ctx context.Context, board Board, cardID string, before *int64) (CommentPage, error) {
 	const size = 30
-	if _, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE board_id=? AND id=?", board.ID, cardID); err != nil {
-		return CommentPage{}, err
-	}
 	cursor := board.Revision + 1
 	if before != nil {
 		cursor = *before
@@ -127,7 +134,7 @@ func displayName(user *models.User) string {
 }
 
 func discuss(ctx context.Context, board Board, cmd command) (Card, error) {
-	if _, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE id=? AND board_id=?", cmd.CardID, board.ID); err != nil {
+	if _, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE archived_at IS NULL AND id=? AND board_id=?", cmd.CardID, board.ID); err != nil {
 		return Card{}, err
 	}
 	var delta int

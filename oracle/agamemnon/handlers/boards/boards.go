@@ -141,7 +141,7 @@ func Index(r *web.Request) *web.Response {
             (SELECT json_group_array(json_object('id',l.id,'title',l.title,'color',l.color,
                 'total',l.total,'completed',l.completed) ORDER BY l.position)
                 FROM (SELECT l.id,l.title,l.color,l.position,count(c.id) AS total,coalesce(sum(c.completed),0) AS completed
-                      FROM lists l LEFT JOIN cards c ON c.board_id=l.board_id AND c.list_id=l.id
+                      FROM lists l LEFT JOIN cards c ON c.board_id=l.board_id AND c.list_id=l.id AND c.archived_at IS NULL
                       WHERE l.board_id=b.id GROUP BY l.id) l) AS lists
             FROM boards b WHERE b.organization_id=? ORDER BY b.updated_at DESC,b.id DESC`, viewer.OrganizationID)
 		return err

@@ -26,6 +26,7 @@ import { Route as SettingsNotificationsRouteImport } from './routes/settings.not
 import { Route as SettingsOrganizationRouteImport } from './routes/settings.organization'
 import { Route as SettingsProfileRouteImport } from './routes/settings.profile'
 import { Route as SharedKeyRouteImport } from './routes/shared.$key'
+import { Route as BBoardIdArchiveRouteImport } from './routes/b.$boardId_.archive'
 import { Route as BBoardIdSettingsRouteImport } from './routes/b.$boardId_.settings'
 import { Route as OrganizationsOrganizationIdSettingsRouteImport } from './routes/organizations.$organizationId.settings'
 import { Route as SettingsOrganizationsIndexRouteImport } from './routes/settings.organizations.index'
@@ -116,6 +117,11 @@ const SharedKeyRoute = SharedKeyRouteImport.update({
   path: '/shared/$key',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BBoardIdArchiveRoute = BBoardIdArchiveRouteImport.update({
+  id: '/b/$boardId_/archive',
+  path: '/b/$boardId/archive',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BBoardIdSettingsRoute = BBoardIdSettingsRouteImport.update({
   id: '/b/$boardId_/settings',
   path: '/b/$boardId/settings',
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/shared/$key': typeof SharedKeyRoute
   '/organizations/': typeof OrganizationsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/b/$boardId/archive': typeof BBoardIdArchiveRoute
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/shared/$key': typeof SharedKeyRoute
   '/organizations': typeof OrganizationsIndexRoute
   '/settings': typeof SettingsIndexRoute
+  '/b/$boardId/archive': typeof BBoardIdArchiveRoute
   '/b/$boardId/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
@@ -205,6 +213,7 @@ export interface FileRoutesById {
   '/shared/$key': typeof SharedKeyRoute
   '/organizations/': typeof OrganizationsIndexRoute
   '/settings/': typeof SettingsIndexRoute
+  '/b/$boardId_/archive': typeof BBoardIdArchiveRoute
   '/b/$boardId_/settings': typeof BBoardIdSettingsRoute
   '/organizations/$organizationId/settings': typeof OrganizationsOrganizationIdSettingsRoute
   '/settings/organizations/new': typeof SettingsOrganizationsNewRoute
@@ -230,6 +239,7 @@ export interface FileRouteTypes {
     | '/shared/$key'
     | '/organizations/'
     | '/settings/'
+    | '/b/$boardId/archive'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
     | '/settings/organizations/new'
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/shared/$key'
     | '/organizations'
     | '/settings'
+    | '/b/$boardId/archive'
     | '/b/$boardId/settings'
     | '/organizations/$organizationId/settings'
     | '/settings/organizations/new'
@@ -276,6 +287,7 @@ export interface FileRouteTypes {
     | '/shared/$key'
     | '/organizations/'
     | '/settings/'
+    | '/b/$boardId_/archive'
     | '/b/$boardId_/settings'
     | '/organizations/$organizationId/settings'
     | '/settings/organizations/new'
@@ -300,6 +312,7 @@ export interface RootRouteChildren {
   SharedKeyRoute: typeof SharedKeyRoute
   OrganizationsIndexRoute: typeof OrganizationsIndexRoute
   SettingsIndexRoute: typeof SettingsIndexRoute
+  BBoardIdArchiveRoute: typeof BBoardIdArchiveRoute
   BBoardIdSettingsRoute: typeof BBoardIdSettingsRoute
   OrganizationsOrganizationIdSettingsRoute: typeof OrganizationsOrganizationIdSettingsRoute
   SettingsOrganizationsNewRoute: typeof SettingsOrganizationsNewRoute
@@ -427,6 +440,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SharedKeyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/b/$boardId_/archive': {
+      id: '/b/$boardId_/archive'
+      path: '/b/$boardId/archive'
+      fullPath: '/b/$boardId/archive'
+      preLoaderRoute: typeof BBoardIdArchiveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/b/$boardId_/settings': {
       id: '/b/$boardId_/settings'
       path: '/b/$boardId/settings'
@@ -476,6 +496,7 @@ const rootRouteChildren: RootRouteChildren = {
   SharedKeyRoute: SharedKeyRoute,
   OrganizationsIndexRoute: OrganizationsIndexRoute,
   SettingsIndexRoute: SettingsIndexRoute,
+  BBoardIdArchiveRoute: BBoardIdArchiveRoute,
   BBoardIdSettingsRoute: BBoardIdSettingsRoute,
   OrganizationsOrganizationIdSettingsRoute:
     OrganizationsOrganizationIdSettingsRoute,

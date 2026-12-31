@@ -2,7 +2,7 @@ import { Link, useRouteContext } from '@tanstack/react-router'
 import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { authClient } from '../client/auth-client'
-import { Check, LogOut, Plus, Sliders, UserIcon, Users } from './icons'
+import { Check, LogOut, Plus, SettingsIcon, Sliders, UserIcon, Users } from './icons'
 import { useOperation } from './primitives'
 import { useAccountNavigation } from './settings-draft'
 import { Switcher } from './switcher'
@@ -61,7 +61,12 @@ const workspacePages: Record<string, string> = {
 
 export function WorkspaceMenus({ path }: { path: string }) {
   const page =
-    workspacePages[path] ?? (path.startsWith('/b/') ? 'Board settings' : 'Organization settings')
+    workspacePages[path] ??
+    (path.endsWith('/archive')
+      ? 'Archived cards'
+      : path.startsWith('/b/')
+        ? 'Board settings'
+        : 'Organization settings')
   const { organizationId, navigation } = useRouteContext({ from: '__root__' })
   const { data } = authClient.useSession()
   if (!navigation) return null
@@ -104,7 +109,7 @@ function AccountMenu({ user }: { user: User }) {
         My profile
       </Link>
       <Link className={accountRow} to="/settings" onClick={() => setOpen(false)}>
-        <Sliders />
+        <SettingsIcon />
         Settings
       </Link>
       <button

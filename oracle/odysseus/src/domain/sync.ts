@@ -30,6 +30,17 @@ export function applyEvent(state: Snapshot, event: BoardEvent): Snapshot | 'gap'
         ...next,
         cards: put(state.cards, { ...change.card, assigneeId: change.card.assigneeId ?? null }),
       }
+    case 'cards.restored':
+    case 'cards.archived': {
+      const archivedAt = change.kind === 'cards.archived' ? change.at : undefined
+      const ids = new Set(change.ids)
+      return {
+        ...next,
+        cards: state.cards.map((card) =>
+          ids.has(card.id) ? { ...card, archivedAt, version: card.version + 1 } : card,
+        ),
+      }
+    }
     case 'card.delete':
       return { ...next, cards: state.cards.filter((c) => c.id !== change.id) }
   }

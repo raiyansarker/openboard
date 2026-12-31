@@ -94,7 +94,7 @@ func sharedSnapshot(ctx context.Context, _ *web.Request, b Board) (projection, e
 		return projection{}, err
 	}
 	cards, err := db.Select[sharedCard](ctx, `SELECT id,list_id,title,version,description,description_doc,comment_count,labels,cover,photo_cover,due_date,completed,checklist
-        FROM cards WHERE board_id=? ORDER BY list_id,position`, b.ID)
+        FROM cards WHERE board_id=? AND archived_at IS NULL ORDER BY list_id,position`, b.ID)
 	if err != nil {
 		return projection{}, err
 	}
@@ -124,7 +124,11 @@ func sharedComments(ctx context.Context, r *web.Request, board Board) (sharedPag
 	if err != nil {
 		return sharedPage{}, err
 	}
-	page, err := readComments(ctx, board, r.PathValue("card"), before)
+	cardID := r.PathValue("card")
+	if _, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE archived_at IS NULL AND board_id=? AND id=?", board.ID, cardID); err != nil {
+		return sharedPage{}, err
+	}
+	page, err := readComments(ctx, board, cardID, before)
 	if err != nil {
 		return sharedPage{}, err
 	}

@@ -1,6 +1,8 @@
 @import "tailwindcss" source('./');
 @import "@fontsource-variable/roboto-flex/standard.css";
 
+@custom-variant compact (&:where([data-density="compact"] *));
+
 @theme {
   --font-sans: "Roboto Flex Variable", system-ui, sans-serif;
   --font-account: var(--font-sans);
@@ -53,6 +55,10 @@
   }
   .card-surface {
     @apply relative rounded-[15px] border border-ink/10 bg-white shadow-card;
+  }
+  [data-density="compact"] .card-surface {
+    border-radius: 10px;
+    box-shadow: 0 1px 2px #29291a0a;
   }
   /* Keep the count in the speech bubble so even cards with nothing but a
      discussion need only one row. Tint it with the column's chosen ink. */
@@ -571,6 +577,11 @@ button:has(+ .workspace-rail [data-inbox-unread]) .mobile-inbox-dot {
   padding: 6px 10px;
   font-size: 13px;
   font-weight: 550;
+}
+@media (width >= 48rem) and (pointer: fine) {
+  [data-density="compact"] .workspace-rail {
+    --rail-size: 2rem;
+  }
 }
 @media (width < 48rem), (pointer: coarse) {
   .workspace-rail {

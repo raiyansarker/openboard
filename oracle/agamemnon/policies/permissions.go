@@ -14,23 +14,28 @@ import (
 type Permission string
 
 const (
-	BoardRename      Permission = "board.rename"
-	BoardDesign      Permission = "board.design"
-	BoardAssign      Permission = "board.assign"
-	BoardCover       Permission = "board.cover"
-	BoardCoverRemove Permission = "board.cover.remove"
-	BoardPublish     Permission = "board.publish"
-	BoardDelete      Permission = "board.delete"
-	ListCreate       Permission = "list.create"
-	ListUpdate       Permission = "list.update"
-	ListMove         Permission = "list.move"
-	ListDelete       Permission = "list.delete"
-	CardCreate       Permission = "card.create"
-	CardUpdate       Permission = "card.update"
-	CardMove         Permission = "card.move"
-	CardDelete       Permission = "card.delete"
-	CommentCreate    Permission = "comment.create"
-	CommentReact     Permission = "comment.react"
+	BoardRename          Permission = "board.rename"
+	BoardDesign          Permission = "board.design"
+	BoardAssign          Permission = "board.assign"
+	BoardCover           Permission = "board.cover"
+	BoardCoverRemove     Permission = "board.cover.remove"
+	BoardPublish         Permission = "board.publish"
+	BoardDelete          Permission = "board.delete"
+	ListCreate           Permission = "list.create"
+	ListUpdate           Permission = "list.update"
+	ListMove             Permission = "list.move"
+	ListDelete           Permission = "list.delete"
+	CardCreate           Permission = "card.create"
+	CardUpdate           Permission = "card.update"
+	CardMove             Permission = "card.move"
+	ListArchiveCompleted Permission = "list.archive-completed"
+	CardArchive          Permission = "card.archive"
+	CardRestore          Permission = "card.restore"
+	CardsUndoArchive     Permission = "cards.undo-archive"
+	CardsRestoreAll      Permission = "cards.restore-all"
+	CardDelete           Permission = "card.delete"
+	CommentCreate        Permission = "comment.create"
+	CommentReact         Permission = "comment.react"
 
 	// Organization vocabulary. These names match the ones the client already
 	// uses, so a role and a permission mean the same thing on both sides.
@@ -46,23 +51,28 @@ const (
 // grant records the least privileged role each permission requires. Membership
 // is ranked, so an owner inherits every admin and member grant.
 var grant = map[Permission]models.Role{
-	BoardRename:      models.Member,
-	BoardDesign:      models.Member,
-	BoardAssign:      models.Member,
-	BoardCover:       models.Member,
-	BoardCoverRemove: models.Member,
-	BoardPublish:     models.Admin,
-	BoardDelete:      models.Admin,
-	ListCreate:       models.Member,
-	ListUpdate:       models.Member,
-	ListMove:         models.Member,
-	ListDelete:       models.Admin,
-	CardCreate:       models.Member,
-	CardUpdate:       models.Member,
-	CardMove:         models.Member,
-	CardDelete:       models.Member,
-	CommentCreate:    models.Member,
-	CommentReact:     models.Member,
+	BoardRename:          models.Member,
+	BoardDesign:          models.Member,
+	BoardAssign:          models.Member,
+	BoardCover:           models.Member,
+	BoardCoverRemove:     models.Member,
+	BoardPublish:         models.Admin,
+	BoardDelete:          models.Admin,
+	ListCreate:           models.Member,
+	ListUpdate:           models.Member,
+	ListMove:             models.Member,
+	ListDelete:           models.Admin,
+	CardCreate:           models.Member,
+	CardUpdate:           models.Member,
+	CardMove:             models.Member,
+	CardDelete:           models.Member,
+	ListArchiveCompleted: models.Member,
+	CardArchive:          models.Member,
+	CardRestore:          models.Member,
+	CardsUndoArchive:     models.Member,
+	CardsRestoreAll:      models.Member,
+	CommentCreate:        models.Member,
+	CommentReact:         models.Member,
 
 	OrganizationUpdate:   models.Admin,
 	MemberUpdate:         models.Admin,

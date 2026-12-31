@@ -1,3 +1,4 @@
+import { DiscussionHeading } from './card-sheet'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from '../client/api'
@@ -333,7 +334,7 @@ export function Discussion({
   const [problem, setProblem] = useState('')
   const [retry, setRetry] = useState(0)
   const { run, busy, error } = useOperation()
-  const { boardId, id, commentsRevision, commentCount } = card
+  const { boardId, id, commentsRevision } = card
 
   useEffect(() => {
     let active = true
@@ -408,13 +409,7 @@ export function Discussion({
 
   return (
     <aside aria-label="Comments" className="flex h-full min-h-0 flex-col bg-soft">
-      <h3 className="hidden shrink-0 items-center gap-2 px-6 pt-1 pb-3 text-base font-[660] tracking-tight sheet:flex">
-        <Message size={17} className="text-muted" /> Comments
-        <span className="comment-count font-sans">{commentCount}</span>
-      </h3>
-      <h3 className="line-clamp-2 shrink-0 px-4 pt-3 font-display text-base font-semibold tracking-tight wrap-anywhere sheet:hidden">
-        {card.title}
-      </h3>
+      <DiscussionHeading card={card} />
       {/* Top padding leaves room for the editor's focus ring; flush would clip it. */}
       <div className="max-h-[55%] shrink-0 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6 sheet:pt-1.5">
         <CommentForm

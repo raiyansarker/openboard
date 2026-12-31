@@ -214,6 +214,8 @@ export type Card = {
   dueDate: string | null
   assigneeId: string | null
   completed: boolean
+  completedAt?: number
+  archivedAt?: number
   checklist: CheckItem[]
 }
 
@@ -225,6 +227,8 @@ export type Change =
   | { kind: 'list.put'; list: BoardList }
   | { kind: 'list.delete'; id: string }
   | { kind: 'card.put'; card: Card }
+  | { kind: 'cards.restored'; ids: string[] }
+  | { kind: 'cards.archived'; ids: string[]; at: number }
   | { kind: 'card.delete'; id: string }
 
 export type BoardEvent = { type: 'change'; board: Board; change: Change }

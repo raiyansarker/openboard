@@ -21,6 +21,8 @@ test('list actions and nested pickers work with the keyboard and preserve unrela
   await expect(page.getByRole('menuitemradio')).toHaveCount(0)
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
+  await expect(action(page, 'Hide completed on board')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
   await expect(action(page, 'List color')).toBeFocused()
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('menuitemradio')).toHaveCount(listColors.length)

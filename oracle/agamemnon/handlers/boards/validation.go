@@ -63,7 +63,11 @@ func (cmd *command) parse(o object) bool {
 		return o.read("enabled", &cmd.Enabled) && len(o) == 0
 	case "board.delete", "board.cover", "board.cover.remove":
 		return len(o) == 0
-	case "list.delete", "card.delete":
+	case "cards.undo-archive", "cards.restore-all":
+		return o.read("revision", &cmd.Revision) && cmd.Revision > 0 && len(o) == 0
+	case "card.archive", "card.restore":
+		return o.id("id", &cmd.ID) && o.read("version", &cmd.Version) && cmd.Version > 0 && len(o) == 0
+	case "list.delete", "card.delete", "list.archive-completed":
 		if !o.id("id", &cmd.ID) {
 			return false
 		}

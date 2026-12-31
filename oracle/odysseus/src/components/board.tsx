@@ -1,7 +1,7 @@
 import { matchesKeyboardEvent, useHotkeys } from '@tanstack/react-hotkeys'
 import { useNavigate, useRouteContext, useRouter } from '@tanstack/react-router'
 import { motion } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { PhotoFiles } from '../client/api'
 import { type BoardTarget, focusItem } from '../client/board-navigation'
@@ -26,7 +26,8 @@ import { boardSurface, pictureUrl } from './board-design'
 import { ShareContent } from './board-share'
 import { BoardMark, OrganizationPicker } from './boards'
 import { Columns } from './columns'
-import { Close, Filter, Sparkles } from './icons'
+import { ActiveFilters } from './card-filters'
+import { Sparkles } from './icons'
 import { ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
 import { PersonTips, PersonTipTrigger } from './person-tips'
@@ -54,6 +55,8 @@ export function BoardPage({
   const { history } = useRouter()
   const navigate = useNavigate({ from: '/b/$boardId' })
   const live = useBoard(initial, viewer)
+  const cards = useMemo(() => live.cards.filter((card) => card.archivedAt == null), [live.cards])
+  const archived = useMemo(() => live.cards.filter((card) => card.archivedAt != null), [live.cards])
   const [switching, setSwitching] = useState(false)
   const today = useToday()
   const shortcuts = useSingleKeys()
@@ -100,7 +103,6 @@ export function BoardPage({
     setChatOpen(true)
     void navigate({ search: {}, replace: true })
   }, [linkedChat, navigate, setChatOpen])
-  const [filter, setFilter] = useState(noFilter)
   useEffect(() => {
     if (!chatOpen || panel) return
     // Let pickers and other board controls consume Escape first.
@@ -122,7 +124,9 @@ export function BoardPage({
     window.addEventListener('keydown', closeChat)
     return () => window.removeEventListener('keydown', closeChat)
   }, [chatOpen, panel])
+  const [filter, setFilter] = useState(noFilter)
   const [reveal, setReveal] = useState<BoardTarget>()
+  const [undo, setUndo] = useState<() => void>()
   const [notice, setNotice] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const show = useCallback(
@@ -156,10 +160,17 @@ export function BoardPage({
     },
     [history, navigate],
   )
-  const notify = useCallback((message: string) => {
+  const notify = useCallback((message: string, action?: () => void) => {
+    setUndo(() => action)
     clearTimeout(timer.current)
     setNotice(message)
-    timer.current = setTimeout(() => setNotice(''), 4000)
+    timer.current = setTimeout(
+      () => {
+        setNotice('')
+        setUndo(undefined)
+      },
+      action ? 6000 : 4000,
+    )
   }, [])
   useEffect(() => () => clearTimeout(timer.current), [])
 
@@ -250,6 +261,8 @@ export function BoardPage({
     <BoardContext
       value={{
         ...live,
+        cards,
+        archived,
         ...shortcuts,
         viewer,
         today,
@@ -293,6 +306,18 @@ export function BoardPage({
               )}
             >
               {notice}
+              {undo && (
+                <button
+                  type="button"
+                  className="pointer-events-auto ml-4 font-semibold underline underline-offset-4"
+                  onClick={() => {
+                    notify('')
+                    undo()
+                  }}
+                >
+                  Undo
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -316,8 +341,7 @@ function Toolbar({
   chatOpen: boolean
   onChat: (open: boolean) => void
 }) {
-  const { status, people, show, filter, setFilter, board, singleKeys, viewer, roster } =
-    useWorkspace()
+  const { status, people, show, filter, board, singleKeys } = useWorkspace()
   const { setBoardTools, actions } = useNavigationSlots()
   const filtering =
     filter.done !== 'all' || !!filter.label || filter.dated || filter.assigneeId !== undefined
@@ -386,30 +410,7 @@ function Toolbar({
         </>,
       )}
       {status === 'live' && <AgentPresence />}
-      {filtering && (
-        <div className="mx-auto mb-4 flex max-w-[90vw] items-center rounded-full bg-violet-100 p-1 text-[13px] font-semibold text-accent [&_button]:flex [&_button]:items-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:px-2 [&_button]:py-1 hover:[&_button]:bg-violet-200">
-          <button type="button" className="min-w-0" onClick={() => show({ kind: 'filter' })}>
-            <Filter size={15} className="shrink-0" />
-            <span className="truncate">
-              {[
-                filter.done === 'all' ? '' : filter.done === 'done' ? 'Complete' : 'Incomplete',
-                filter.assigneeId === undefined
-                  ? ''
-                  : filter.assigneeId === viewer.id
-                    ? 'Assigned to me'
-                    : roster.name(filter.assigneeId),
-                filter.label,
-                filter.dated && 'Has a due date',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </button>
-          <button type="button" onClick={() => setFilter(noFilter)} aria-label="Clear filters">
-            <Close size={15} />
-          </button>
-        </div>
-      )}
+      {filtering && <ActiveFilters />}
     </>
   )
 }

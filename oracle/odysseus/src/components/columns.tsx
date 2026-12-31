@@ -168,6 +168,20 @@ export function Columns() {
       )
         continue
       const tile = document.querySelector<HTMLElement>(`[data-card-id="${card.id}"] .card-surface`)
+      if (old && old.completed !== card.completed) {
+        if (card.completed)
+          tile
+            ?.querySelector('[aria-pressed="true"] svg')
+            ?.animate(
+              [
+                { transform: 'scale(0.75)' },
+                { transform: 'scale(1.25)', offset: 0.55 },
+                { transform: 'scale(1)' },
+              ],
+              { duration: 250, easing: 'ease-out' },
+            )
+        continue
+      }
       tile?.animate(
         [{ borderColor: 'var(--color-accent)', backgroundColor: '#f3efff' }, { offset: 1 }],
         { duration: 1050, easing: 'ease-out' },
@@ -186,6 +200,7 @@ export function Columns() {
     cards,
     preview ?? (pending?.type === 'card.move' ? pending : undefined),
   )
+  const unfiltered = new Map(groups)
   for (const [id, items] of groups)
     groups.set(
       id,
@@ -339,7 +354,7 @@ export function Columns() {
         <motion.main
           layoutScroll
           aria-label={board.title}
-          className="flex min-h-0 w-full flex-1 max-sm:snap-x max-sm:snap-proximity scroll-px-3.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem]"
+          className="flex min-h-0 w-full flex-1 max-sm:snap-x max-sm:snap-proximity scroll-px-3.5 overflow-x-auto overflow-y-hidden overscroll-x-contain [--list-gap:0.875rem] [scrollbar-width:thin] [scrollbar-color:#6f706e35_transparent] data-[dragging=true]:snap-none md:scroll-pl-20 md:[--list-gap:1rem] compact:md:[--list-gap:0.625rem]"
           data-dragging={!!dragging}
         >
           {/* Chat changes the scrollport, while lists keep their full-board widths. */}
@@ -353,6 +368,7 @@ export function Columns() {
                   key={list.id}
                   list={list}
                   items={groups.get(list.id) ?? []}
+                  all={unfiltered.get(list.id) ?? []}
                   disabled={!!pending}
                   landed={landed?.listId === list.id ? landed.id : undefined}
                   move={(index) => void move(listMove(lists, list.id, index), true)}
@@ -397,6 +413,7 @@ export function Columns() {
 function Column({
   list,
   items,
+  all,
   disabled,
   landed,
   move,
@@ -404,6 +421,7 @@ function Column({
 }: {
   list: BoardList
   items: Card[]
+  all: Card[]
   disabled: boolean
   landed?: string
   move: (index: number) => void
@@ -412,6 +430,7 @@ function Column({
   const { lists, show, singleKeys } = useWorkspace()
   const [composing, setComposing] = useState(false)
   const reduceMotion = useReducedMotion()
+  const done = all.filter((card) => card.completed).length
   const sortable = lists.length > 1
   const {
     listeners,
@@ -467,7 +486,7 @@ function Column({
       data-list-id={list.id}
       aria-label={list.title}
       data-lifted={isDragging}
-      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-80 sm:flex-[1_0_clamp(16rem,calc(25%_-_3rem),18.5rem)] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing data-[lifted=true]:rounded-2xl data-[lifted=true]:shadow-[0_28px_60px_-26px_rgba(37,37,35,0.55)] data-[lifted=true]:ring-1 data-[lifted=true]:ring-ink/10"
+      className="relative flex h-full w-[82vw] min-w-0 flex-none snap-start flex-col sm:w-auto sm:max-w-80 compact:sm:max-w-68 compact:sm:basis-60 sm:flex-[1_0_clamp(16rem,calc(25%_-_3rem),18.5rem)] data-[lifted=true]:z-10 data-[lifted=true]:cursor-grabbing data-[lifted=true]:rounded-2xl data-[lifted=true]:shadow-[0_28px_60px_-26px_rgba(37,37,35,0.55)] data-[lifted=true]:ring-1 data-[lifted=true]:ring-ink/10"
       style={{
         ...listStyle(list),
         transform: transform ? `translate3d(${offset},0,0)` : undefined,
@@ -477,7 +496,7 @@ function Column({
     >
       <header
         data-landed={!!landed}
-        className="list-heading mb-2.5 flex h-10 shrink-0 items-center rounded-[14px] pr-1 pl-1.5 shadow-card ring-1 ring-ink/5 backdrop-blur-sm transition-colors duration-300 data-[landed=true]:bg-white/85 data-[landed=true]:text-accent [&>button]:size-7 pointer-coarse:[&>button]:size-9"
+        className="list-heading mb-2.5 compact:mb-1.5 compact:pointer-fine:h-9 flex h-10 shrink-0 items-center rounded-[14px] pr-1 pl-1.5 shadow-card ring-1 ring-ink/5 backdrop-blur-sm transition-colors duration-300 data-[landed=true]:bg-white/85 data-[landed=true]:text-accent [&>button]:size-7 pointer-coarse:[&>button]:size-9"
       >
         <h2 className="min-w-0 flex-1">
           <button
@@ -506,8 +525,14 @@ function Column({
               stage={{ index: lists.indexOf(list), count: lists.length }}
             />
             <span className="truncate">{list.title}</span>
-            <span className="min-w-5 shrink-0 rounded-full bg-white/80 px-1.5 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums">
-              {items.length}
+            <span
+              title={`${done} of ${all.length} completed · ${items.length} visible`}
+              className={twMerge(
+                'min-w-5 shrink-0 rounded-full bg-white/80 px-1.5 text-center font-sans text-xs/5 font-semibold text-muted tabular-nums',
+                done > 0 && done === all.length && 'bg-success text-white',
+              )}
+            >
+              {done > 0 ? `${done}/${all.length}` : items.length}
             </span>
           </button>
         </h2>
@@ -520,7 +545,7 @@ function Column({
         >
           <Plus size={16} />
         </Button>
-        <ListMenu list={list} add={add} move={move} disabled={disabled} />
+        <ListMenu completed={done} list={list} add={add} move={move} disabled={disabled} />
       </header>
       <CardStack list={list}>
         {items.map((card, index) => (
@@ -542,7 +567,7 @@ function Column({
           <button
             type="button"
             className={twMerge(
-              'flex h-9 w-full items-center gap-2.5 rounded-xl bg-white/70 px-3.5 text-[13px] font-medium text-ink/75 hover:bg-white hover:text-ink pointer-coarse:min-h-11',
+              'flex h-9 w-full items-center gap-2.5 rounded-xl bg-white/70 px-3.5 compact:px-2.5 compact:pointer-fine:h-8 text-[13px] font-medium text-ink/75 hover:bg-white hover:text-ink pointer-coarse:min-h-11',
               !items.length && 'h-11 border border-dashed border-ink/20 bg-white/60',
             )}
             data-new-card
@@ -565,7 +590,7 @@ function CardStack({ list, children }: { list: BoardList; children: ReactNode })
     <motion.div
       layoutScroll
       ref={setNodeRef}
-      className="relative -mx-2 -mt-1 mb-1 flex min-h-0 flex-col gap-2 mask-b-from-[calc(100%-0.5rem)] overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 pt-1 pb-2 empty:pb-0 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] hover:[scrollbar-color:#20221e22_transparent]"
+      className="relative -mx-2 -mt-1 mb-1 flex min-h-0 flex-col gap-2 compact:gap-1.5 mask-b-from-[calc(100%-0.5rem)] overflow-x-hidden overflow-y-auto overscroll-y-contain px-2 pt-1 pb-2 empty:pb-0 [scrollbar-width:thin] [scrollbar-color:transparent_transparent] hover:[scrollbar-color:#20221e22_transparent]"
     >
       {children}
     </motion.div>
@@ -604,12 +629,22 @@ function CardTile({
 
   async function toggle() {
     try {
-      await submit({
+      const { change } = await submit({
         type: 'card.update',
         id: card.id,
         version: card.version,
         fields: { completed: !card.completed },
       })
+      if (change.kind === 'card.put') {
+        notify(card.completed ? 'Card reopened' : 'Card completed', () => {
+          void submit({
+            type: 'card.update',
+            id: card.id,
+            version: change.card.version,
+            fields: { completed: card.completed },
+          }).catch((error) => notify(errorText(error)))
+        })
+      }
     } catch (error) {
       notify(errorText(error))
     }

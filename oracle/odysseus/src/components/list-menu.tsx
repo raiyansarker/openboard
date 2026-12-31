@@ -24,6 +24,8 @@ import {
 import { can } from '../domain/permissions'
 import {
   AddCard,
+  Archive,
+  Eye,
   Ban,
   Check,
   ChevronDown,
@@ -207,17 +209,19 @@ export function ListAppearance({ nested = false, ...options }: Options & { neste
 }
 
 export function ListMenu({
+  completed,
   list,
   add,
   move,
   disabled,
 }: {
+  completed: number
   list: BoardList
   add: () => void
   move: (index: number) => void
   disabled: boolean
 }) {
-  const { show, lists, submit, notify, viewer } = useWorkspace()
+  const { show, lists, submit, notify, viewer, filter, setFilter } = useWorkspace()
   const index = lists.findIndex((entry) => entry.id === list.id)
   function change(patch: Partial<Appearance>) {
     void submit({ type: 'list.update', id: list.id, ...patch }).catch((error) =>
@@ -241,7 +245,7 @@ export function ListMenu({
         />
       </MenuTrigger>
       <MenuContent
-        className="list-menu w-52 p-1.5 font-account"
+        className="list-menu w-64 p-1.5 font-account"
         align="end"
         sideOffset={5}
         collisionPadding={8}
@@ -253,6 +257,37 @@ export function ListMenu({
         <MenuItem className="list-action" onSelect={() => show({ kind: 'list', id: list.id })}>
           <EditList size={18} /> Edit list
         </MenuItem>
+        <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
+        <MenuItem
+          className="list-action"
+          onSelect={() => setFilter({ ...filter, done: filter.done === 'open' ? 'all' : 'open' })}
+        >
+          <Eye size={18} />{' '}
+          {filter.done === 'open' ? 'Show completed on board' : 'Hide completed on board'}
+        </MenuItem>
+        {completed > 0 && can(viewer.role, 'list.archive-completed') && (
+          <MenuItem
+            className="list-action"
+            disabled={disabled}
+            onSelect={() => {
+              void submit({ type: 'list.archive-completed', id: list.id })
+                .then(({ board, change }) => {
+                  if (change.kind === 'cards.archived')
+                    notify(
+                      `Archived ${change.ids.length} ${change.ids.length === 1 ? 'card' : 'cards'}`,
+                      () => {
+                        void submit({ type: 'cards.undo-archive', revision: board.revision }).catch(
+                          (error) => notify(errorText(error)),
+                        )
+                      },
+                    )
+                })
+                .catch((error) => notify(errorText(error)))
+            }}
+          >
+            <Archive size={18} /> Archive completed cards ({completed})
+          </MenuItem>
+        )}
         <MenuSeparator className="mx-2 my-1 h-px bg-line/75" />
         <ListAppearance nested color={list.color} icon={list.icon} change={change} />
         {lists.length > 1 && (

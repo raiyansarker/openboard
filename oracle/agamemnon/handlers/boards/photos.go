@@ -242,7 +242,7 @@ func imageResponse(r *web.Request, lookup shareLookup, file, card string) *web.R
 			image, err = db.SelectOne[photo](ctx, "SELECT mime,data,key FROM board_covers WHERE board_id=?", board.ID)
 		} else {
 			image, err = db.SelectOne[photo](ctx, `SELECT p.mime,p.data,p.key FROM photos p JOIN cards c ON c.id=p.card_id
-       WHERE p.id=? AND c.board_id=? AND (?='' OR p.card_id=?)`, file, board.ID, card, card)
+       WHERE p.id=? AND c.board_id=? AND ((?='' AND c.archived_at IS NULL) OR p.card_id=?)`, file, board.ID, card, card)
 		}
 		return err
 	})

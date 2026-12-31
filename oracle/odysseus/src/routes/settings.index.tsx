@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { authClient } from '../client/auth-client'
+import { DensityPreference } from '../components/display-density'
 import { ArrowRight, Edit, Plus } from '../components/icons'
 import { OrganizationEntry } from '../components/organization-entry'
 import { ProfileCover, SettingsPage } from '../components/settings-page'
@@ -43,6 +44,9 @@ function Settings() {
           </div>
         </div>
       )}
+      <div className="border-b border-line py-5">
+        <DensityPreference />
+      </div>
       <div className="mt-6 mb-2 flex flex-wrap items-center justify-between gap-2">
         <h2 className="section-title">Current organization</h2>
         {organizations.length > 1 && (

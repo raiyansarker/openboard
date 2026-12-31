@@ -24,8 +24,9 @@ import {
   pictureUrl,
   toneLabels,
 } from './board-design'
+import { DensityPreference } from './display-density'
 import { CardFace } from './card-face'
-import { ArrowLeft, Check, Image as ImageIcon, Sliders } from './icons'
+import { Archive, ArrowLeft, Check, Image as ImageIcon } from './icons'
 import { ListMark, useOperation } from './primitives'
 import { Input, Button, Hint } from './ui'
 
@@ -88,13 +89,13 @@ const demoLists = [
 
 function BoardPreview({ board, roster }: { board: Snapshot['board']; roster: Roster }) {
   return (
-    <figure className="sticky top-0 z-10 min-w-0 rounded-[22px] bg-white p-2 shadow-float ring-1 ring-ink/10 lg:top-6 lg:col-start-2 lg:row-start-1 [@media(max-height:490px)]:static">
+    <figure className="sticky top-0 z-10 min-w-0 bg-white pt-2 pb-3 max-lg:-mx-1 max-lg:px-1 lg:pt-0 lg:top-5 lg:col-start-2 lg:row-start-1 lg:pb-0 [@media(max-height:490px)]:static">
       <div
         data-settings-preview
-        className="flex h-[clamp(10rem,32dvh,22rem)] flex-col gap-3 overflow-hidden rounded-2xl ring-1 ring-ink/5 lg:h-[clamp(22rem,67dvh,39rem)] lg:gap-4"
+        className="flex h-[clamp(9rem,27dvh,19rem)] flex-col gap-3 overflow-hidden rounded-xl ring-1 ring-ink/10 lg:h-[27rem] lg:gap-4"
         style={boardSurface(board.pattern, board.tone, pictureUrl(board))}
       >
-        <div className="mx-auto mt-5 flex max-w-[90%] items-center gap-2 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-white shadow-float">
+        <div className="mx-auto mt-3 lg:mt-5 flex max-w-[90%] items-center gap-2 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-white shadow-float">
           <span className="font-normal opacity-75">OpenBoard</span>
           <span className="opacity-40">/</span>
           <span className="truncate">Studio launch</span>
@@ -103,7 +104,7 @@ function BoardPreview({ board, roster }: { board: Snapshot['board']; roster: Ros
           aria-label="Board preview"
           // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- keyboard users need to scroll the read-only demo on narrow screens
           tabIndex={0}
-          className="grid min-h-0 flex-1 snap-x snap-proximity auto-cols-[80%] grid-flow-col grid-rows-[min-content] gap-4 overflow-auto overscroll-x-contain scroll-px-6 max-lg:overflow-y-hidden px-6 pb-6 [zoom:0.8] [scrollbar-width:thin] [scrollbar-color:#25252333_transparent] sm:auto-cols-[calc(50%-0.5rem)] xl:auto-cols-[calc((100%-2rem)/3)]"
+          className="grid min-h-0 flex-1 snap-x snap-proximity auto-cols-[80%] grid-flow-col grid-rows-[min-content] gap-3 overflow-auto overscroll-x-contain scroll-px-4 max-lg:overflow-y-hidden px-4 pb-4 [zoom:0.75] [scrollbar-width:thin] [scrollbar-color:#25252333_transparent] sm:auto-cols-[calc(50%-0.5rem)] lg:auto-cols-[calc((100%-1.5rem)/3)]"
         >
           {demoLists.map((list, index) => (
             <div key={list.title} className="min-w-0 snap-start space-y-2" style={listStyle(list)}>
@@ -127,9 +128,9 @@ function BoardPreview({ board, roster }: { board: Snapshot['board']; roster: Ros
           ))}
         </section>
       </div>
-      <figcaption className="flex items-center justify-between gap-2 px-2 pt-3 pb-1 text-xs text-muted">
+      <figcaption className="mt-3 hidden items-center justify-between gap-2 text-xs text-muted lg:flex">
         <span className="font-semibold text-ink">Board preview</span>
-        <span>Demo board</span>
+        <span>Sample cards</span>
       </figcaption>
     </figure>
   )
@@ -191,42 +192,116 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
     })
 
   return (
-    <main className="px-3 py-4 font-account sm:px-8 sm:py-6">
-      <div className="mx-auto flex max-w-[1220px] flex-col gap-5">
-        <div className="flex items-center gap-3">
-          <img
-            src={pictureUrl(board)}
-            alt=""
-            className="size-12 shrink-0 rounded-2xl object-cover shadow-card ring-1 ring-ink/10"
-          />
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted">
-              <Sliders size={14} /> Board settings
-            </p>
-            <h1 className="truncate text-xl font-[670] tracking-tight sm:text-2xl">
-              {board.title}
-            </h1>
-          </div>
+    <main className="mx-auto max-w-[1160px] px-3 pt-3 pb-16 font-account sm:px-7 md:pt-6">
+      <div className="mb-5 flex items-end justify-between gap-3">
+        <div className="min-w-0">
           <Link
             to="/b/$boardId"
             params={{ boardId: board.id }}
             aria-label="Back to board"
-            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full bg-charcoal px-4 text-[13px] font-semibold text-white shadow-float transition-colors hover:bg-ink"
+            className="inline-flex max-w-full items-center gap-2 text-sm font-medium text-muted hover:text-ink"
           >
-            <ArrowLeft size={15} /> Back <span className="hidden sm:inline">to board</span>
+            <ArrowLeft size={15} className="shrink-0" />
+            <img src={pictureUrl(board)} alt="" className="h-5 w-7 shrink-0 rounded object-cover" />
+            <span className="truncate">{board.title}</span>
           </Link>
+          <h1 className="page-title mt-2">Board settings</h1>
         </div>
+        <Link
+          to="/b/$boardId/archive"
+          params={{ boardId: board.id }}
+          className="mb-1 inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border border-line bg-white px-3 text-[13px] font-semibold hover:bg-soft"
+        >
+          <Archive size={15} />
+          Archive
+        </Link>
+      </div>
+      <div className="divide-y divide-line rounded-2xl border border-line bg-white shadow-card">
+        <section className="grid grid-cols-1 items-start gap-x-8 gap-y-4 p-4 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+            <label htmlFor="board-name" className="mb-1.5">
+              Board name
+            </label>
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void run(async () => {
+                  await submit({ type: 'board.rename', title })
+                  setName(undefined)
+                })
+              }}
+            >
+              <Input
+                id="board-name"
+                value={title}
+                required
+                maxLength={100}
+                className="min-w-24 flex-1"
+                disabled={busy}
+                onChange={(event) => setName(event.target.value)}
+              />
+              <Button
+                type="submit"
+                disabled={busy || !title.trim() || title.trim() === board.title}
+              >
+                Save name
+              </Button>
+            </form>
+          </div>
+          <label className="flex min-w-0 flex-col gap-1.5">
+            Board assignee
+            <Dropdown
+              label="Board assignee"
+              value={board.assigneeId ?? ''}
+              disabled={!hydrated || busy || !roster.members}
+              onChange={(value) => {
+                void run(async () => {
+                  await submit({ type: 'board.assign', assigneeId: value || null })
+                })
+              }}
+              options={[
+                { value: '', label: 'Unassigned' },
+                ...(board.assigneeId && !roster.members?.has(board.assigneeId)
+                  ? [{ value: board.assigneeId, label: roster.name(board.assigneeId) }]
+                  : []),
+                ...Array.from(roster.members?.values() ?? [], (person) => ({
+                  value: person.id,
+                  label: `${person.name} (${person.email})`,
+                })),
+              ]}
+            />
+          </label>
+          {roster.failed && (
+            <Button variant="text" onClick={() => void roster.refresh()}>
+              Retry loading members
+            </Button>
+          )}
 
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:gap-6 lg:grid-cols-[24rem_minmax(0,1fr)] xl:grid-cols-[26rem_minmax(0,1fr)]">
-          <BoardPreview board={board} roster={roster} />
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className="lg:col-span-2">
+            <Hint>Members of this organization can open and edit this board.</Hint>
+          </div>
+        </section>
+        <section className="p-4 sm:p-6">
+          <div className="mb-5 flex items-baseline justify-between gap-2">
+            <h2 className="section-title">Appearance</h2>
+            <p className="text-xs text-muted" role="status">
+              {preview ? 'Saving…' : 'Saves automatically'}
+            </p>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-3 max-lg:pb-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-8">
+            <BoardPreview board={board} roster={roster} />
             <fieldset
               disabled={!hydrated || (busy && !preview)}
               aria-busy={busy}
-              className="flex min-w-0 flex-col divide-y divide-line overflow-hidden rounded-[22px] bg-white shadow-float ring-1 ring-ink/10 [&>section]:rounded-none [&>section]:shadow-none [&>section]:ring-0"
+              className="flex min-w-0 flex-col gap-5"
             >
               <legend className="sr-only">Appearance</legend>
-              <Panel title="Picture" note={picture}>
+              <div className="flex flex-col gap-3">
+                <div className="flex justify-between text-[13px]">
+                  <h3 className="font-semibold">Background</h3>
+                  <span className="text-muted">{picture}</span>
+                </div>
                 {board.coverVersion ? (
                   <div className="relative">
                     <img
@@ -248,7 +323,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                     </Button>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-3 gap-2.5">
                     {covers.map((cover) => (
                       <button
                         key={cover}
@@ -262,7 +337,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                         <img
                           src={`/covers/${cover}.svg`}
                           alt=""
-                          className="aspect-[2.1] w-full rounded-xl object-cover"
+                          className="aspect-[2.45] w-full rounded-xl object-cover"
                         />
                         {coverOf(board) === cover && (
                           <span className="absolute right-1.5 bottom-1.5 grid size-5 place-items-center rounded-full bg-white text-ink shadow-card">
@@ -275,13 +350,11 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                 )}
                 <div className="flex flex-wrap items-center gap-2.5">
                   <UploadPicture busy={busy} onPick={upload} hydrated={hydrated} />
-                  <span className="flex-1 text-xs text-muted">
-                    JPEG, PNG or WebP. Large images are resized.
-                  </span>
+                  <span className="flex-1 text-xs text-muted">JPEG, PNG or WebP</span>
                 </div>
-              </Panel>
+              </div>
 
-              <Panel title="Paper and pattern" note={busy ? 'Saving…' : 'Saves automatically'}>
+              <div className="flex flex-col gap-4">
                 <Row label="Paper">
                   <div className="grid grid-cols-6 gap-2">
                     {boardTones.map((tone) => (
@@ -308,107 +381,34 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
                     ))}
                   </div>
                 </Row>
-              </Panel>
+              </div>
             </fieldset>
-            {error}
-            <Panel title="Name and access">
-              <form
-                className="flex flex-wrap items-center gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  void run(async () => {
-                    await submit({ type: 'board.rename', title })
-                    setName(undefined)
-                  })
-                }}
-              >
-                <Input
-                  aria-label="Board name"
-                  value={title}
-                  required
-                  maxLength={100}
-                  className="min-w-24 flex-1"
-                  disabled={busy}
-                  onChange={(event) => setName(event.target.value)}
-                />
-                <Button
-                  type="submit"
-                  disabled={busy || !title.trim() || title.trim() === board.title}
-                >
-                  Save name
-                </Button>
-              </form>
-              <label className="flex flex-col gap-1.5 text-sm font-medium">
-                Board assignee
-                <Dropdown
-                  label="Board assignee"
-                  value={board.assigneeId ?? ''}
-                  disabled={!hydrated || busy || !roster.members}
-                  onChange={(value) => {
-                    void run(async () => {
-                      await submit({ type: 'board.assign', assigneeId: value || null })
-                    })
-                  }}
-                  options={[
-                    { value: '', label: 'Unassigned' },
-                    ...(board.assigneeId && !roster.members?.has(board.assigneeId)
-                      ? [{ value: board.assigneeId, label: roster.name(board.assigneeId) }]
-                      : []),
-                    ...Array.from(roster.members?.values() ?? [], (person) => ({
-                      value: person.id,
-                      label: `${person.name} (${person.email})`,
-                    })),
-                  ]}
-                />
-              </label>
-              {roster.failed && (
-                <Button variant="text" onClick={() => void roster.refresh()}>
-                  Retry loading members
-                </Button>
-              )}
-              <Hint>Members of this organization can open and edit this board.</Hint>
-            </Panel>
-
-            {can(viewer?.role, 'board.delete') && (
-              <section className="flex flex-col items-start gap-3 rounded-[22px] border border-danger/15 bg-white px-5 py-4 shadow-card">
-                <h2 className="font-display text-base font-semibold text-danger">Delete board</h2>
-                <p className="text-[13px] text-muted">
-                  Every list, card and comment goes with it. This cannot be undone.
-                </p>
-                <DeleteBoard onDelete={remove} disabled={busy} />
-              </section>
-            )}
           </div>
+        </section>
+        <div className="p-4 sm:p-6">
+          <DensityPreference />
         </div>
       </div>
+      {error && <div className="mt-3">{error}</div>}
+      {can(viewer?.role, 'board.delete') && (
+        <section className="mt-6 flex flex-wrap items-center justify-between gap-4 px-1">
+          <div>
+            <h2 className="font-semibold">Delete board</h2>
+            <p className="mt-1 text-[13px] text-muted">
+              Permanently delete all lists, cards, archived cards and comments.
+            </p>
+          </div>
+          <DeleteBoard onDelete={remove} disabled={busy} />
+        </section>
+      )}
     </main>
-  )
-}
-
-function Panel({
-  title,
-  note,
-  children,
-}: {
-  title: string
-  note?: string
-  children: React.ReactNode
-}) {
-  return (
-    <section className="rounded-[22px] bg-white p-4 shadow-card ring-1 ring-ink/10 sm:p-5">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-base font-[650] tracking-tight">{title}</h2>
-        {note ? <p className="text-xs text-muted">{note}</p> : null}
-      </div>
-      <div className="flex flex-col gap-4">{children}</div>
-    </section>
   )
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[13px] font-semibold text-muted">{label}</p>
+      <p className="text-[13px] font-semibold">{label}</p>
       {children}
     </div>
   )
@@ -470,7 +470,7 @@ function Swatch({
     >
       <span
         aria-hidden="true"
-        className="grid aspect-[1.65] w-full place-items-center rounded-xl ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 group-aria-pressed:ring-2 group-aria-pressed:ring-accent"
+        className="grid h-9 w-full place-items-center rounded-lg ring-1 ring-ink/10 ring-offset-2 ring-offset-white transition-shadow group-hover:ring-ink/25 group-aria-pressed:ring-2 group-aria-pressed:ring-accent"
         style={style}
       >
         {selected ? (
@@ -490,7 +490,7 @@ function DeleteBoard({ onDelete, disabled }: { onDelete: () => void; disabled: b
   const [confirming, setConfirming] = useState(false)
   if (!confirming)
     return (
-      <Button variant="destructive" onClick={() => setConfirming(true)}>
+      <Button variant="secondary" className="text-danger" onClick={() => setConfirming(true)}>
         Delete board
       </Button>
     )

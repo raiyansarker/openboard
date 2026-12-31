@@ -31,11 +31,29 @@ Use **Copy guest link** for one person. The footer’s **Copy link** button copi
 
 To accept an invitation, open the email or the **Review** link in OpenBoard. Sign in with the matching verified email address. Invitations expire after 48 hours. A board guest can open an accepted board from **Shared with you** without creating an organization. Joining the organization replaces the guest grant, so leaving later also ends that access.
 
+## Display density
+
+Under **Display density** in **Board settings** or **Settings → Overview**, choose **Compact** to fit more cards and My Work rows on screen. The boards list keeps its original layout. Compact cards hide description previews. You can still search descriptions and read them inside a card. Choose **Comfortable** to return to the original spacing. This preference is saved for your account in this browser.
+
 ## Find and switch boards
 
 On Home, use the three dots on a board tile to copy its link or open **Board settings**. Sharing the link still requires the recipient to have access to that organization.
 
 On a board, press `B` or select the board title to search. On a phone, use **Back to organizations** to see your teams. Browsing a team leaves the current board open. Choosing one of its boards switches organizations and opens that board. To create a board in another team, select **Switch to** for that team, then choose **Create board** on Home.
+
+## Complete and archive cards
+
+Select the circle beside a card to complete it. Select it again to reopen it, or use **Undo** in the notification. The card keeps its place. Once a list has completed cards, its heading shows completed cards over the total.
+
+Open a list’s three-dot menu and choose **Hide completed on board** to filter your view. Choose **Show completed on board** to bring them back.
+
+To archive one card, open it and select **Archive**. This keeps its completion status. Select **Undo** to bring it straight back.
+
+**Archive completed cards** affects everyone. It archives every completed card in that list, including cards hidden by filters. Select **Undo** in the notification to restore just that batch. To bring one back, open **Archived cards** on the board toolbar, search by title, description or list name, and open the card to read its full description, checklist and discussion. Select **Restore** to bring it back. The card returns to its original list with its discussion and original completion status. Clear filters if you cannot see it.
+
+On the archive page, **Restore all** returns every archived card on the board, including cards hidden by search or the list filter. Review the total before confirming.
+
+Deleting a list permanently deletes its archived cards too.
 
 ## Review a list
 

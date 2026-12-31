@@ -77,7 +77,7 @@ func TestInvalidCardPatchesAreAtomic(t *testing.T) {
 	owner.AssertDatabaseCount("board_events", 1).AssertDatabaseCount("cards", 1).AssertDatabaseHas("cards", db.Values{"id": initial.ID, "version": 1, "title": "Launch"})
 }
 
-func TestCompletionReordersOnlyOnToggle(t *testing.T) {
+func TestCompletionPreservesPosition(t *testing.T) {
 	client := tests.New(t)
 	signIn(t, client, "Hector")
 	createTeam(t, client, "Troy")
@@ -86,13 +86,14 @@ func TestCompletionReordersOnlyOnToggle(t *testing.T) {
 	create := func(name string) boards.Card {
 		return client.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[0].ID, "title": name}).AssertOK().JSON[frame]().Change.Card
 	}
-	one, two := create("one"), create("two")
+	one := create("one")
+	create("two")
 	toggle := func(card boards.Card, done bool) boards.Card {
 		return client.PostJSON(path, patch(card, payload{"completed": done})).AssertOK().JSON[frame]().Change.Card
 	}
 	done := toggle(one, true)
-	if done.Position <= two.Position || !done.Completed {
-		t.Fatal("completion did not sink the card")
+	if done.Position != one.Position || done.CompletedAt == nil || !done.Completed {
+		t.Fatal("completion changed position or did not record the time")
 	}
 	create("three")
 	again := toggle(done, true)
@@ -100,7 +101,133 @@ func TestCompletionReordersOnlyOnToggle(t *testing.T) {
 		t.Fatal("a repeated save reshuffled the list")
 	}
 	reopened := toggle(again, false)
-	if reopened.Position >= two.Position || reopened.Completed {
-		t.Fatal("reopening did not restore the card to the top")
+	if reopened.Position != one.Position || reopened.CompletedAt != nil || reopened.Completed {
+		t.Fatal("reopening changed position or retained completion")
+	}
+}
+
+func TestArchiveCompletedAndRestore(t *testing.T) {
+	client := tests.New(t)
+	signIn(t, client, "Hector")
+	team := createTeam(t, client, "Troy")
+	view := createBoard(t, client, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	makeCard := func(list int, title string, done bool) boards.Card {
+		card := client.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[list].ID, "title": title, "assigneeId": team.MemberID}).AssertOK().JSON[frame]().Change.Card
+		if done {
+			return client.PostJSON(path, patch(card, payload{"completed": true})).AssertOK().JSON[frame]().Change.Card
+		}
+		return card
+	}
+	first := makeCard(0, "First", true)
+	makeCard(0, "Open", false)
+	second := makeCard(0, "Second", true)
+	makeCard(1, "Elsewhere", true)
+	client.PostJSON(path, payload{"type": "board.publish", "enabled": true}).AssertOK()
+	public := "/api/public/" + publicationKey(t, client, path)
+	client.NewBrowser().GetJSON(public).AssertOK().AssertSee(first.ID)
+	client.GetJSON("/api/work").AssertOK().AssertSee(first.ID)
+	archive := payload{"type": "list.archive-completed", "id": view.Lists[0].ID}
+	client.PostJSON(path, archive).AssertOK()
+	client.NewBrowser().GetJSON(public).AssertOK().AssertDontSee(first.ID).AssertDontSee(second.ID).AssertSee("Elsewhere")
+	client.GetJSON("/api/work").AssertOK().AssertDontSee(first.ID).AssertSee("Elsewhere")
+	saved := client.GetJSON(path).AssertOK().JSON[boards.Snapshot]()
+	if len(saved.Cards) != 4 {
+		t.Fatal("archiving lost cards")
+	}
+	for _, c := range saved.Cards {
+		if (c.ArchivedAt != nil) != (c.ID == first.ID || c.ID == second.ID) {
+			t.Fatal("wrong archived cards")
+		}
+	}
+	client.PostJSON(path, archive).AssertStatus(409)
+	client.PostJSON(path, patch(first, payload{"completed": false})).AssertStatus(409)
+	restored := client.PostJSON(path, payload{"type": "card.restore", "id": first.ID, "version": first.Version + 1}).AssertOK().JSON[frame]().Change.Card
+	client.NewBrowser().GetJSON(public).AssertOK().AssertSee(first.ID)
+	client.GetJSON("/api/work").AssertOK().AssertSee(first.ID)
+	if restored.ArchivedAt != nil || !restored.Completed || restored.CompletedAt == nil || restored.Position != first.Position || restored.Version != first.Version+2 {
+		t.Fatal("restore changed card state")
+	}
+	client.PostJSON(path, payload{"type": "cards.restore-all", "revision": saved.Board.Revision}).AssertStatus(409)
+	current := client.GetJSON(path).AssertOK().JSON[boards.Snapshot]()
+	client.PostJSON(path, payload{"type": "cards.restore-all", "revision": current.Board.Revision}).AssertOK().AssertJSON(payload{"change": payload{"kind": "cards.restored", "ids": []string{second.ID}}})
+	client.NewBrowser().GetJSON(public).AssertOK().AssertSee(second.ID)
+	client.PostJSON(path, payload{"type": "cards.restore-all", "revision": current.Board.Revision + 1}).AssertStatus(409)
+
+}
+
+func TestArchiveDetailsAreReadOnlyAndPrivate(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	card := newCard(t, c, path, view.Lists[0].ID)
+	id := str.ULID()
+	upload(t, c, path, payload{"type": "comment.create", "cardId": card.ID, "body": payload{"type": "doc", "content": []payload{photoIn(id, "Bug")}}}, attached(id, picture(t, 8))).AssertOK()
+	c.PostJSON(path, payload{"type": "board.publish", "enabled": true}).AssertOK()
+	public := "/api/public/" + publicationKey(t, c, path)
+	guest := c.NewBrowser()
+	user := signIn(t, guest, "Hector")
+	shared := "/api/shared/" + inviteGuest(t, c, view.Board.ID, user.Email, "viewer")
+	guest.PostJSON(shared, payload{"type": "accept", "role": "viewer"}).AssertOK()
+	c.PostJSON(path, patch(card, payload{"completed": true})).AssertOK()
+	c.PostJSON(path, payload{"type": "list.archive-completed", "id": card.ListID}).AssertOK()
+	c.GetJSON(discussion(path, card.ID)).AssertOK().AssertSee("Bug")
+	c.WithoutRedirects().Get(path + "/cards/" + card.ID + "/photos/" + id).AssertStatus(302)
+	c.PostJSON(path, post(card.ID, "oops")).AssertNotFound()
+	guest.GetJSON(discussion(shared, card.ID)).AssertNotFound()
+	guest.WithoutRedirects().Get(shared + "/media/" + id).AssertNotFound()
+	anon := c.NewBrowser()
+	anon.GetJSON(discussion(public, card.ID)).AssertNotFound()
+	anon.WithoutRedirects().Get(public + "/media/" + id).AssertNotFound()
+}
+
+func TestArchiveSingleOpenCard(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	card := newCard(t, c, path, view.Lists[0].ID)
+	cmd := payload{"type": "card.archive", "id": card.ID, "version": card.Version}
+	archived := c.PostJSON(path, cmd).AssertOK().JSON[frame]().Change.Card
+	if archived.ArchivedAt == nil || archived.Completed || archived.Version != card.Version+1 {
+		t.Fatal("unexpected archive result")
+	}
+	c.PostJSON(path, cmd).AssertNotFound()
+	restored := c.PostJSON(path, payload{"type": "card.restore", "id": card.ID, "version": archived.Version}).AssertOK().JSON[frame]().Change.Card
+	if restored.ArchivedAt != nil || restored.Completed || restored.Position != card.Position {
+		t.Fatal("restoring changed open card")
+	}
+	c.PostJSON(path, cmd).AssertNotFound()
+}
+
+func TestUndoArchiveOnlyRestoresThatBatch(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	list := view.Lists[0].ID
+	archive := payload{"type": "list.archive-completed", "id": list}
+	complete := func() boards.Card {
+		card := newCard(t, c, path, list)
+		return c.PostJSON(path, patch(card, payload{"completed": true})).AssertOK().JSON[frame]().Change.Card
+	}
+	earlier := complete()
+	c.PostJSON(path, archive).AssertOK()
+	complete()
+	complete()
+	batch := c.PostJSON(path, archive).AssertOK().JSON[frame]()
+	newCard(t, c, path, list)
+	undo := payload{"type": "cards.undo-archive", "revision": batch.Board.Revision}
+	c.PostJSON(path, undo).AssertOK().AssertJSON(payload{"change": payload{"kind": "cards.restored"}})
+	c.PostJSON(path, undo).AssertStatus(409)
+	saved := c.GetJSON(path).AssertOK().JSON[boards.Snapshot]()
+	for _, card := range saved.Cards {
+		if (card.ArchivedAt != nil) != (card.ID == earlier.ID) {
+			t.Fatal("undo restored the wrong batch")
+		}
 	}
 }

@@ -95,14 +95,16 @@ Body is one command (below). Responds with the resulting `BoardEvent`:
 
 The `change` is the smallest delta that brings a client up to date:
 
-| Kind           | Payload |
-| -------------- | ------- |
-| `board.update` | —       |
-| `board.delete` | —       |
-| `list.put`     | `list`  |
-| `list.delete`  | `id`    |
-| `card.put`     | `card`  |
-| `card.delete`  | `id`    |
+| Kind             | Payload     |
+| ---------------- | ----------- |
+| `board.update`   | —           |
+| `board.delete`   | —           |
+| `list.put`       | `list`      |
+| `list.delete`    | `id`        |
+| `card.put`       | `card`      |
+| `cards.restored` | `ids`       |
+| `cards.archived` | `ids`, `at` |
+| `card.delete`    | `id`        |
 
 Comment commands are reported as `card.put`, because the only card-level effect is a new `commentCount` and `commentsRevision`.
 
@@ -162,26 +164,31 @@ Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A match
 
 All commands are discriminated on `type` and validated with strict Zod objects, so unknown keys are rejected.
 
-| Command              | Fields                                                                                 |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| `board.assign`       | `assigneeId` (organization member ID or `null` to clear)                               |
-| `board.rename`       | `title`                                                                                |
-| `board.design`       | at least one of `pattern`, `tone`, `cover`                                             |
-| `board.cover`        | one uploaded image in a multipart body                                                 |
-| `board.cover.remove` | —                                                                                      |
-| `board.publish`      | `enabled` boolean. Publishing assigns a public UUID. Disabling clears it.              |
-| `board.delete`       | —                                                                                      |
-| `list.create`        | `title`, `color`, optional `icon`                                                      |
-| `list.update`        | `id` and at least one of `title`, `color`, `icon`                                      |
-| `list.move`          | `id`, `beforeId`                                                                       |
-| `list.delete`        | `id`                                                                                   |
-| `card.create`        | `listId`, `title`, optional `labels`, `cover`, `dueDate`, `assigneeId`, one photo file |
-| `card.update`        | `id`, `version`, `fields`                                                              |
-| `card.move`          | `id`, `listId`, `beforeId`                                                             |
-| `card.delete`        | `id`                                                                                   |
-| `comment.create`     | `cardId`, `body`, optional `author`, `parentId`                                        |
-| `comment.delete`     | `cardId`, `id`                                                                         |
-| `comment.react`      | `cardId`, `id`, `emoji`, `on`                                                          |
+| Command                  | Fields                                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `board.assign`           | `assigneeId` (organization member ID or `null` to clear)                               |
+| `board.rename`           | `title`                                                                                |
+| `board.design`           | at least one of `pattern`, `tone`, `cover`                                             |
+| `board.cover`            | one uploaded image in a multipart body                                                 |
+| `board.cover.remove`     | —                                                                                      |
+| `board.publish`          | `enabled` boolean. Publishing assigns a public UUID. Disabling clears it.              |
+| `board.delete`           | —                                                                                      |
+| `list.create`            | `title`, `color`, optional `icon`                                                      |
+| `list.update`            | `id` and at least one of `title`, `color`, `icon`                                      |
+| `list.move`              | `id`, `beforeId`                                                                       |
+| `list.archive-completed` | `id`                                                                                   |
+| `cards.undo-archive`     | `revision`                                                                             |
+| `cards.restore-all`      | `revision`                                                                             |
+| `card.archive`           | `id`, `version`                                                                        |
+| `card.restore`           | `id`, `version`                                                                        |
+| `list.delete`            | `id`                                                                                   |
+| `card.create`            | `listId`, `title`, optional `labels`, `cover`, `dueDate`, `assigneeId`, one photo file |
+| `card.update`            | `id`, `version`, `fields`                                                              |
+| `card.move`              | `id`, `listId`, `beforeId`                                                             |
+| `card.delete`            | `id`                                                                                   |
+| `comment.create`         | `cardId`, `body`, optional `author`, `parentId`                                        |
+| `comment.delete`         | `cardId`, `id`                                                                         |
+| `comment.react`          | `cardId`, `id`, `emoji`, `on`                                                          |
 
 Notes:
 
@@ -191,7 +198,12 @@ Notes:
 - `card.create` also carries at most one photo file, keyed by a fresh id. The file becomes the card's picture cover, stored in `photos` for that card, and the card's `photoCover` names it. The picture cover wins over a preset cover in the interface.
 - A card can have up to six labels with distinct names, compared without regard to case. Label names are trimmed and limited to 32 characters. Use a calendar day such as `"2026-09-18"` for `dueDate`, or `null` to clear it.
 - `card.update.fields` accepts any non-empty subset of `title`, `description`, `labels`, `cover`, `dueDate`, `completed`, `checklist`, `assigneeId`, `photoCover`. `description` may be plain text (up to 8000 characters) or a rich document; plain text clears the rich document. `cover` is one of `fold`, `bloom`, `orbit`, `tide`, `summit`, `weave`, or `null`.
-- Changing `completed` repositions the card in one write: completing it sends it below the open cards of its list, reopening it returns it to the top. Saving an unchanged `completed` value keeps the position.
+- Completing or reopening a card preserves its position. Completion sets `completedAt` in Unix milliseconds. Reopening clears it. Cards completed before timestamp tracking may lack this field.
+- `list.archive-completed` archives all completed, unarchived cards in the specified list in one revision. It returns `409` if none qualify. Apply `cards.archived` by setting `archivedAt` to `at` and incrementing the version of each card in `ids`. Organization snapshots include these cards. Shared views, list counts and My Work exclude them.
+- `cards.undo-archive` takes the revision of a recent `cards.archived` event. It restores only cards still archived by that batch and emits `cards.restored`. An expired or empty batch returns `409`.
+- `cards.restore-all` restores all archived cards on the board in one revision. A stale board revision or empty archive returns `409`. Apply `cards.restored` by clearing `archivedAt` and incrementing the version for each returned ID.
+- `card.archive` accepts an open or completed card at its current version, preserves its status and returns `card.put` with an archive timestamp.
+- `card.restore` requires the archived version and returns `card.put` with the archive timestamp cleared. The list, position, completion and discussion are preserved. Only organization members can archive or restore. Members can read archived comments and photos through the board routes. Archived discussions are read-only. Public and guest links exclude these cards, comments and photos.
 - `assigneeId` is an organization membership ID of up to 128 characters. New assignments outside the team return `409`. Send `null` to clear an assignment.
 - To replace a cover, send a fresh UUID in `fields.photoCover` and upload the image under that UUID. Send `null` to remove the upload. Omitting the field preserves it.
 - `comment.create.author` is a display signature of 1–80 characters and defaults to the signed-in name. The server ignores any `author` supplied with a reaction and uses the authenticated membership ID for ownership.

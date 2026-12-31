@@ -2,6 +2,7 @@ import { Link, useHydrated, useRouteContext } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import type { useWorkspace } from '../client/workspace'
 import {
+  Archive,
   Filter,
   Folder,
   HelpIcon,
@@ -80,6 +81,7 @@ export function BoardActions({
       divider: true,
     },
     { label: 'New list', Icon: ListPlus, panel: 'list' },
+    { label: 'Archived cards', Icon: Archive, to: '/b/$boardId/archive' },
     { label: 'Board settings', Icon: Sliders, to: '/b/$boardId/settings' },
     {
       label: 'Help & shortcuts',
@@ -94,7 +96,7 @@ export function BoardActions({
       {'divider' in item && <div className="my-1 h-px w-7 shrink-0 bg-white/15" />}
       {'to' in item ? (
         <Link
-          to="/b/$boardId/settings"
+          to={item.to}
           params={{ boardId }}
           aria-label={label}
           className={railItem}

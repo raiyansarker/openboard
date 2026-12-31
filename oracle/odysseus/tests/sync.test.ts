@@ -130,3 +130,30 @@ describe('public command validation', () => {
     }
   })
 })
+
+it('replays an archive once and restores the original card', () => {
+  const done = { ...card, completed: true, completedAt: 100 }
+  const archived: BoardEvent = {
+    ...event,
+    change: { kind: 'cards.archived', ids: [card.id], at: 200 },
+  }
+  const next = applyEvent({ ...snapshot, cards: [done] }, archived)
+  if (typeof next === 'string') throw new Error(next)
+  expect(next.cards).toEqual([{ ...done, archivedAt: 200, version: 2 }])
+  expect(applyEvent(next, archived)).toBe(next)
+  const bulk = applyEvent(next, {
+    ...event,
+    board: { ...board, revision: 5 },
+    change: { kind: 'cards.restored', ids: [card.id] },
+  })
+  if (typeof bulk === 'string') throw new Error(bulk)
+  expect(bulk.cards).toEqual([{ ...done, version: 3 }])
+  const restored = { ...done, version: 3 }
+  expect(
+    applyEvent(next, {
+      ...event,
+      board: { ...board, revision: 5 },
+      change: { kind: 'card.put', card: restored },
+    }),
+  ).toMatchObject({ cards: [restored] })
+})

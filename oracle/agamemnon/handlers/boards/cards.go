@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/str"
 	"go.laravel.com/web"
@@ -36,6 +37,8 @@ type Card struct {
 	PhotoCover       *string              `json:"photoCover"`
 	DueDate          *string              `json:"dueDate"`
 	AssigneeID       *string              `json:"assigneeId"`
+	CompletedAt      *int64               `json:"completedAt,omitempty"`
+	ArchivedAt       *int64               `json:"archivedAt,omitempty"`
 	Completed        bool                 `json:"completed"`
 	Checklist        db.JSON[[]CheckItem] `json:"checklist"`
 }
@@ -74,6 +77,9 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 		if err != nil {
 			return Card{}, err
 		}
+		if card.ArchivedAt != nil {
+			return Card{}, web.Errorf(409, "Restore this card before editing it.")
+		}
 		if card.Version != cmd.Version {
 			return Card{}, web.Errorf(409, "This card was edited elsewhere. Review the latest version before saving.")
 		}
@@ -111,26 +117,16 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 		return cmd.finishCard(ctx, board, previous, saved)
 	}
 	if card.Completed != completed {
-		// Complete at the bottom, reopen at the top. Ordinary edits keep
-		// the latest position, including moves made by a different user.
-		before := ""
-		var err error
-		if !card.Completed {
-			before, err = db.SelectOne[string](ctx, `SELECT coalesce((SELECT id FROM cards
-                WHERE board_id=? AND list_id=? AND id<>? ORDER BY position LIMIT 1),'')`, board.ID, card.ListID, card.ID)
-			if err != nil {
-				return Card{}, err
-			}
-		}
-		card.Position, err = position(ctx, board.ID, card.ListID, card.ID, before)
-		if err != nil {
-			return Card{}, err
+		card.CompletedAt = nil
+		if card.Completed {
+			now := date.Now(ctx).UnixMilli()
+			card.CompletedAt = &now
 		}
 	}
 	saved, err := db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,description_doc=?,labels=?,cover=?,photo_cover=?,due_date=?,assignee_id=?,
-        completed=?,checklist=?,position=?,version=version+1 WHERE board_id=? AND id=? AND version=? RETURNING *`,
+        completed=?,checklist=?,completed_at=?,version=version+1 WHERE board_id=? AND id=? AND version=? RETURNING *`,
 		card.Title, card.Description, card.DescriptionDoc, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, card.Completed, card.Checklist,
-		card.Position, board.ID, card.ID, cmd.Version)
+		card.CompletedAt, board.ID, card.ID, cmd.Version)
 	if err != nil {
 		return Card{}, err
 	}

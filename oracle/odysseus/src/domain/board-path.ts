@@ -6,7 +6,7 @@ const uuid = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}'
 const key = `(?:${ulid}|${uuid})`
 // The API lowercases URL parameters, so either letter case is a valid link.
 const boardLink = new RegExp(
-  `^/(?:b/${key}(?:/settings|[?]card=${key}(?:&comments=true)?|[?]chat=true)?|shared/${key})$`,
+  `^/(?:b/${key}(?:/(?:settings|archive(?:[?]card=${key})?)|[?]card=${key}(?:&comments=true)?|[?]chat=true)?|shared/${key})$`,
   'i',
 )
 const cardKey = new RegExp(`^${key}$`, 'i')

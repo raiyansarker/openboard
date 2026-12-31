@@ -18,6 +18,7 @@ import {
   type HomeTools,
   ShareBoard,
 } from './navigation-actions'
+import { DisplayDensity } from './display-density'
 import { SettingsGuard } from './settings-draft'
 import { ToolRail } from './tool-rail'
 import { WorkspaceMenus } from './workspace-menus'
@@ -47,15 +48,22 @@ export function useNavigationSlots() {
 }
 
 export function WorkspaceLayout() {
-  const { viewer } = useRouteContext({ from: '__root__' })
+  const { viewer, navigation } = useRouteContext({ from: '__root__' })
   // Use the displayed match so pending loaders leave the current tools in place.
   const path = useMatches({
     select: (matches) => matches.at(-1)?.pathname.replace(/\/$/, '') || '/',
   })
-  if (!viewer || path.startsWith('/invitations/') || path === '/agents/authorize') return <Outlet />
+  if (!viewer || !navigation || path.startsWith('/invitations/') || path === '/agents/authorize')
+    return <Outlet />
   return (
     <SettingsGuard>
-      <NavigationFrame path={path} />
+      <DisplayDensity
+        enabled={path !== '/'}
+        key={navigation.account.id}
+        accountId={navigation.account.id}
+      >
+        <NavigationFrame path={path} />
+      </DisplayDensity>
     </SettingsGuard>
   )
 }
