@@ -45,7 +45,7 @@ func (*MailTest) Run(ctx context.Context, c *console.Console) error {
 	}
 	message, ok := settings.Activity(mails.Activity{
 		To:        to,
-		ActorName: "OpenBoard",
+		ActorName: "Open Board",
 		Kind:      notices.Card,
 		BoardID:   "test",
 		BoardName: "Test board",

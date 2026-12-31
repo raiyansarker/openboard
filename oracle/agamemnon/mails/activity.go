@@ -47,7 +47,7 @@ func (m Activity) variables() map[string]any {
 		"activityUrl": m.link(),
 		"actorName":   display(m.ActorName, "A teammate"),
 		"action":      m.Kind.Action(),
-		"title":       display(m.Title, "OpenBoard"),
+		"title":       display(m.Title, "Open Board"),
 		"boardName":   display(m.BoardName, "Your board"),
 	}
 }
@@ -118,7 +118,7 @@ func (m ActivityDigest) Build(context.Context) mail.Message {
 	for _, item := range m.Items {
 		items = append(items, item.variables())
 	}
-	subject := "Your OpenBoard digest"
+	subject := "Your Open Board digest"
 	boards := make([]string, 0, len(m.Items))
 	for _, item := range m.Items {
 		if name := display(item.BoardName, ""); name != "" && !contains(boards, name) {
@@ -126,7 +126,7 @@ func (m ActivityDigest) Build(context.Context) mail.Message {
 		}
 	}
 	if len(boards) > 0 {
-		subject = "Your OpenBoard digest for " + strings.Join(boards, ", ")
+		subject = "Your Open Board digest for " + strings.Join(boards, ", ")
 	}
 
 	return mail.Message{
