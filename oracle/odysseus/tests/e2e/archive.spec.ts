@@ -149,7 +149,7 @@ test('archive one open card, undo, then restore from the card dialog', async ({
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   await open.click()
   await archive.click()
-  await expect(page.getByText('Card archived', { exact: true })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Card archived' })).toBeVisible()
   await page.getByRole('link', { name: 'Archived cards' }).click()
   await expect(page.getByText('Leave open')).toHaveCount(0)
   await page.getByRole('link', { name: 'Follow up' }).click()
