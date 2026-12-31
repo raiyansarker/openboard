@@ -186,7 +186,7 @@ This rewrite starts with a fresh database. Importing existing data, accounts or 
 
 ## Deploying
 
-GitHub builds one Linux x86-64 image containing the API and static client.
+GitHub builds Linux x86-64 images for both the combined application and the standalone API.
 The server only needs Docker with a recent Compose plugin and a persistent
 local disk. Publishing a new image leaves the running server alone.
 
@@ -273,19 +273,18 @@ in the server's private .env and use the same compose.yaml. The API-only target
 omits client files. Keep port 8000 on loopback and route a Cloudflare Tunnel
 hostname to http://127.0.0.1:8000. Keep the storage volume and APP_KEY across upgrades.
 
-To publish the client independently, run from the repository root with Wrangler authenticated:
+Cloudflare Workers Builds connects the existing `openboard-frontend` Worker to
+GitHub. Pushes to `main` that change `oracle/odysseus/`, `deploy/` or
+`wrangler.jsonc` trigger production builds. Run from the repository root with
+Node 24 and Bun 1.5.0. The build command is `bash deploy/frontend.sh` and
+Cloudflare runs `npx --yes wrangler@4.176.1 deploy` in its deployment step.
+Local builds produce static files only. The API release workflow is independent.
 
-```sh
-APP_HOST=boards.example.org API_HOST=api.example.org bash deploy/frontend.sh
-```
-
-The Worker serves static assets and forwards API requests, sockets and OAuth
-callbacks to API_HOST. Set APP_URL and MCP_ORIGIN to https://boards.example.org
-and use that host for the OAuth callbacks at /api/auth/callback/google and
-/api/auth/callback/github. Register those exact URLs with the providers.
-Keep VITE_API_URL empty for this build so the browser uses same-origin cookies.
-The API-only image returns 404 for page URLs. The Worker handles deep links.
-
-The manual Deploy frontend workflow takes APP_HOST, API_HOST and
-CLOUDFLARE_ACCOUNT_ID as variables and CLOUDFLARE_API_TOKEN as a production
-environment secret. Use a scoped deploy token. Keep backend secrets on the server.
+For another installation, change the Worker name, custom domain and API_ORIGIN
+in wrangler.jsonc. The Worker serves static assets and forwards API requests,
+WebSockets and OAuth callbacks to the tunnel. Set the tunnel HTTP Host Header
+to the frontend hostname so the API accepts the forwarded requests. Set
+APP_URL, FRONTEND_URL and MCP_ORIGIN to the frontend HTTPS origin. Register
+/api/auth/callback/google and /api/auth/callback/github on that same origin.
+Keep backend credentials on the server. The API-only image returns 404 for
+page URLs. The Worker handles deep links.
