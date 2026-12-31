@@ -52,6 +52,7 @@ export function Avatar({
 const workspacePages: Record<string, string> = {
   '/': 'Boards',
   '/work': 'My work',
+  '/settings/agents': 'Connected agents',
   '/settings/notifications': 'Notifications',
   '/settings/profile': 'My profile',
   '/settings': 'Settings',

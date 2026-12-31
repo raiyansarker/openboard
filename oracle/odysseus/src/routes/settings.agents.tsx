@@ -157,8 +157,8 @@ function ServerAddress({ url }: { url: string }) {
         />
       </div>
       <p id="agent-instructions" className={`mt-2.5 max-w-[46ch] ${caption}`}>
-        Add this address in your agent’s own settings, then approve the board and the permissions it
-        asks for here.
+        Add this address in your agent’s own settings, then approve the boards and the permissions
+        it asks for here.
       </p>
       <p role="status" className={status === 'manual' ? `mt-1 ${caption}` : 'sr-only'}>
         {status === 'manual'
@@ -185,7 +185,7 @@ function NoConnections() {
       </div>
       <h3 className="text-[15px] font-semibold tracking-[-0.015em]">No agents connected</h3>
       <p className={`mx-auto mt-1 max-w-[36ch] ${caption}`}>
-        Approve an agent and this list shows the board it can reach and everything it has done.
+        Approve an agent and this list shows the boards it can reach and everything it has done.
       </p>
     </div>
   )
@@ -249,8 +249,8 @@ function ConnectedAgents() {
   return (
     <SettingsPage title="Connected agents">
       <p className={`max-w-[62ch] ${caption}`}>
-        An agent works on the one board you approved for it, and every change it makes is attributed
-        to it. Disconnect an agent to revoke its access straight away.
+        An agent works on the boards you approved for it, and every change it makes is attributed to
+        it. Disconnect an agent to revoke its access straight away.
       </p>
       {notice && (
         <p role="status" className="mt-3 text-[13px] font-medium text-success">
@@ -358,7 +358,7 @@ function ConnectedAgents() {
                       {permissions(grant.scope)}
                     </p>
                     <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[12px] leading-5 text-muted">
-                      <span className="whitespace-nowrap">
+                      <span className="wrap-anywhere">
                         {grant.boardId ? (
                           <a
                             className="font-medium underline decoration-line underline-offset-4 hover:decoration-accent hover:text-ink"

@@ -59,7 +59,13 @@ type Directory = {
   boards: { id: string; title: string }[]
   grants: Grant[]
 }
-type Consent = { publisher?: string; client: string; scope: string; redirectUri: string }
+type Consent = {
+  boards: { id: string; title: string; organizationId: string; memberId: string }[]
+  publisher?: string
+  client: string
+  scope: string
+  redirectUri: string
+}
 
 export const agentDirectory = () => request<Directory>('/api/agents')
 export const disconnectAgent = (id: string) =>
@@ -70,15 +76,15 @@ export async function agentRequest(search: string) {
   const query = search || sessionStorage.getItem('openboard.agent.request')
   if (!query?.startsWith('?')) throw new Error('Missing authorization request.')
   const path = '/api/agents/authorize' + query
-  const [consent, { boards }] = await Promise.all([request<Consent>(path), agentDirectory()])
-  return { ...consent, path, boards }
+  return { ...(await request<Consent>(path)), path }
 }
 
 export async function decideAgent(
   path: string,
   approve: boolean,
-  memberId: string,
-  boardId: string,
+  organizationId: string | undefined,
+  memberId: string | undefined,
+  boardIds: string[],
   write: boolean,
   comment: boolean,
   assign: boolean,
@@ -93,8 +99,9 @@ export async function decideAgent(
     .join(' ')
   const { redirect } = await request<{ redirect: string }>(path, {
     approve,
+    organizationId,
     memberId,
-    boardId,
+    ...(boardIds.length === 1 ? { boardId: boardIds[0] } : { boardIds }),
     scope,
   })
   sessionStorage.removeItem('openboard.agent.request')

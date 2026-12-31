@@ -1,6 +1,16 @@
 import { request, type APIRequestContext, type Page } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
-import { apiPost, apiURL, create, expect, memberId, required, state, test } from './fixtures'
+import {
+  apiPost,
+  apiURL,
+  create,
+  expect,
+  memberId,
+  required,
+  state,
+  teamId,
+  test,
+} from './fixtures'
 
 async function connect(
   agent: APIRequestContext,
@@ -10,6 +20,7 @@ async function connect(
   clientName: string,
   comment = false,
   assign = false,
+  additionalBoard?: { title: string },
 ) {
   // Follow the same discovery path as a desktop client. The consent form
   // decides which of the advertised permissions the member actually grants.
@@ -44,20 +55,30 @@ async function connect(
   })
   await approval.route(redirect + '**', (route) => route.fulfill({ body: 'Connected' }))
   await approval.goto('/agents/authorize?' + query)
-  // Members of more than one organization pick it before the board. The
-  // organization step may not have rendered yet, so look for either step.
-  const orgStep = approval.getByRole('radiogroup', { name: 'Organization' })
-  const boardPicker = approval.getByRole('combobox', { name: 'Board it works on' })
-  await expect(orgStep.or(boardPicker).first()).toBeVisible()
-  if (await orgStep.count()) {
-    await expect(async () => {
-      await approval.getByRole('radio').filter({ hasNotText: '0 boards' }).first().click()
-      await approval.getByRole('button', { name: 'Continue' }).click()
-      await expect(boardPicker).toBeVisible({ timeout: 1500 })
-    }).toPass({ timeout: 15000 })
+  const organizations = approval.getByRole('navigation', { name: 'Organizations' })
+  const organization = organizations.locator(`a[href="#boards/${teamId('one')}"]`)
+  await organization.click()
+  await expect(organizations).toHaveCount(0)
+  const firstBoard = approval.getByRole('option', { name: board.title, exact: true })
+  if (additionalBoard) {
+    await expect(approval).toHaveURL(/#boards\//)
+    await approval.goBack()
+    await expect(approval.getByRole('heading', { name: 'Choose an organization' })).toBeVisible()
+    await approval.goForward()
+    await approval.getByRole('button', { name: 'Select all', exact: true }).click()
+    await expect(firstBoard).toHaveAttribute('aria-selected', 'true')
+    const other = approval.getByRole('option', { name: additionalBoard.title, exact: true })
+    await expect(other).toHaveAttribute('aria-selected', 'true')
+    await approval.getByRole('button', { name: 'Deselect all' }).click()
+    await expect(approval.getByRole('button', { name: 'Allow read access' })).toBeDisabled()
+    const search = approval.getByRole('combobox', { name: 'Search boards' })
+    await search.fill('Missing ' + crypto.randomUUID())
+    await expect(approval.getByRole('status')).toContainText('No matching boards.')
+    await search.fill(additionalBoard.title)
+    await other.click()
+    await search.fill(board.title)
   }
-  await boardPicker.click()
-  await approval.getByRole('option', { name: board.title }).click()
+  await firstBoard.click()
   const editSwitch = approval.getByRole('switch', { name: /Create, edit/ })
   const commentSwitch = approval.getByRole('switch', { name: /Post comments/ })
   await expect(editSwitch).toHaveAttribute('aria-checked', 'false')
@@ -174,7 +195,14 @@ for (const write of [false, true]) {
       const activity = page.getByRole('status', { name: 'AI activity' })
       await expect(activity).toContainText('Test assistant is viewing this board for you')
       await expect(avatars).toHaveCount(2)
-      await expect(page.locator('[data-agent-badge]')).toHaveCount(1)
+      await expect(page.locator('[data-status] [data-agent-avatar]')).toHaveCount(1)
+      const face = page.getByRole('button', { name: 'AI agent Test assistant' })
+      await expect(face).toBeVisible()
+      await face.hover()
+      await expect(page.getByRole('dialog', { name: 'AI agent Test assistant' })).toContainText(
+        'is viewing this board for you',
+      )
+      await page.mouse.move(0, 0)
       const observer = peer.getByRole('status', { name: 'AI activity' })
       await expect(observer).toContainText('Test assistant is viewing this board for ')
       await expect(observer).not.toContainText('for you')
@@ -185,6 +213,7 @@ for (const write of [false, true]) {
       expect((await call('read_board', {}, second)).status()).toBe(200)
       await expect(observer.getByText('Test assistant', { exact: true })).toHaveCount(2)
       await expect(avatars).toHaveCount(2)
+      await expect(face).toHaveCount(1)
       expect((await agent.delete('/mcp', { headers: second })).status()).toBe(204)
       await expect(observer.getByText('Test assistant', { exact: true })).toHaveCount(1)
       expect((await call('read_board', {}, second)).status()).toBe(404)
@@ -221,7 +250,7 @@ for (const write of [false, true]) {
       await expect(activity).toBeHidden()
       await expect(observer).toBeHidden()
       await expect(avatars).toHaveCount(2)
-      await expect(page.locator('[data-agent-badge]')).toHaveCount(0)
+      await expect(page.locator('[data-status] [data-agent-avatar]')).toHaveCount(0)
       expect((await call()).status()).toBe(401)
     } finally {
       await approval.close()
@@ -255,14 +284,14 @@ test('two members can run agents independently after one browser closes', async 
     await expect(activity).toContainText('Reader is viewing this board for you')
     await expect(peerActivity).toContainText('Planner is viewing this board for you')
     await expect(activity).not.toContainText('Planner is viewing this board for you')
-    await expect(page.locator('[data-agent-badge]')).toHaveCount(2)
+    await expect(page.locator('[data-status] [data-agent-avatar]')).toHaveCount(2)
     await peer.close()
-    await expect(avatars).toHaveCount(0)
+    await expect(avatars).toHaveCount(1)
     expect((await b.call()).status()).toBe(200)
     await expect(activity).toContainText('Planner is viewing this board for ')
     await page.reload()
     await expect(activity.getByText('Planner', { exact: true })).toHaveCount(1)
-    await expect(avatars).toHaveCount(0)
+    await expect(avatars).toHaveCount(1)
     expect((await other.delete('/mcp', { headers: b.first })).status()).toBe(204)
     await expect(activity).not.toContainText('Planner')
     expect((await a.call()).status()).toBe(200)
@@ -323,6 +352,36 @@ test('two authorized agents competing for one task produce a single assignment',
   } finally {
     await peer.close()
     await Promise.all([agent.dispose(), other.dispose()])
+  }
+})
+
+test('one approval covers selected boards and excludes later boards', async ({ initial, page }) => {
+  const agent = await request.newContext({ baseURL: apiURL })
+  const second = await create(page.request, 'Planning ' + crypto.randomUUID())
+  const cleanup = [second.board.id]
+  try {
+    const { call } = await connect(
+      agent,
+      page,
+      initial.board,
+      false,
+      'Planning assistant',
+      false,
+      false,
+      second.board,
+    )
+    const later = await create(page.request, 'Private ' + crypto.randomUUID())
+    cleanup.push(later.board.id)
+    for (const board of [initial.board, second.board]) {
+      const result = await call('read_board', { boardId: board.id })
+      expect(await result.text()).toContain(board.title)
+    }
+    const refused = await call('read_board', { boardId: later.board.id })
+    expect((await refused.json()).result.isError).toBe(true)
+  } finally {
+    for (const id of cleanup)
+      await apiPost(page.request, '/api/boards/' + id, { data: { type: 'board.delete' } })
+    await agent.dispose()
   }
 })
 
@@ -567,7 +626,7 @@ test('the approving member reviews the exact reassignment before it changes a ca
   }
 })
 
-test('small screens keep activity readable, scrollable and separate from four human participants', async ({
+test('the phone avatar opens both sessions without covering the title or changing the people count', async ({
   browser,
   initial,
   change,
@@ -606,18 +665,20 @@ test('small screens keep activity readable, scrollable and separate from four hu
     const activity = page.getByRole('status', { name: 'AI activity' })
     await expect(activity).toHaveAttribute('aria-live', 'polite')
     await expect(activity.getByText(client, { exact: true })).toHaveCount(2)
-    const open = activity.getByRole('button', { name: /Open card/ })
+    const avatar = humans.getByRole('button', { name: 'AI agent ' + client })
+    await expect(avatar).toBeVisible()
+    await expect(humans).toContainText('4 people online')
+    await expect(humans).toContainText('+3')
+    const avatarBox = required((await avatar.boundingBox()) ?? undefined)
+    const title = required((await page.locator('.board-title').boundingBox()) ?? undefined)
+    expect(avatarBox.x + avatarBox.width).toBeLessThanOrEqual(title.x)
+    await avatar.focus()
+    await page.keyboard.press('Enter')
+    const details = page.getByRole('dialog', { name: 'AI agent ' + client })
+    await expect(details.getByText(client, { exact: true })).toHaveCount(2)
+    const open = details.getByRole('button', { name: /Open card/ })
     await expect(open).toContainText(card.title)
-    await expect(humans.locator('[data-avatar]')).toHaveCount(2)
-    await expect(humans).toContainText('+2')
-    expect(
-      await activity.evaluate(
-        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
-      ),
-    ).toBe(true)
-    await activity.focus()
-    await page.keyboard.press('End')
-    await expect.poll(() => activity.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    expect(await details.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await open.focus()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp('card=' + card.id))
@@ -629,6 +690,7 @@ test('small screens keep activity readable, scrollable and separate from four hu
       title: 'Ready for handoff',
     })
     expect((await edit.json()).result.isError).toBeFalsy()
+    await avatar.tap()
     await expect(open).toContainText('saved changes to “Ready for handoff”')
     await open.tap()
     await expect(page).toHaveURL(new RegExp('card=' + card.id))
