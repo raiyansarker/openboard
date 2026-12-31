@@ -161,7 +161,7 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
             </Button>
           )}
         </header>
-        <div className="mt-0.5">
+        <div className="mt-2">
           {prerequisite && (
             <a
               href={`/b/${board.id}?card=${prerequisite.id}`}
