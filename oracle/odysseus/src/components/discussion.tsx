@@ -11,7 +11,15 @@ import { reactions } from '../domain/model'
 import { can, ownsComment } from '../domain/permissions'
 import { fromPlainText, hasContent, photoPath } from '../domain/rich-text'
 import { MemberMark } from './card-face'
-import { AddReaction, ChevronDown, Message, Reply as ReplyIcon, Send, Trash } from './icons'
+import {
+  AddReaction,
+  ChevronDown,
+  Message,
+  Reply as ReplyIcon,
+  Send,
+  Sparkles,
+  Trash,
+} from './icons'
 import { PersonTipTrigger } from './person-tips'
 import { useOperation } from './primitives'
 import { RichContent, RichEditor } from './rich-editor'
@@ -127,8 +135,12 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
               {comment.author}
             </strong>
             {comment.agent && (
-              <span className="inline-block max-w-full rounded bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-950 wrap-anywhere">
-                AI via <bdi>{comment.agent}</bdi>
+              <span
+                className="inline-flex items-center rounded bg-violet-50 px-1 py-0.5 text-violet-950"
+                title={`Agent ${comment.agent}`}
+              >
+                <Sparkles size={11} aria-hidden="true" />
+                <span className="sr-only">Agent {comment.agent}</span>
               </span>
             )}
             <time

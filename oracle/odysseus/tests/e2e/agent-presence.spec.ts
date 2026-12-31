@@ -473,7 +473,7 @@ test('comment-only approval publishes attributed handoffs without editing or not
     await expect(activity).toContainText('Reviewer posted a handoff for “Release notes”')
     await peer.getByRole('button', { name: 'Open 2 comments on Release notes' }).click()
     const feed = peer.getByRole('region', { name: 'Discussion' })
-    await expect(feed.getByText('AI via Reviewer')).toHaveCount(2)
+    await expect(feed.getByText('Agent Reviewer')).toHaveCount(2)
     await expect(feed.getByText('Review ready')).toBeVisible()
     await expect(feed.getByText('Next step — Review the copy')).toBeVisible()
     await approval.goto('/settings/agents')
@@ -486,7 +486,7 @@ test('comment-only approval publishes attributed handoffs without editing or not
     await approval.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
     await expect(approval.getByText('Agent access revoked.')).toBeVisible()
     await peer.reload()
-    await expect(feed.getByText('AI via Reviewer')).toHaveCount(2)
+    await expect(feed.getByText('Agent Reviewer')).toHaveCount(2)
     expect((await call('post_handoff', fields)).status()).toBe(401)
     expect((await snapshot()).cards).toEqual([
       expect.objectContaining({
