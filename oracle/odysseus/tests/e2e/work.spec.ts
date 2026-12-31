@@ -1,4 +1,4 @@
-import { apiPost, create, expect, required, test } from './fixtures'
+import { apiPost, create, expect, memberId, required, test } from './fixtures'
 
 test('My work groups personal assignments and links to the right card across boards', async ({
   request,
@@ -14,17 +14,24 @@ test('My work groups personal assignments and links to the right card across boa
       type: 'card.create',
       listId,
       title: 'Pick a location',
-      assigneeId: 'member',
+      assigneeId: memberId('member'),
       dueDate: '2020-01-01',
     })
-    await change({ type: 'card.create', listId, title: 'Ask another Robin', assigneeId: 'peer' })
-    const assigned = required((await snapshot()).cards.find((card) => card.assigneeId === 'member'))
+    await change({
+      type: 'card.create',
+      listId,
+      title: 'Ask another Robin',
+      assigneeId: memberId('peer'),
+    })
+    const assigned = required(
+      (await snapshot()).cards.find((card) => card.assigneeId === memberId('member')),
+    )
     const second = await apiPost(request, `/api/boards/${other.board.id}`, {
       data: {
         type: 'card.create',
         listId: required(other.lists[2]).id,
         title: 'Invite volunteers',
-        assigneeId: 'member',
+        assigneeId: memberId('member'),
       },
     })
     expect(second.ok()).toBe(true)
@@ -98,19 +105,24 @@ test('a reassigned card cannot be completed from a stale personal list', async (
     type: 'card.create',
     listId: required(initial.lists[0]).id,
     title: 'Choose a venue',
-    assigneeId: 'member',
+    assigneeId: memberId('member'),
   })
   const card = required((await snapshot()).cards[0])
   await page.goto('/work')
   const toggle = page.getByRole('button', { name: 'Mark Choose a venue complete' })
   await expect(toggle).toBeVisible()
-  await change({ type: 'card.update', id: card.id, version: 1, fields: { assigneeId: 'peer' } })
+  await change({
+    type: 'card.update',
+    id: card.id,
+    version: 1,
+    fields: { assigneeId: memberId('peer') },
+  })
   await toggle.click()
   await expect(page.getByRole('alert')).toContainText('card or your access changed')
   await expect(toggle).toHaveCount(0)
   expect((await snapshot()).cards[0]).toMatchObject({
     completed: false,
-    assigneeId: 'peer',
+    assigneeId: memberId('peer'),
     version: 2,
   })
 })

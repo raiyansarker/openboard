@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { fromPlainText } from '../../src/domain/rich-text'
-import { apiGet, expect, required, state, test } from './fixtures'
+import { apiGet, expect, memberId, required, state, test } from './fixtures'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const textbox = (page: Page, name: string) => page.getByRole('textbox', { name, exact: true })
@@ -20,7 +20,6 @@ test('the comment box stays at the top while the thread scrolls on a split or ta
     await change({
       type: 'comment.create',
       cardId: result.card.id,
-      author: 'Ada',
       body: fromPlainText(`Comment ${index}. ${'Check the layout on small screens. '.repeat(4)}`),
     })
   }
@@ -79,7 +78,6 @@ test('reply drafts survive tab changes and stop navigation until posted', async 
   await change({
     type: 'comment.create',
     cardId: result.card.id,
-    author: 'Ada',
     body: fromPlainText('Please confirm.'),
   })
   await page.setViewportSize({ width: 390, height: 760 })
@@ -88,7 +86,7 @@ test('reply drafts survive tab changes and stop navigation until posted', async 
   await button(page, 'React to comment').click()
   await button(page, 'React with 👍').press('Escape')
   await expect(button(page, 'React to comment')).toBeFocused()
-  await button(page, 'Reply to Ada').click()
+  await button(page, 'Reply to Robin').click()
   const reply = textbox(page, 'Reply')
   await expect(reply).toBeFocused()
   await reply.fill('Confirmed')
@@ -266,7 +264,6 @@ test('one person keeps one reaction and a new emoji moves theirs', async ({
   await change({
     type: 'comment.create',
     cardId: result.card.id,
-    author: 'Ada',
     body: fromPlainText('Pick one.'),
   })
   await page.goto(`/b/${initial.board.id}`)
@@ -314,7 +311,9 @@ test('two members named Robin can react independently across browsers', async ({
     await expect(button(page, '👍 1')).toHaveAttribute('aria-pressed', 'true')
     const response = await apiGet(page.request, `${url}/cards/${result.card.id}/comments`)
     const { items } = await response.json()
-    expect(items[0].reactions).toEqual([{ emoji: '👍', author: 'Robin', memberId: 'member' }])
+    expect(items[0].reactions).toEqual([
+      { emoji: '👍', author: 'Robin', memberId: memberId('member') },
+    ])
   } finally {
     await peer.close()
   }
@@ -335,14 +334,17 @@ test('an older reply draft survives new comments and an accidental close', async
     change({
       type: 'comment.create',
       cardId: result.card.id,
-      author: `Author ${n}`,
       body: fromPlainText(`Message ${n}`),
     })
   for (let n = 0; n <= 30; n++) await post(n)
   await page.goto(`/b/${initial.board.id}`)
   await button(page, 'Open 31 comments on Thread review').click()
   await button(page, 'Show earlier comments').click()
-  await button(page, 'Reply to Author 0').click()
+  await page
+    .getByRole('article')
+    .filter({ has: page.getByText('Message 0', { exact: true }) })
+    .getByRole('button', { name: 'Reply to Robin' })
+    .click()
   const reply = textbox(page, 'Reply')
   await reply.fill('Keep my older draft')
   await post(31)

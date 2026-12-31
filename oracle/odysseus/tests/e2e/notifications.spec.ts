@@ -1,5 +1,5 @@
 import type { RichDocument } from '../../src/domain/rich-text'
-import { expect, required, test, state } from './fixtures'
+import { expect, memberId, required, test, state } from './fixtures'
 
 test('personal notifications, opt-in settings and My work follow the recipient', async ({
   page,
@@ -16,13 +16,14 @@ test('personal notifications, opt-in settings and My work follow the recipient',
   const bell = peer.getByRole('button', { name: 'Notifications', exact: true })
   const current = inbox.getByRole('link').filter({ hasText: board.title })
   await page.goto(home + '/settings')
-  await page.getByLabel('Board assignee').selectOption('peer')
-  await expect.poll(async () => (await snapshot()).board.assigneeId).toBe('peer')
+  await page.getByLabel('Board assignee').click()
+  await page.getByRole('option', { name: 'Robin (peer@example.com)' }).click()
+  await expect.poll(async () => (await snapshot()).board.assigneeId).toBe(memberId('peer'))
   const { change: result } = await change({
     type: 'card.create',
     listId: required(initial.lists[0]).id,
     title,
-    assigneeId: 'peer',
+    assigneeId: memberId('peer'),
   })
   if (result.kind !== 'card.put') throw new Error('Expected a card')
   const card = result.card
@@ -31,7 +32,7 @@ test('personal notifications, opt-in settings and My work follow the recipient',
     content: [
       {
         type: 'paragraph',
-        content: [{ type: 'mention', attrs: { memberId: 'peer', name: 'Robin' } }],
+        content: [{ type: 'mention', attrs: { memberId: memberId('peer'), name: 'Robin' } }],
       },
     ],
   }
@@ -45,7 +46,7 @@ test('personal notifications, opt-in settings and My work follow the recipient',
     type: 'card.update',
     id: card.id,
     version: 2,
-    fields: { description: body, assigneeId: 'peer' },
+    fields: { description: body, assigneeId: memberId('peer') },
   })
   await change({ type: 'comment.create', cardId: card.id, body })
   await peer.goto('/')
@@ -91,7 +92,7 @@ test('personal notifications, opt-in settings and My work follow the recipient',
       type: 'card.create',
       listId: card.listId,
       title: 'Muted ' + board.title,
-      assigneeId: 'peer',
+      assigneeId: memberId('peer'),
     })
     await peer.goto('/')
     await bell.click()
