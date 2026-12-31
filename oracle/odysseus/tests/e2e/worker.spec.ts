@@ -83,9 +83,13 @@ test('moves, edits, stale editors and deletion cascades respect board boundaries
     await change(edit)
     const stale = await apiPost(request, url, { data: edit })
     expect(stale.status()).toBe(409)
-    // Completing the card also sank it; the snapshot order carries the truth.
     const edited = required((await snapshot()).cards[0])
-    expect(edited).toEqual({ ...moved, ...edit.fields, version: 2, position: edited.position })
+    expect(edited).toEqual({
+      ...moved,
+      ...edit.fields,
+      version: 2,
+      completedAt: expect.any(Number),
+    })
     await change({ type: 'list.move', id: destination.id, beforeId: source.id })
     expect((await snapshot()).lists[0]?.id).toBe(destination.id)
     await change({ type: 'list.delete', id: destination.id })
@@ -216,7 +220,7 @@ test('threads paginate by revision, isolate boards and preserve the editor versi
   expect((await apiGet(request, path)).status()).toBe(404)
 })
 
-test('completing a card sinks it below the open work and reopening lifts it back', async ({
+test('completing and reopening a card preserves its position', async ({
   initial,
   change,
   snapshot,
@@ -234,7 +238,7 @@ test('completing a card sinks it below the open work and reopening lifts it back
     version: first.version,
     fields: { completed: true },
   })
-  await expect.poll(order).toEqual(['Second', 'Third', 'First'])
+  await expect.poll(order).toEqual(['First', 'Second', 'Third'])
 
   // Saving the completed state again keeps the card where it is.
   await change({
@@ -244,7 +248,7 @@ test('completing a card sinks it below the open work and reopening lifts it back
     fields: { completed: true },
   })
   const saved = await snapshot()
-  expect(await order()).toEqual(['Second', 'Third', 'First'])
+  expect(await order()).toEqual(['First', 'Second', 'Third'])
   expect(saved.board.revision).toBe(5)
 
   await change({
