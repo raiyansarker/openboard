@@ -126,24 +126,26 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
       />
       <div className="min-w-0 flex-1">
         <header className="group flex items-start gap-2">
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <strong
-              className="min-w-0 max-w-full truncate text-sm font-semibold leading-5"
-              title={comment.author}
-            >
-              {comment.author}
-            </strong>
-            {comment.agent && (
-              <span
-                className="inline-flex shrink-0 items-center rounded bg-violet-50 px-1 py-0.5 text-violet-950"
-                title="Agent comment"
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <strong
+                className="min-w-0 truncate text-sm font-semibold leading-5"
+                title={comment.author}
               >
-                <Sparkles size={11} aria-hidden="true" />
-              </span>
-            )}
+                {comment.author}
+              </strong>
+              {comment.agent && (
+                <span
+                  className="inline-flex shrink-0 items-center rounded bg-violet-50 px-1 py-0.5 text-violet-950"
+                  title="Agent comment"
+                >
+                  <Sparkles size={11} aria-hidden="true" />
+                </span>
+              )}
+            </span>
             <time
               dateTime={new Date(comment.createdAt).toISOString()}
-              className="text-[11px] leading-4 text-muted sm:text-xs"
+              className="block text-[11px] leading-4 text-muted sm:text-xs"
             >
               {timestamp.format(comment.createdAt)}
             </time>
