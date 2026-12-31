@@ -1,13 +1,13 @@
 # HTTP and WebSocket API
 
-The API is served by the same Worker as the UI. JSON responses carry `Cache-Control: no-store`. Photo responses use private browser caching with revalidation.
+The API is served by Agamemnon on the same origin as the UI. Every API response carries `Cache-Control: private, no-store`.
 
-Requests under `/api/boards` and WebSocket upgrades require a Better Auth session cookie and a current organization membership. Signed-out requests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used. Only owners and admins can publish, manage guests or delete boards and lists. All members can issue `card.delete`, which also removes the discussion. Denied commands return `403` without advancing the revision.
+Requests under `/api/boards` and WebSocket upgrades require an Agamemnon session cookie and a current organization membership. Writes also send the CSRF token from `GET /api/csrf-cookie` as `X-XSRF-TOKEN`. Signed-out requests receive `401` and users without memberships receive `403`. The directory and board creation use the active organization. Both accept an optional `X-OpenBoard-Organization` header and return `409` if another tab has changed the active team. Boards outside it return `404`. Without a valid active selection the earliest current membership is used. Only owners and admins can publish, manage guests or delete boards and lists. All members can issue `card.delete`, which also removes the discussion. Denied commands return `403` without advancing the revision.
 
 ## Conventions
 
 - Use `application/json` for commands or `multipart/form-data` for commands that include new photos.
-- The JSON limit is 128 KiB. Multipart requests allow another 7 × 512 KiB for files and 16 KiB for framing. The Worker checks both `Content-Length` and bytes read.
+- The JSON limit is 128 KiB. Multipart requests allow another 7 × 512 KiB for files and 16 KiB for framing. The API checks both `Content-Length` and bytes read.
 - `POST` requests must be same-origin: the `Origin` header, when present, has to match the request's own origin, otherwise `403`.
 - Boards and cards are addressed by UUID. A malformed id is reported as `404` rather than `400` so probing tells you nothing.
 - Errors are `{ "error": "<human readable message>" }`.
@@ -158,7 +158,7 @@ Returns the board's uploaded picture with its MIME type and an `ETag` that carri
 
 ### `GET /api/boards/:boardId/cards/:cardId/photos/:photoId`
 
-Returns the image with `Cache-Control: private, no-cache` and an `ETag`. A matching `If-None-Match` returns `304`. A missing photo or a board/card mismatch returns `404` even if the client has a matching tag. A `200` response includes `X-Photo-Cache` with the Worker cache result (`HIT` or `MISS`).
+Redirects to the object on the storage disk, or to a 12-hour temporary URL when the disk has no public base. A missing photo or a board/card mismatch returns `404`. API responses are `Cache-Control: private, no-store`; an `ETag` comes from the disk, so conditional requests are handled there.
 
 ## Commands
 

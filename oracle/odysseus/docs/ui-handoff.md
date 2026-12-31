@@ -1,10 +1,10 @@
-# OpenBoard UI handoff
+# Open Board UI handoff
 
 ## Owner and task
 
 For access-control work, start with the [authorization inventory and agent handoff](authorization.md).
 
-Codex integrated the workspace changes in the existing working tree. The checklist below tracks the original requests. See [Using OpenBoard](using-openboard.md) for navigation instructions.
+Codex integrated the workspace changes in the existing working tree. The checklist below tracks the original requests. See [Using Open Board](using-openboard.md) for navigation instructions.
 
 **Keep the current rounded design.** The user asked to revert the previous broad redesign. Preserve the warm dotted canvas, floating left rail, rounded board tiles with miniature list previews, pill controls, centered dark switcher, top-right avatar and Roboto Flex on account and home screens. Keep the slight directional light on buttons. The user accepts the current lighting and primarily wants smaller controls and less wasted space. Avoid reintroducing the full-width header, square controls or large cover banners.
 
@@ -58,7 +58,7 @@ Existing routes include `/profile`, `/organizations/new`, `/organizations/$organ
 
 Migration 0013 isolates organizations. Migration 0014 adds optional card assignments. Migration 0015 associates new comments with the authenticated member so their profile photo can be resolved. Keep the discussion in `src/components/discussion.tsx` as a continuous feed with spacing between authors and a line beside replies. Keep the header, discussion and footer on a continuous off-white surface. The details panel is white with rounded corners and padding. Checklist entry accepts one item per line. The current board directory, snapshots, photos, writes and live rooms use the active organization. Preserve mandatory onboarding for accounts without memberships and the Google/GitHub sign-in flow.
 
-The read-only `pickerBoards` server function in `src/server/queries.ts` accepts an organization ID, for example `{ data: "org-a" }`. It checks membership in the same query that reads board IDs and titles. An empty team returns `[]`. Missing membership returns `null`. Selecting a destination activates the organization before navigating. Failed activation refreshes the list to clear stale results. Creation always uses the active organization.
+The read-only board picker in `src/client/queries.ts` accepts an organization ID, for example `{ data: "org-a" }`. It checks membership in the same query that reads board IDs and titles. An empty team returns `[]`. Missing membership returns `null`. Selecting a destination activates the organization before navigating. Failed activation refreshes the list to clear stale results. Creation always uses the active organization.
 
 ## Verification
 

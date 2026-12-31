@@ -4,7 +4,7 @@ A runnable reference for modelling a REST API as typed TanStack DB collections:
 cross-collection live queries, optimistic mutations with rollback, persistence,
 and query-driven on-demand sync.
 
-Self-contained — it does not touch the OpenBoard app. `src/api.ts` is a fake REST
+Self-contained — it does not touch the Open Board app. `src/api.ts` is a fake REST
 backend with real latency and a failure switch, so optimistic rollback is
 demonstrable in tests rather than by clicking around.
 
@@ -164,10 +164,10 @@ server to be meaningful.
 | `src/on-demand.ts`       | `syncMode: 'on-demand'` with `loadSubsetOptions` push-down      |
 | `src/data-layer.test.ts` | Rollback in both directions, joins, aggregate, persistence      |
 
-## What this says about migrating OpenBoard
+## What this says about migrating Open Board
 
 The board already is server-authoritative with revision-ordered deltas, which is
 the shape TanStack DB expects. A migration would replace `use-board.ts` (175),
-`sync.ts` (40) and `api.ts` (47) with collections, and keep the Durable Object and
-the command API untouched. The open design question is unchanged: what to do when
-a queued write replays into a `409`.
+`sync.ts` (40) and `api.ts` (47) with collections, and keep the command API and its
+revision-ordered events untouched. The open design question is unchanged: what to do
+when a queued write replays into a `409`.

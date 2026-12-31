@@ -1,146 +1,216 @@
 # Architecture
 
-OpenBoard is a single Cloudflare Worker. TanStack Start renders the UI and serves the HTTP API, and one Durable Object per board owns that board's writes. D1 is the source of truth; the Durable Object is the ordering authority in front of it.
+Open Board is one product in two apps. **Agamemnon** is the Go API: it answers JSON,
+upgrades the board WebSocket and keeps its data in SQLite. **Odysseus** is the
+TanStack Start client in SPA mode: it renders the UI and calls the API origin named
+by `VITE_API_URL`. The [MIGRATION.md](../../MIGRATION.md) ledger records what the
+rewrite replaced along the way.
 
+```text
+browser ──► Odysseus (TanStack Start SPA) ──► Agamemnon (Go) ──► SQLite
+            Vite build, dist/client           routes + handlers    one file, WAL
+            WebSocket ──────────────────────► /api/boards/{board}/live
+                                                queue worker ────► Loops email
 ```
-browser ──► Worker (TanStack Start) ──► Durable Object "BoardRoom" ──► D1
-              SSR + HTTP API              one instance per board      boards, lists,
-              WebSocket upgrade ────────► serialized writes           cards, comments
-                                          + event log
-```
 
-## Live workspace subscriptions
+## Board writes
 
-On supported browsers a SharedWorker opens one browser WebSocket per active membership at `/api/workspace/live`. Each tab gets a private port. The Worker forwards each board subscription to its own BoardRoom socket so revision replay, chat, presence and access checks stay independent. Five board tabs share the browser transport but retain five upstream board subscriptions. Unsupported browsers and failed handshakes fall back to direct room connections.
+A board command is a JSON or multipart `POST /api/boards/{board}` (`routes/api.go`,
+`handlers/boards/boards.go`). Validation rejects unknown keys, checks the request
+origin and content type, and caps the payload; multipart requests also check photo
+count, byte sizes and signatures sniffed from the bytes.
 
-Visible tabs use Web Locks to elect an inbox subscriber and BroadcastChannel to forward change signals. InboxRoom checks active sessions and sends only an invalidation after a write. The badge fetches a count and the open inbox fetches its current page. Focus, reconnection and a missing heartbeat trigger reconciliation. The direct inbox endpoint is `/api/inbox/live`.
+The write itself is one database transaction (`handlers/boards/commands.go`):
+
+1. read the board inside the transaction;
+2. apply the command, computing list or card order as needed;
+3. advance `boards.revision` by exactly one;
+4. append a `board_events` row holding the payload verbatim;
+5. return the new board state and the change, then wake live sockets.
+
+Only the newest 100 events are kept (`historySize`), so the table is a replay cache
+rather than a history. Pruning runs inside the same transaction that appends.
+
+Concurrency is the database's, not an application lock layer. The SQLite driver
+opens transactions with `_txlock=immediate`, which takes the write lock at `BEGIN`,
+and `busy_timeout(5000)` makes a second writer wait instead of interleaving its
+read of the revision. There is no per-board mutex, actor or single-writer
+goroutine; the hub in `live/hub.go` holds a mutex only over its in-memory room map
+and exists to coalesce wake-ups.
+
+Card content carries a second guard: `card.update` must send the `version` it read,
+and a mismatch returns `409` ("This card was edited elsewhere") instead of
+overwriting (`handlers/boards/cards.go`).
+
+## Live board subscriptions
+
+A client opens `GET /api/boards/{board}/live?since=<revision>`
+(`handlers/boards/live.go`) with a matching `Origin` header. Each socket runs a
+20-second tick that re-reads presence and re-authorizes the session, so a role
+change or revocation lands without waiting for a reconnect. Wakes are coalesced:
+one pending wake per socket, however many writes land.
+
+Frames sent to the client are `change`, `access`, `presence`, `revision`, `ready`,
+`refresh` and `chat`; the client's union lives in `src/domain/model.ts`.
+
+Presence is stored, not remembered: each tab owns a lease row in `board_connections`
+with a 60-second expiry that a heartbeat renews, and `presence.go` projects the
+people and agents currently holding one.
+
+Replay lives in `handlers/boards/replay.go`. When the requested cursor is behind and
+the gap is covered by contiguous events, the server writes those payloads verbatim
+and then `{"type":"ready","revision":n}`. When the cursor is ahead of the board or
+the gap exceeds the retained 100 events, it sends `{"type":"refresh"}` and the
+client re-reads over HTTP. Replay requires live lease rows, so a stale tab cannot
+pull a log for a board it no longer holds.
+
+Chat uses the same socket (`handlers/boards/chat.go`) and answers `ping` with
+`pong` without touching the database.
+
+The notification badge and an open inbox agree through BroadcastChannel and Web
+Locks in `src/client/live-inbox.ts`: the badge polls
+`/api/notifications/unread`, announces changes to other tabs, and the open page
+refetches its current page when it hears one.
 
 ## Authorization
 
-See the [authorization inventory and agent handoff](authorization.md) for role limits, command coverage and pending decisions.
+See the [authorization inventory and agent handoff](authorization.md) for role
+limits, command coverage and pending decisions.
 
-[The shared permission policy](../src/domain/permissions.ts) defines board grants and uses Better Auth’s organization roles on both the client and server. Every new board command needs an entry in the grant table. All three roles can edit boards, delete cards, post comments, react and delete their own comments. Only admins and owners can delete boards or lists. HTTP and live requests use the same [membership selection](../src/server/membership.ts). OpenBoard has no command to edit a posted comment.
+[The shared policy](../src/domain/permissions.ts) defines board grants for the UI —
+which controls to show, which shortcut to offer. The server never trusts it:
+Agamemnon resolves the membership from the session, scopes every query to the
+organization and checks the command again inside the transaction
+(`oracle/agamemnon/policies/board.go`). All three roles can edit boards, delete
+cards, post comments, react and delete their own comments; only admins and owners
+can delete boards or lists. There is no command to edit a posted comment.
 
-The UI checks the policy to show controls. The server uses the role from the current membership, scopes database queries to the organization and checks each command again in the board room before writing. Better Auth enforces organization changes, including ownership safeguards. A shared link never grants membership.
+Public and guest pages read a limited projection built by Agamemnon
+(`handlers/boards/sharing.go`, `guests.go`). Each query, including media and
+discussion reads, checks the publication key or the verified account's current
+grant, and an audience-specific policy runs before any read. A shared link never
+grants membership. These pages poll on visibility changes and every 30 seconds
+while visible; they receive no replay, presence or chat.
 
-Public and guest pages read a limited projection from [public-board.ts](../src/server/public-board.ts). Each query, including media and discussion reads, checks the publication key or the verified account’s current grant. These pages refresh on visibility changes and every 30 seconds while visible. They receive no workspace replay, presence or chat. A guest edit passes through the same board room as a member edit. The room rechecks the session, accepted editor grant and [allowed commands](../src/domain/guests.ts) before writing. The guest receives an acknowledgement and reloads the projection.
+A guest edit passes through the same command path as a member edit, rechecking the
+session, the accepted editor grant and the allowed commands before writing. The
+guest receives an acknowledgement and reloads the projection.
 
-Better Auth handles organization invitations. The board guest API handles single-board invitations. Both save the invitation before reserving an email attempt in D1. [The mail helper](../src/server/invitation-mail.ts) registers the Loops request and status update with `waitUntil`. The HTTP response can finish while email is in flight. See [invitation email](development.md#invitation-email) for setup and failure handling.
-
-## Why a Durable Object
-
-A board is a small domain with a strict invariant: every accepted mutation advances the board's `revision` by exactly one, and every connected tab must see those revisions in order. D1 alone cannot give that. Two concurrent requests could each read the same neighbours, compute the same insertion point and both commit.
-
-So writes are funnelled through `BoardRoom` (`src/server/board-room.ts`), addressed by `BOARD_ROOMS.getByName(boardId)`. The object:
-
-- runs each mutation inside `ctx.blockConcurrencyWhile`, making writes to one board sequential;
-- validates that it really is the room for the requested board, rejecting mismatched ids;
-- broadcasts the resulting event to every connected socket;
-- keeps a bounded replay log so reconnecting clients can catch up.
-
-Reads do not need the object. They go straight to D1 through a batched snapshot query.
-
-## The write path
-
-1. The client posts a command to `POST /api/boards/:boardId`.
-2. `parseCommand` in `src/server/api.ts` checks origin, content type, the 128 KiB command cap and the Zod schema in `src/domain/commands.ts`. For multipart requests the Worker also checks photo count, byte limits, signatures and references in the submitted document.
-3. `changeBoard` forwards the command to the board's Durable Object.
-4. `BoardRoom.apply` enters `blockConcurrencyWhile` and calls `mutate` (`src/db/mutate.ts`).
-5. `mutate` reads the current board, computes positions, and commits with `db.batch([...])` — the board revision bump plus the affected rows in one transactional batch. A failed batch never consumes a revision.
-6. `mutate` returns a `BoardEvent`: the new board state and a single `change` describing what happened.
-7. The room serializes that event, appends it to the replay log, and sends it to every socket. On a board delete it clears the log and closes each socket with code `1000`.
-8. The requesting client receives the same event as its HTTP response, which it applies locally. The socket copy that follows is recognised as already applied.
-
-Because the HTTP response and the socket frame can arrive in either order, applying an event is idempotent: anything at or below the current revision is ignored (`src/domain/sync.ts`).
-
-## Revisions and the event log
-
-`boards.revision` starts at `0` and increments by one per accepted mutation. It is the board's logical clock and the only ordering the client trusts.
-
-The room stores recent events in its own SQLite storage:
-
-```sql
-CREATE TABLE events (revision INTEGER PRIMARY KEY, message TEXT NOT NULL)
-```
-
-Only the newest `historySize` (100) rows are kept, so the log is a replay cache, not a history. Every successful write deletes rows older than `revision - 100`.
-
-## The read and catch-up path
-
-A client opens `GET /api/boards/:boardId/live?since=<revision>` and the room upgrades it:
-
-1. Under the same concurrency gate, it loads the board to read the current revision.
-2. If the client is behind and the gap is covered by contiguous log rows — `canReplay` checks `current - since === rows.length` and that the revisions are consecutive — the room replays those events and then sends `{ type: 'ready', revision }`.
-3. Otherwise it sends `{ type: 'refresh' }`, and the client re-reads the board over HTTP and reconnects from the new revision.
-
-Joining happens under the gate as well, so no event can slip between the revision check and socket registration. The Worker passes the authenticated session ID to the room. Socket attachments retain the board and session IDs across hibernation. The room checks session expiry and active organization membership before replay and on writes and presence updates. Presence merges tabs by membership ID.
-
-`loadBoard` (`src/db/boards.ts`) reads board, lists and cards in a single D1 batch, so a snapshot is always internally consistent.
-
-## Client sync loop
-
-`useBoard` (`src/client/use-board.ts`) owns the socket lifecycle:
-
-- On connect it sends `?since=` the revision it holds, so a short disconnect costs a replay, not a reload.
-- A `gap` from `applyEvent` triggers an immediate reconnect, which will fall back to a snapshot read.
-- Failures back off exponentially: `min(15s, 400ms × 2^attempts)` plus jitter.
-- Every 20s the client sends `ping`; the room's built-in auto-response replies `pong` without waking it. Silence for more than 50s forces a reconnect.
-- Browser `online`/`offline`, `pagehide`/`pageshow` and `visibilitychange` all pause or resume the connection, so a background tab does not hold a dead socket.
-- Every third consecutive failure also re-reads the board over HTTP, because a deleted board cannot be distinguished from a network error at the WebSocket upgrade.
-
-The UI renders the connection state directly: `live` with the people online, `offline`, or `deleted`.
+Invitations are saved before an email attempt is queued, and the API response can
+finish while delivery is in flight. See [invitation email](development.md#invitation-email).
 
 ## Conflict handling
 
 Two independent counters keep unrelated edits from colliding:
 
-- `cards.version` guards card content. `card.update` must send the version it read; a mismatch returns `409` ("This card was edited elsewhere") instead of overwriting.
-- `cards.commentsRevision` records the revision of the last comment change. Discussion updates bump that, not `version`, so commenting never invalidates someone's open editor.
-- Moving a card changes only `listId` and `position`, leaving `version` untouched, so a drag never discards unsaved edits.
+- `cards.version` guards card content. `card.update` must send the version it read;
+  a mismatch returns `409` instead of overwriting.
+- `cards.comments_revision` records the revision of the last comment change.
+  Discussion updates bump that, not `version`, so commenting never invalidates
+  someone's open editor.
+- Moving a card changes only `list_id` and `position`, leaving `version` untouched,
+  so a drag never discards unsaved edits.
 
-## Photos and caching
+## Client sync loop
 
-The editor shows local object URLs and prepares large images in the browser. Saving sends only new files still referenced by the document. The room verifies ownership, updates the document and adds or removes photos in a single D1 batch.
+`useBoard` (`src/client/use-board.ts`) owns the socket lifecycle:
 
-The Worker fills the named [Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) cache `openboard-photos` after a successful upload and on read misses. Entries use the board, card, photo and upload revision, with a one-day lifetime in the local data center. No extra Wrangler binding is required.
+- On connect it sends `?since=` the revision it holds, so a short disconnect costs
+  a replay, not a reload.
+- A `gap` from `applyEvent` triggers an immediate reconnect, which falls back to a
+  snapshot read.
+- Failures back off exponentially: `min(15s, 400ms × 2^attempts)` plus jitter.
+- Silence for more than 50s forces a reconnect.
+- Browser `online`/`offline`, `pagehide`/`pageshow` and `visibilitychange` all pause
+  or resume the connection, so a background tab does not hold a dead socket.
+- Every third consecutive failure also re-reads the board over HTTP, because a
+  deleted board cannot be distinguished from a network error at the WebSocket
+  upgrade.
 
-Each GET verifies ownership and the upload revision in D1 before returning a cached body or a browser `304`. A hit avoids fetching the blob. Deletion makes the previous key inaccessible even in other data centers. A later upload with the same ID gets a new key and ETag. D1 remains the fallback if the cache is unavailable.
+The UI renders the connection state directly: `live` with the people online,
+`offline`, or `deleted`.
+
+## Photos and storage
+
+The editor shows local object URLs and prepares large images in the browser. Saving
+sends only new files still referenced by the document, as multipart parts on the
+same board POST: at most 512 KiB each, at most seven of them, and the type is
+sniffed from the bytes rather than trusted from the upload (`handlers/boards/photos.go`).
+
+Bytes are written to a storage disk — `photos/<card>/<id>-<ULID>.<ext>` and
+`covers/<board>/<ULID>.<ext>` — and the row keeps only the key. Reads verify
+ownership and redirect to the disk's public URL, or to a 12-hour temporary URL when
+the disk has no public base. The application adds no cache of its own: API responses
+are `Cache-Control: private, no-store`, and an `ETag` comes from the disk, which can
+be S3-compatible (the example environment points one disk at R2).
+
+Deleting a card removes the row and its keys in the same transaction. A later
+upload gets a new key, so a stale URL cannot serve the replacement.
 
 ## Drag previews
 
-`groupCards` (`src/domain/placement.ts`) projects a drop onto a copy of the current grouping. It never writes to the store and never invents a rank — the real position is calculated by the server. If a collaborator deletes the destination list mid-drag, the projection is discarded and the canonical order wins.
+`groupCards` (`src/domain/placement.ts`) projects a drop onto a copy of the current
+grouping. It never writes to the store and never invents a rank — the real position
+is calculated by the server. If a collaborator deletes the destination list
+mid-drag, the projection is discarded and the canonical order wins.
 
 ## Interface primitives
 
-The [UI SDK](https://ui-sdk.dev) dialog handles focus trapping, dismissal and scroll locking through `Modal` in `src/components/primitives.tsx`. The card sheet sets the focus destination to the last card viewed. The editor and creation form share the calendar, label combobox and cover picker in `src/components/card-fields.tsx`. The new card title is ready while the optional fields load.
+The [UI SDK](https://ui-sdk.dev) dialog handles focus trapping, dismissal and
+scroll locking through `Modal` in `src/components/primitives.tsx`. The card sheet
+sets the focus destination to the last card viewed. The editor and creation form
+share the calendar, label combobox and cover picker in `src/components/card-fields.tsx`.
+The new card title is ready while the optional fields load.
 
-`CardFace` renders each card in the list, drag overlay and settings preview. Only the live list passes the click and drag handlers. Settings uses the board subscription for appearance changes and renders a fixed set of sample cards in the preview. Relative due dates use one local date per view, with a fixed calendar label for the server render.
+`CardFace` renders each card in the list, drag overlay and settings preview. Only
+the live list passes the click and drag handlers. Settings uses the board
+subscription for appearance changes and renders a fixed set of sample cards in the
+preview. Relative due dates use one local date per view, with a fixed calendar label
+for the static build.
 
-Cards use `@dnd-kit/core` and list headings use `@dnd-kit/sortable`. During a list drag the pointer selects the nearest horizontal slot. `projectLists` keeps a drop visible while waiting for the server. Dragging, menu actions and keyboard moves all submit the same `beforeId` commands.
+Cards use `@dnd-kit/core` and list headings use `@dnd-kit/sortable`. During a list
+drag the pointer selects the nearest horizontal slot. `projectLists` keeps a drop
+visible while waiting for the server. Dragging, menu actions and keyboard moves all
+submit the same `beforeId` commands.
 
 ## Keyboard and startup behavior
 
-Board and sheet commands use [TanStack Hotkeys](https://tanstack.com/hotkeys/latest/docs/framework/react/guides/hotkeys). Board shortcuts pause when a panel, menu or drag owns the keyboard. The sheet scopes its navigation keys to its own element. Text fields keep editing keys. List and card buttons pass navigation to `boardStep`, which operates on the visible, filtered rows.
+Board and sheet commands use [TanStack Hotkeys](https://tanstack.com/hotkeys/latest/docs/framework/react/guides/hotkeys).
+Board shortcuts pause when a panel, menu or drag owns the keyboard. The sheet scopes
+its navigation keys to its own element. Text fields keep editing keys. List and card
+buttons pass navigation to `boardStep`, which operates on the visible, filtered rows.
 
-`src/client/shortcuts.ts` handles the single-key preference, search result navigation and form submission. Each card, comment and reply form handles its own submit shortcut before the rich editor can interpret the key as a line break. The handler checks DOM containment because events from a portaled picker can reach the React parent form. Keep the [keyboard guide](using-openboard.md#keyboard-shortcuts), Help panel and keyboard tests in sync.
+`src/client/shortcuts.ts` handles the single-key preference, search result navigation
+and form submission. Each card, comment and reply form handles its own submit
+shortcut before the rich editor can interpret the key as a line break. The handler
+checks DOM containment because events from a portaled picker can reach the React
+parent form. Keep the [keyboard guide](using-openboard.md#keyboard-shortcuts), Help
+panel and keyboard tests in sync.
 
-During initial rendering, the board route briefly listens for clicks on server-rendered card, comment and add-card buttons. It replays the last pending click once the board mounts, provided the original button is still connected. It never queues a data change. The hydration tests delay script requests so this path runs reliably.
+During initial rendering, the board route briefly listens for clicks on
+server-rendered card, comment and add-card buttons. It replays the last pending click
+once the board mounts, provided the original button is still connected. It never
+queues a data change. The hydration tests delay script requests so this path runs
+reliably.
 
 ## Source map
 
-```
-src/
-  server.ts               Worker entry: TanStack handler + BoardRoom export
-  server/board-room.ts    The per-board Durable Object
-  server/api.ts           HTTP handlers, validation, origin checks
-  server/uploads.ts       Bounded request parsing and image type checks
-  server/photos.ts        Photo reads and Worker cache
-  server/queries.ts       SSR loaders for the board page and index
-  routes/                 TanStack file routes (pages + /api endpoints)
-  db/schema.ts            Drizzle tables, indexes, foreign keys
-  db/boards.ts            Snapshot, directory, comments reads
-  db/mutate.ts            Command → row writes → event
-  domain/                 Shared model, commands, ordering, sync, rich text
-  client/                 Socket loop, API client, workspace context
-  components/             Board, columns, cards, panels, editor
+```text
+oracle/agamemnon/          Go API (module "app")
+  routes/                  Web, API and agent route tables
+  handlers/boards/         Board commands, replay, presence, chat, photos, sharing
+  handlers/agents/         MCP endpoints and approvals
+  policies/                Server-side grants and audience checks
+  live/                    Wake-up hub for board sockets
+  database/migrations/     Forward-only schema, applied with `go run . migrate`
+  mails/, mailer/, mail/   Transactional email types and the Loops mailer
+  jobs/, commands/         Queue work, digests, seeding, mail:test
+
+oracle/odysseus/           TanStack Start client (SPA)
+  src/routes/              TanStack file routes (pages)
+  src/components/          Board, columns, cards, panels, editor
+  src/client/              API client, socket loop, workspace context
+  src/domain/              Shared model, ordering, sync, rich text, permissions
+  emails/                  Loops designs the API sends
+  tests/                   Vitest unit tests and the Playwright UI suite
 ```

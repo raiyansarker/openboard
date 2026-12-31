@@ -2,178 +2,256 @@
 
 ## Requirements
 
-- **Bun 1.5+** — owns `bun.lock` and runs every script; pinned by `packageManager`
-- **Node 24+** (see `.nvmrc`) — the `wrangler`, `vitest` and `playwright` binaries still execute on Node
-- A Cloudflare account only for deploying. Local development runs entirely under Miniflare.
+- **Go 1.27** — runs Agamemnon, the API. `go.mod` pins the toolchain and dependencies.
+- **Bun 1.5+** — owns `bun.lock` and runs every client script; pinned by `packageManager`.
+- **Node 24+** (see `.nvmrc`) — the `vitest` and `playwright` binaries execute on Node.
+
+The API is a single Go process backed by a SQLite file; the client is a Vite build
+that calls it over HTTP.
 
 ## Setup
 
+Run the API and the client in two terminals. Start with the API.
+
 ```bash
-bun install
-bun run setup
+cd oracle/agamemnon
+[ -f .env ] || go run . key:generate
+go run . migrate
+go run . serve
+```
+
+`DATABASE_URL=sqlite:storage/database.sqlite` names the database file,
+`SESSION_DRIVER=database` with `SESSION_TABLE=sessions` keeps sessions in it, and
+`FRONTEND_URL=http://localhost:5173` allowlists the client origin. The driver enables
+WAL, foreign keys and a five-second busy timeout; keep `storage/` on a persistent
+local disk and back the file up with a SQLite-aware tool.
+
+Then the client:
+
+```bash
+cd oracle/odysseus
+cp .env.example .env
+bun install --frozen-lockfile
 bun run dev
 ```
 
-`bun run setup` runs three steps:
+`VITE_API_URL=http://localhost:8000` must name the API. Without it the app calls its
+own dev server and every request answers `406`, because the dev server serves pages
+and nothing else. Both `.env` files must use the same host as the address bar:
+`localhost:5173` and `127.0.0.1:5173` are different sites to the browser, and the
+`SameSite=Lax` session cookie does not travel between them.
 
-1. `bun run cf:types` — `wrangler types` writes `worker-configuration.d.ts`, which provides the `Env` type for D1 and Durable Object bindings. It is generated and gitignored.
-2. `bun run db:migrate` — applies `drizzle/` migrations to the local D1 database.
-3. `bun run db:seed` — loads `scripts/demo.sql`, a "Studio launch" board with four lists, eleven cards, checklists, covers and a two-message discussion.
-
-The seed is written with `INSERT OR IGNORE` and only runs against a board still at revision `0`, so re-running setup preserves your edits. Never run `scripts/demo.sql` against production.
-
-Local state lives in `.wrangler/state` and is gitignored. To start from an empty database, delete that directory and run the migrations again.
+To start from an empty database, stop the API, delete `storage/database.sqlite`
+(and its `-wal`/`-shm` files) and run `go run . migrate` again. `go run . migrate:fresh`
+drops and rebuilds instead.
 
 ## Authentication
 
-Use `BETTER_AUTH_URL=http://localhost:5173` in `.dev.vars` for the default Vite server. If the host or port changes, update this value and both provider callbacks together, then restart Vite. Set the deployed origin separately in the Worker environment.
+Configure at least one provider pair in `agamemnon/.env`: `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET`, or `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The
+callbacks are on the API's own origin, not the dev server's:
 
-Sign-in runs through [Better Auth](https://www.better-auth.com) with GitHub and Google as the only providers. Sending and accepting invitations requires a provider-verified email address. The Worker serves every `/api/auth/*` request from `src/server/auth.ts`, mounted in `src/server.ts` before the router.
+| Credentials                                 | Local callback                                   |
+| ------------------------------------------- | ------------------------------------------------ |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `http://localhost:8000/api/auth/callback/google` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | `http://localhost:8000/api/auth/callback/github` |
 
-Set the credentials locally in `.dev.vars` (copy `.dev.vars.example`) and in production with `wrangler secret put`: `BETTER_AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Sign-in needs `BETTER_AUTH_SECRET` and at least one complete provider pair. Configure both pairs to offer both providers. Invitation acceptance requires a verified email. Callback URLs are `{origin}/api/auth/callback/github` and `{origin}/api/auth/callback/google`.
+Register those exact URLs in the provider consoles and restart the API after editing
+`.env`. `GET /api/auth/providers` lists what is configured.
 
-The sign-in callback checks current membership. A signed-in user with no memberships can review invitations and open shared boards from `/onboarding`. Existing members use `/settings/organizations/new` to create another organization. An active organization ID alone does not grant workspace access.
+Sessions are database-backed and travel in the `agamemnon_session` cookie, which is
+`HttpOnly`, `SameSite=Lax` and encrypted. Writes also need the CSRF token: the client
+requests `GET /api/csrf-cookie` and sends the `XSRF-TOKEN` cookie value back as
+`X-XSRF-TOKEN`. Pages start sign-in and read the session through `authClient` in
+`src/client/auth-client.ts`.
 
-The `user`, `session`, `account` and `verification` tables come from `src/db/auth-schema.ts`, plus the organization plugin's `organization`, `member` and `invitation` tables; all migrate with the rest. Pages start sign-in and read the session through `authClient` in `src/client/auth-client.ts`.
-
-When upgrading, run `bun run db:migrate` to apply pending local migrations. Migration `0004_photo_revision.sql` gives existing photos a revision of zero for cache keys and ETags. No reseed is needed.
+The sign-in callback checks current membership. A signed-in user with no memberships
+reviews invitations and opens shared boards from `/onboarding`, and an active
+organization ID alone does not grant workspace access.
 
 ## Activity notifications
 
-Apply migrations `0019_notifications.sql`, `0020_email_consents.sql` and `0021_notification_delivery.sql` for board assignments, personal preferences and the in-app inbox. For optional email, publish [the activity template](../emails/activity.lmx) as a Loops transactional email and set `LOOPS_ACTIVITY_ID` to its published ID. It uses the same `LOOPS_API_KEY`, `BETTER_AUTH_URL` and `LOOPS_DISABLED` controls as invitations. The variables are `actorName`, `action`, `title`, `boardName`, `activityUrl` and `appUrl`.
+Run `go run . migrate` to apply the notification and email-consent tables. For email,
+publish the Loops transactional designs and set their published IDs:
 
-Publish [the daily digest](../emails/activity-digest.lmx) separately and set `LOOPS_ACTIVITY_DIGEST_ID`. Deploy the InboxRoom binding and the five-minute cron trigger from `wrangler.jsonc`. Restart the development Worker after changing local bindings.
+| Variable                   | Template                                         |
+| -------------------------- | ------------------------------------------------ |
+| `LOOPS_ACTIVITY_ID`        | [Activity](../emails/activity.lmx)               |
+| `LOOPS_ACTIVITY_DIGEST_ID` | [Activity digest](../emails/activity-digest.lmx) |
+| `LOOPS_CARD_ASSIGNMENT_ID` | [Card assignment](../emails/card-assignment.lmx) |
 
-Immediate notifications use `waitUntil` after the write. Delivery is best effort with one attempt and no retries. The scheduled handler consumes due digest entries before it contacts Loops. A failed send is logged and skipped. The server checks verified email, current board access and the recipient’s opt-in again before sending. Both email preferences default to off.
+All of them share `LOOPS_API_KEY`, and `LOOPS_DISABLED=true` turns sending off. The
+activity design receives `actorName`, `action`, `title`, `boardName`, `activityUrl`
+and `appUrl`.
+
+Delivery runs through the database queue, so a deployment needs a worker:
+`go run . queue:work` sends queued mail, and `go run . schedule:work` runs the
+schedule — `digests:send` every minute — which turns a person's chosen digest
+timezone into one summary email. `scripts/dev.sh` starts the API, the queue worker
+and the scheduler together.
+
+Sending is best effort with one attempt and no retries; a failed send is logged and
+skipped. Before sending, the server checks a verified email address, current board
+access and the recipient's opt-in again. Both email preferences default to off.
 
 ## Invitation email
 
-Run the migrations before enabling invitations. The in-app inbox and copied invitation links work without an email service. For automatic delivery, publish two [Loops transactional emails](https://loops.so/docs/api-reference/send-transactional-email) in a team with a configured sender. The repository includes their LMX sources.
+Run the migrations before enabling invitations. The in-app inbox and copied
+invitation links work without an email service. For automatic delivery, publish two
+[Loops transactional emails](https://loops.so/docs/api-reference/send-transactional-email)
+in a team with a configured sender; the repository includes their LMX sources.
 
-| Worker variable                    | Template                                              | Subject                        |
-| ---------------------------------- | ----------------------------------------------------- | ------------------------------ |
-| `LOOPS_ORGANIZATION_INVITATION_ID` | [Organization](../emails/organization-invitation.lmx) | Your OpenBoard team invitation |
-| `LOOPS_BOARD_INVITATION_ID`        | [Board guest](../emails/board-invitation.lmx)         | A board was shared with you    |
+| Variable                           | Template                                              | Subject                         |
+| ---------------------------------- | ----------------------------------------------------- | ------------------------------- |
+| `LOOPS_ORGANIZATION_INVITATION_ID` | [Organization](../emails/organization-invitation.lmx) | Your Open Board team invitation |
+| `LOOPS_BOARD_INVITATION_ID`        | [Board guest](../emails/board-invitation.lmx)         | A board was shared with you     |
 
-Both templates receive `inviterName`, `organizationName`, `role`, `invitationUrl` and `expiresAt` in UTC. The guest template also receives `boardName`. Use the published transactional IDs. Draft message IDs cannot be used for sending.
+Both templates receive `inviterName`, `organizationName`, `role`, `invitationUrl` and
+`expiresAt` in UTC. The guest template also receives `boardName`. Use the published
+transactional IDs; draft message IDs cannot be used for sending.
 
-The templates use conditional sections for `viewer` and `editor` on a single board and `member` and `admin` across a team. Use `{data.role}` in the displayed text too. Loops can omit variables used only in conditions from the published variable list. When editing a template, render both roles and keep link tracking off for the invitation URL.
+The templates use conditional sections for `viewer` and `editor` on a single board
+and `member` and `admin` across a team. Use `{data.role}` in the displayed text too.
+Loops can omit variables used only in conditions from the published variable list.
+When editing a template, render both roles and keep link tracking off for the
+invitation URL.
 
-The [artwork](../emails/artwork/) uses the OpenBoard logo and sample card covers. If moving to another Loops team, upload the files there and replace the static image URLs.
+The [artwork](../emails/artwork/) uses the Open Board logo and sample card covers. If
+moving to another Loops team, upload the files there and replace the static image
+URLs.
 
-Set `LOOPS_API_KEY` and the two IDs in the ignored `.dev.vars` locally. Keep the key on the server. Set `BETTER_AUTH_URL` to the actual application origin. HTTP is allowed only on loopback addresses, so local links are usable only on the development machine. Set `LOOPS_DISABLED=true` to turn off sending. Restart Vite after updating the variables if needed.
+Set `LOOPS_API_KEY` and the template IDs in the ignored `.env` on the API host, and
+keep the key on the server. HTTP is allowed only on loopback addresses, so local
+links are usable only on the development machine. Restart the API after changing the
+variables.
 
-Production needs the migrated D1 binding, its own HTTPS `BETTER_AUTH_URL` and the Loops variables in the Worker environment. Store the key with `wrangler secret put LOOPS_API_KEY`. Vite copies local bindings to `dist/server/.dev.vars` for preview. The build restricts this file to its owner on POSIX systems. Keep it out of published assets and archives.
+Invitations reserve an attempt before the provider call, then record the result.
+Loops receives `addToAudience: false`. Network errors, throttling and server errors
+get up to two retries with the same idempotency key, and a new attempt is limited to
+one per recipient per minute, ten per recipient per day and fifty per sender per hour
+across both templates.
 
-The Worker reserves attempts in D1, then [Cloudflare `waitUntil`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil) runs the provider call and records the result. Loops receives `addToAudience: false`. Network errors, throttling and server errors get up to two retries with the same idempotency key. A new attempt is limited to one per recipient per minute, ten per recipient per day and fifty per sender per hour across both templates.
-
-**Email sent** means Loops accepted the request. Delivery to the mailbox is a separate event. Background execution is best effort. If a task stops before recording its result, the panel shows **Email status unknown** after the next refresh beyond 35 seconds. Check the provider before resending or copy the link immediately. A delivery failure does not cancel access already granted.
+**Email sent** means Loops accepted the request. Delivery to the mailbox is a separate
+event. If a worker stops before recording its result, the panel shows **Email status
+unknown** after the next refresh beyond 35 seconds. Check the provider before
+resending, or copy the link immediately. A delivery failure does not cancel access
+already granted.
 
 ## Scripts
 
-| Script                             | What it does                                                           |
-| ---------------------------------- | ---------------------------------------------------------------------- |
-| `dev`                              | Vite dev server with the Cloudflare plugin, serving the Worker locally |
-| `build`                            | Production build into `dist/`                                          |
-| `preview`                          | Preview the built output                                               |
-| `check`                            | `lint` → `format:check` → `typecheck` → `test` → `build`               |
-| `lint` / `format`                  | `oxlint` / `oxfmt`, which rewrites files in place                      |
-| `format:check`                     | `oxfmt --check`; fails when a file is not formatted                    |
-| `typecheck`                        | Regenerates Worker types, then `tsc --noEmit`                          |
-| `test`                             | Vitest unit tests                                                      |
-| `test:e2e`                         | Playwright end-to-end tests                                            |
-| `cf:types`                         | Regenerate `worker-configuration.d.ts`                                 |
-| `db:generate`                      | Diff the schema and write a new migration                              |
-| `db:migrate` / `db:migrate:remote` | Apply migrations locally / to the deployed database                    |
-| `db:seed`                          | Load the local demo data                                               |
-| `deploy`                           | Build and `wrangler deploy`                                            |
-| `deploy:check`                     | Build and `wrangler deploy --dry-run`                                  |
+Client scripts, run in `oracle/odysseus`:
+
+| Script            | What it does                                             |
+| ----------------- | -------------------------------------------------------- |
+| `dev`             | Vite dev server on port 5173                             |
+| `build`           | Production build into `dist/`                            |
+| `check`           | `lint` → `format:check` → `typecheck` → `test` → `build` |
+| `lint` / `format` | `oxlint` / `oxfmt`, which rewrites files in place        |
+| `format:check`    | `oxfmt --check`; fails when a file is not formatted      |
+| `typecheck`       | `tsc --noEmit`                                           |
+| `test`            | Vitest unit tests                                        |
+| `test:e2e`        | Playwright end-to-end tests                              |
+
+API commands, run in `oracle/agamemnon`: `go run . migrate`, `go run . serve`,
+`go run . queue:work`, `go run . schedule:work`, `go run . digests:send`,
+`go run . mail:test you@example.org` and `go run . seed:e2e`. Run the API's own checks
+with `go test ./... && go vet ./...`.
 
 ## Testing
 
 **Unit tests** cover the pure domain logic, which is where the tricky invariants live:
 
-| File                      | Covers                                                            |
-| ------------------------- | ----------------------------------------------------------------- |
-| `tests/dates.test.ts`     | Calendar arithmetic, local dates and relative due date labels     |
-| `tests/order.test.ts`     | Fractional index insertion and rejection of unordered input       |
-| `tests/rich-text.test.ts` | Document validation, depth limits, plain-text projection          |
-| `tests/sync.test.ts`      | Event application, staleness, gaps, deletions, replay feasibility |
+| File                                                          | Covers                                                            |
+| ------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `tests/dates.test.ts`                                         | Calendar arithmetic, local dates and relative due date labels     |
+| `tests/order.test.ts`                                         | Fractional index insertion and rejection of unordered input       |
+| `tests/rich-text.test.ts`                                     | Document validation, depth limits, plain-text projection          |
+| `tests/sync.test.ts`                                          | Event application, staleness, gaps, deletions, replay feasibility |
+| `tests/permissions.test.ts`                                   | Board grants per role and the commands each allows                |
+| `tests/card-assignees.test.ts`, `tests/chat-mentions.test.ts` | Assignee and mention projections                                  |
+| `tests/compact-links.test.ts`, `tests/ids.test.ts`            | Link detection and identifier handling                            |
 
-**End-to-end tests** run against a real Worker:
+**End-to-end tests** run against the real API and a real browser:
 
 ```bash
 bun run test:e2e
 ```
 
-Playwright builds the app, applies migrations to an isolated `.wrangler/test-state`, then starts `wrangler dev` from the built config on port `8791`. Test setup replaces the generated preview bindings with disabled email and uses a temporary Better Auth secret. Rebuild before running a normal preview. Vitest intercepts Loops requests and exercises delivery against in-memory SQLite. Two workers share the browser suite. Run `bun run check` and then `bun run test:e2e` in sequence because both build into `dist/`.
+Playwright starts `bun run dev`, while `global-setup.ts` runs `go run . seed:e2e` and
+signs every actor in through `POST /api/dev/session`, writing one storage state per
+actor into `tests/e2e/.auth`. Set `E2E_SKIP_SEED=1` to reuse those states. The API
+must be answering on `E2E_API_URL` — see [the suite notes](../tests/e2e/README.md) for
+the database, port and origin rules, and for what changed from the old Worker harness.
 
-| End-to-end test                               | Coverage                                                                                         |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `account.spec.ts`                             | Membership checks, first organization, profile photos and organization settings                  |
-| `landing.spec.ts`, `share.spec.ts`            | Interactive sample, public links, privacy, media and revocation                                  |
-| `guests.spec.ts`, `invitation-policy.spec.ts` | Verified recipients, editor limits, stale grants, role changes and membership transitions        |
-| `invitation-delivery.spec.ts`                 | Both HTTP responses return while a mock Loops provider waits in a separate Miniflare instance    |
-| `board.spec.ts`, `interactions.spec.ts`       | Collaboration, board actions, drag and touch                                                     |
-| `chat.spec.ts`                                | Board chat delivery, unread count, history across reloads and the panel's width                  |
-| `keyboard.spec.ts`                            | Input composition, modifier handling, focus restoration, filtering and the single-key preference |
-| `hydration.spec.ts`                           | Opening a card and starting entry before the client bundle loads                                 |
-| `new-card.spec.ts`                            | Creation with optional fields, keyboard submission and rejected writes                           |
-| `review.spec.ts`                              | Pinned comment box, drafts, replies, pickers, checklist dragging and phone calendar              |
-| `persons.spec.ts`                             | Member previews on card assignees and comment authors, and the click the chip keeps              |
-| `settings.spec.ts`                            | Live preview and appearance on small screens                                                     |
-| `photos.spec.ts`                              | Uploads, cache responses and deletion                                                            |
-| `worker.spec.ts`                              | HTTP and WebSocket behavior                                                                      |
-
-To run just the keyboard and review cases, use `bun run test:e2e keyboard.spec.ts review.spec.ts`. When changing shortcuts, update the [user guide](using-openboard.md) and the Help panel in `src/components/panels.tsx` together.
-
-Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed browser instead of the bundled one.
+Two workers share the browser suite. Run `bun run check` and then `bun run test:e2e`
+in sequence because both build into `dist/`. To run just a couple of specs, use
+`bun run test:e2e keyboard.spec.ts review.spec.ts`. When changing shortcuts, update
+the [user guide](using-openboard.md) and the Help panel in `src/components/panels.tsx`
+together. Set `PLAYWRIGHT_CHANNEL=chrome` to use an installed browser instead of the
+bundled one.
 
 ## Code style
 
-Oxc enforces formatting and lint rules: `oxfmt` reads `.oxfmtrc.json` (100-character lines, single quotes, no semicolons, two-space indentation) and `oxlint` reads `.oxlintrc.json` (correctness as errors, suspicious and performance rules as warnings). Run `bun run format` before committing. `src/routeTree.gen.ts` and `worker-configuration.d.ts` are generated, excluded from both tools, and should never be edited by hand.
+Oxc enforces formatting and lint rules: `oxfmt` reads `.oxfmtrc.json` (100-character
+lines, single quotes, no semicolons, two-space indentation) and `oxlint` reads
+`.oxlintrc.json` (correctness as errors, suspicious and performance rules as
+warnings). Run `bun run format` before committing. `src/routeTree.gen.ts` is generated,
+excluded from both tools, and should never be edited by hand.
 
-TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`, `noUnusedLocals`, `noUnusedParameters` and `verbatimModuleSyntax`. Imports of types must use `import type`.
+TypeScript runs in `strict` mode with `noUncheckedIndexedAccess`, `noUnusedLocals`,
+`noUnusedParameters` and `verbatimModuleSyntax`. Imports of types must use
+`import type`. Go code is formatted with `gofmt`; run `go vet ./...` with the tests.
 
 ## Deploying
 
-1. Create the database and copy its id:
+1. Build the client in `oracle/odysseus` with `bun run build` and serve `dist/client`
+   from the API's own origin, using `_shell.html` as the SPA fallback. The API's static
+   router serves files under its public directory, so one origin answers both pages
+   and `/api`.
+2. Put the API on a host with a persistent disk, keep `DATABASE_URL` pointing at that
+   file, and run `go run . migrate` (or the shipped binary's `migrate`) before the
+   first start.
+3. Run `serve`, and run `queue:work` and `schedule:work` as separate long-lived
+   processes so mail and digests are delivered.
+4. Set `APP_URL`, `FRONTEND_URL`, the provider pairs and the `LOOPS_*` variables in
+   the API's environment. Use an HTTPS origin for `APP_URL` and the provider
+   redirect URIs outside development.
 
-   ```bash
-   npx wrangler d1 create openboard
-   ```
-
-2. Put the id into `wrangler.jsonc`, replacing the placeholder `database_id`.
-
-3. Apply migrations to the deployed database:
-
-   ```bash
-   bun run db:migrate:remote
-   ```
-
-4. Validate and deploy:
-
-   ```bash
-   bun run deploy:check
-   bun run deploy
-   ```
-
-The Durable Object is declared with migration tag `v1` and `new_sqlite_classes: ["BoardRoom"]`. If you rename the class, add a new migration entry rather than reusing `v1`; Cloudflare treats those tags as append-only.
+SQLite is single-writer: keep one API process per database file. Scale reads with a
+replica if you need to, but do not point two writers at the same file over a network
+filesystem.
 
 ## Troubleshooting
 
-**`Cannot find name 'Env'` or missing binding types** — `worker-configuration.d.ts` is generated. Run `bun run cf:types` (or just `bun run typecheck`, which does it first). Rerun it whenever you edit bindings in `wrangler.jsonc`.
+**Every request answers `406`** — `VITE_API_URL` is empty or names the client's own
+origin. Copy `odysseus/.env.example` to `.env` and restart Vite.
 
-**Local board list is empty after `bun run dev`** — migrations were applied to a different state directory. Run `bun run db:migrate && bun run db:seed` again, and check that nothing sets `--persist-to` for local development.
+**Signed in but immediately signed out, or the session does not stick** — the API and
+the page must share the host name (`localhost` versus `127.0.0.1`), and
+`FRONTEND_URL` must name the page origin so CORS and the `SameSite=Lax` cookie both
+apply.
 
-**Port already in use** — Vite picks the next free port; for the Playwright suite, free port `8791`.
+**The board list is empty after signing in** — migrations were not applied to the
+database the API opened. Run `go run . migrate` and check `DATABASE_URL`.
 
-**A drag does nothing and the console shows a 409** — the destination changed while you were dragging (a collaborator moved or deleted the list). The snapshot is authoritative; retry the drop.
+**Port already in use** — the API expects `8000` and Vite picks the next free port when
+`5173` is taken; update `VITE_API_URL` and `FRONTEND_URL` if it moves.
 
-**WebSocket stays `offline` behind a proxy** — the upgrade must reach the Worker. Check that the platform forwards `Upgrade` and does not buffer the connection.
+**A drag does nothing and the console shows a `409`** — the destination changed while
+you were dragging (a collaborator moved or deleted the list). The snapshot is
+authoritative; retry the drop.
+
+**WebSocket stays `offline` behind a proxy** — the upgrade must reach the API. Check
+that the platform forwards `Upgrade` and does not buffer the connection.
 
 ## Contributing
 
-- Schema changes: edit `src/db/schema.ts`, run `bun run db:generate`, and commit the generated SQL.
-- New commands: add the variant to `boardCommand` in `src/domain/commands.ts`, handle it in `mutate`, and add its delta to `Change` — the switch in `applyEvent` will fail to compile until the client handles it, which is intentional.
-- Run `bun run check` before pushing. Keep domain logic in `src/domain/` free of Worker and React imports so it stays unit-testable.
+- Schema changes: add a forward-only file under `oracle/agamemnon/database/migrations`
+  and register it; apply with `go run . migrate`.
+- New commands: add the command to the validation and handlers in
+  `oracle/agamemnon/handlers/boards`, give it a grant in `oracle/agamemnon/policies`,
+  and extend `boardCommand` in `src/domain/commands.ts` — the switch in `applyEvent`
+  fails to compile until the client handles the new change.
+- Run `bun run check` in `oracle/odysseus` and `go test ./... && go vet ./...` in
+  `oracle/agamemnon` before pushing. Keep domain logic in `src/domain/` free of React
+  and network imports so it stays unit-testable.

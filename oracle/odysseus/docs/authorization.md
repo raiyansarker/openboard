@@ -1,12 +1,12 @@
-# OpenBoard authorization
+# Open Board authorization
 
-OpenBoard supports three scopes. Organization members work on all boards in their active organization. A guest has a verified account and an accepted grant for one board. Anyone with a current public link can read the published board without signing in. The signed-out homepage runs a separate browser-only example.
+Open Board supports three scopes. Organization members work on all boards in their active organization. A guest has a verified account and an accepted grant for one board. Anyone with a current public link can read the published board without signing in. The signed-out homepage runs a separate browser-only example.
 
 **All members can read and edit boards and delete cards in their organization. Only admins and owners can delete boards and lists.**
 
 Only the membership that posted a comment or reply can delete it, even if another person owns the organization. Older comments without a membership ID cannot be individually deleted. Rejoining with a new membership does not restore authorship. This rule applies to individual comments. Deleting a containing card, list or board still removes its contents. An ordinary workspace board or card URL grants no access. Assignment does not grant access or make a card private.
 
-For a quick comparison in the app, open **Organization settings → Members** or **Invitations** and use **What can each role do?** The help table shows 15 selected actions. This document covers the full board command set and the account, organization and read operations used by OpenBoard.
+For a quick comparison in the app, open **Organization settings → Members** or **Invitations** and use **What can each role do?** The help table shows 15 selected actions. This document covers the full board command set and the account, organization and read operations used by Open Board.
 
 ## Who can do what
 
@@ -34,7 +34,7 @@ Roles belong to a membership. The same person can be an owner in one organizatio
 
 The roster loads every membership page before counting owners. Self-edit and self-removal are blocked by the server. Use **Leave** to leave. Better Auth and the database protect the last owner. A verified owner or admin can invite a member or admin. Only owners can promote an existing member to owner. A manager’s pending invitations are canceled if they leave, are removed or lose their manager role.
 
-[Invitation email](development.md#invitation-email) is optional. A verified recipient can open a pending invitation in OpenBoard, even without email delivery. Pending offers expire after 48 hours. A forwarded link alone cannot accept an invitation.
+[Invitation email](development.md#invitation-email) is optional. A verified recipient can open a pending invitation in Open Board, even without email delivery. Pending offers expire after 48 hours. A forwarded link alone cannot accept an invitation.
 
 ## Sharing one board
 
@@ -78,36 +78,36 @@ Public and guest projections exclude assignment identifiers, the roster, board c
 | `comment.delete`     | Delete only your own comment or reply. The server checks the stored membership ID against the current board membership. No name, role or missing ID confers authorship. Replies become standalone comments |
 | `comment.react`      | Add, replace or remove the acting membership's own reaction                                                                                                                                                |
 
-There is no command to edit a posted comment. Labels, checklists, assignment and completion have no independent grants. Changing completion from **My work** uses `card.update`. Uploads are attached to authorized commands. Copying a link, sorting, filtering and searching loaded data are local UI actions. See [HTTP and WebSocket API](api.md) for payloads and [mutate.ts](../src/db/mutate.ts) for resource checks and effects.
+There is no command to edit a posted comment. Labels, checklists, assignment and completion have no independent grants. Changing completion from **My work** uses `card.update`. Uploads are attached to authorized commands. Copying a link, sorting, filtering and searching loaded data are local UI actions. See [HTTP and WebSocket API](api.md) for payloads and the command handlers in `oracle/agamemnon/handlers/boards` for resource checks and effects.
 
 ## Account, organization and read operations
 
 These paths do not each have a dedicated `can()` action. Their checks live in Better Auth, server queries and resource lookups.
 
-| Operation                                           | Who and where                                                                                                                                                    |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign in, read session, edit name or photo, sign out | Google or GitHub sign-in. Profile changes apply to the signed-in account. See [auth.ts](../src/server/auth.ts) and [profile](../src/routes/settings.profile.tsx) |
-| Create an organization                              | Signed-in users, including users in onboarding. The creator becomes an owner                                                                                     |
-| Review, accept or decline an invitation             | The matching verified account. A pending invitation alone gives no board access. See [invitation route](../src/routes/invitations.$invitationId.tsx)             |
-| List or switch organizations and look up a role     | Current memberships only. An active selection that no longer exists falls back to the earliest remaining membership                                              |
-| Browse another team's board picker                  | A current membership in that team permits board IDs and titles. Opening content requires switching teams                                                         |
-| Follow a workspace link                             | A current member of another team can be offered a switch. The link does not change the session automatically                                                     |
-| Read the roster                                     | Board membership scope includes names, emails and photos. The roster is fetched separately from board snapshots and presence                                     |
-| Notifications                                       | People can read and mark only their own active membership’s notifications. Only the account holder can change their delivery preferences.                        |
-| Review work                                         | My work uses the signed-in membership. Team counts and open assignments are visible to the active team, including work needing reassignment after someone leaves |
-| Read comments, covers and inline photos             | Requires access to the board and matching resource IDs. Cached images and browser revalidation still require a current access check                              |
-| Join presence, receive events or reconnect          | The board room checks the session and membership on connection and rechecks participants when processing writes and presence updates                             |
+| Operation                                           | Who and where                                                                                                                                                                                                                    |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in, read session, edit name or photo, sign out | Google or GitHub sign-in. Profile changes apply to the signed-in account. See [auth-client.ts](../src/client/auth-client.ts) and the auth routes in `oracle/agamemnon/routes/` and [profile](../src/routes/settings.profile.tsx) |
+| Create an organization                              | Signed-in users, including users in onboarding. The creator becomes an owner                                                                                                                                                     |
+| Review, accept or decline an invitation             | The matching verified account. A pending invitation alone gives no board access. See [invitation route](../src/routes/invitations.$invitationId.tsx)                                                                             |
+| List or switch organizations and look up a role     | Current memberships only. An active selection that no longer exists falls back to the earliest remaining membership                                                                                                              |
+| Browse another team's board picker                  | A current membership in that team permits board IDs and titles. Opening content requires switching teams                                                                                                                         |
+| Follow a workspace link                             | A current member of another team can be offered a switch. The link does not change the session automatically                                                                                                                     |
+| Read the roster                                     | Board membership scope includes names, emails and photos. The roster is fetched separately from board snapshots and presence                                                                                                     |
+| Notifications                                       | People can read and mark only their own active membership’s notifications. Only the account holder can change their delivery preferences.                                                                                        |
+| Review work                                         | My work uses the signed-in membership. Team counts and open assignments are visible to the active team, including work needing reassignment after someone leaves                                                                 |
+| Read comments, covers and inline photos             | Requires access to the board and matching resource IDs. Cached images and browser revalidation still require a current access check                                                                                              |
+| Join presence, receive events or reconnect          | The board room checks the session and membership on connection and rechecks participants when processing writes and presence updates                                                                                             |
 
-Workspace server functions include `loginOptions`, `accessState`, `organizationDirectory`, `boardDirectory`, `assignedCards`, `assignmentCounts`, `openAssignments`, `boardRoster`, `pickerBoards` and `boardSnapshot`. The organization directory includes board and member counts. The board directory includes previews. [Invitation functions](../src/server/invitations.ts) and [shared content functions](../src/server/public-board.ts) apply their own scope checks.
+The client reads the workspace through its adapters in `src/client/`: `queries.ts` for the directory, roster, assignments and board snapshot, plus `invitations.ts`, `public-board.ts` and `notifications.ts`. The organization directory includes board and member counts; the board directory includes previews. Agamemnon applies the scope check for each read, so the client never widens one.
 
-For exact queries see [queries.ts](../src/server/queries.ts), [scope.ts](../src/server/scope.ts), [photos.ts](../src/server/photos.ts) and [board-room.ts](../src/server/board-room.ts). The [API](api.md) documents authentication errors and the active-organization precondition.
+The endpoints behind those reads are listed in [api.md](api.md), which also documents authentication errors and the active-organization precondition. The handlers live under `oracle/agamemnon/handlers/boards`.
 
 ## Enforcement and caching
 
-1. [The Worker](../src/server.ts) delegates auth routes to Better Auth. For board APIs it checks the session and membership. [The root route](../src/routes/__root.tsx) handles sign-in and onboarding redirects.
-2. [The shared policy](../src/domain/permissions.ts) imports Better Auth's role grants. Both [the client plugin](../src/client/auth-client.ts) and [server plugin](../src/server/auth.ts) use them. Better Auth checks organization mutations. The roster uses `canManageMember` and `canLeave` for available controls.
-3. [The board API](../src/server/api.ts) checks board creation and scopes existing-board requests. The board room resolves the session's current membership and checks `can(role, command.type)` before writing. The database layer checks the referenced lists, cards, comments and assignees. For comment deletion, the role check alone is insufficient. The server reads the target on the specified card and calls `ownsComment` before the write batch. A denied command creates no revision, replay entry or change broadcast.
-4. The sidebar and top bar use server-rendered navigation data. The server reuses access results within one request. A board refreshes route permissions on reconnect or when the room observes a changed role or membership during activity. Idle views may still show old controls until then. Every write checks current server authorization. See [architecture](architecture.md) for photo caching and replay.
+1. Agamemnon (`oracle/agamemnon/routes/`) serves the auth routes and every `/api` request, resolving the session, the current membership and the active-organization selection. [The root route](../src/routes/__root.tsx) handles sign-in and onboarding redirects.
+2. [The shared policy](../src/domain/permissions.ts) mirrors the role grants for the UI, and [the client plugin](../src/client/auth-client.ts) drives sign-in. The server's grants live in [`oracle/agamemnon/policies`](../../agamemnon/policies), which decides organization mutations as well. The roster uses `canManageMember` and `canLeave` for available controls.
+3. The board command path in `oracle/agamemnon/handlers/boards` checks board creation and scopes existing-board requests. Inside the write transaction it resolves the session's current membership and checks `can(role, command.type)`, then validates the referenced lists, cards, comments and assignees. For comment deletion the role check alone is insufficient: the server reads the target card and calls `ownsComment` before committing. A denied command creates no revision, replay entry or change broadcast.
+4. The sidebar and top bar read their navigation data from the API through the route loaders. A board refreshes its route permissions on reconnect, or when a live frame reports a changed role or membership, so idle views may show old controls until then; every write is checked again by the server. See [architecture](architecture.md) for storage and replay.
 
 ## Future policy decisions
 
@@ -120,7 +120,7 @@ Record approved changes here before changing grants.
 
 ### Checklist for future permission changes
 
-- [ ] Stay on the current branch. Read [AGENTS.md](../AGENTS.md), check the working tree and coordinate overlapping edits. Preserve existing changes.
+- [ ] Stay on the current branch. Read [AGENTS.md](../../../AGENTS.md), check the working tree and coordinate overlapping edits. Preserve existing changes.
 - [ ] Write down the approved actor, target, organization, action and expected result. Identify whether a role check is sufficient or resource data is required.
 - [ ] Update server enforcement and the shared policy together. Keep query scoping and current membership checks. A new command needs an explicit grant entry.
 - [ ] Update every affected UI entry point, including shortcuts, My work and settings. Keep [RoleHelp](../src/components/organization-people.tsx), this inventory and the [user guide](using-openboard.md) consistent.
