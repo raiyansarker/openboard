@@ -44,11 +44,11 @@ func (q rpc) beginWrite(ctx context.Context, g grant, session string) (string, e
 	if err != nil {
 		return "", err
 	}
-	id, err := db.SelectOne[string](ctx, `INSERT INTO mcp_pending(id,session_id,request_hash,tool,card_id,expires_at)
- VALUES(?,?,?,?,nullif(?,''),unixepoch()+12)
+	id, err := db.SelectOne[string](ctx, `INSERT INTO mcp_pending(id,session_id,request_hash,tool,card_id,expires_at,activity_board)
+ VALUES(?,?,?,?,nullif(?,''),unixepoch()+12,?)
  ON CONFLICT(session_id) DO UPDATE SET id=excluded.id,request_hash=excluded.request_hash,
- tool=excluded.tool,card_id=excluded.card_id,expires_at=excluded.expires_at
- WHERE mcp_pending.expires_at<=unixepoch() RETURNING id`, str.ULID(), session, requestHash(q.ID), q.Params.Name, card)
+ activity_board=excluded.activity_board,tool=excluded.tool,card_id=excluded.card_id,expires_at=excluded.expires_at
+ WHERE mcp_pending.expires_at<=unixepoch() RETURNING id`, str.ULID(), session, requestHash(q.ID), q.Params.Name, card, g.BoardID)
 	if db.IsNotFound(err) {
 		return "", web.Errorf(409, "Another write is pending in this session. Review the board before retrying.")
 	}

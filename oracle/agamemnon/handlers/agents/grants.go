@@ -20,6 +20,7 @@ type grant struct {
 	Client       string `json:"client"`
 	Publisher    string `json:"publisher,omitempty"`
 	PublisherKey string `json:"-"`
+	MultiBoard   bool   `json:"-"`
 	BoardID      string `json:"boardId"`
 	Title        string `json:"title"`
 	CanAssign    bool   `json:"-"`
@@ -39,7 +40,10 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.can_comment,g.can_assign,g.expires_at,g.last_used_at,
+	grants, err := db.Select[grant](r, `SELECT g.id,g.client,CASE WHEN g.multi_board THEN '' ELSE g.board_id END AS board_id,
+ CASE WHEN g.multi_board THEN (SELECT group_concat(t.title, ', ' ORDER BY t.title,t.id)
+ FROM mcp_grant_boards gb JOIN boards t ON t.id=gb.board_id AND t.organization_id=m.organization_id WHERE gb.grant_id=g.id)
+ ELSE b.title END AS title,g.scope,g.can_comment,g.can_assign,g.expires_at,g.last_used_at,
  coalesce(c.publisher,'') AS publisher,coalesce(c.publisher_key,'') AS publisher_key
  FROM mcp_grants g JOIN mcp_clients c ON c.id=g.client_id AND c.name=g.client JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
 	if err != nil {
@@ -97,15 +101,25 @@ func Index(r *web.Request) *web.Response {
 	return web.JSON(object{"assignments": pending, "boards": boards, "grants": grants, "serverUrl": server, "changes": changes})
 }
 
+// Cascades remove the selected board IDs before the commit notification.
+func notifyRevocation(r *web.Request, board string) {
+	live := services.From(r).Live
+	if board == "*" {
+		live.Reauthorize()
+		return
+	}
+	live.Notify(board)
+}
+
 func Revoke(r *web.Request) *web.Response {
-	board, err := db.SelectOne[string](r, `DELETE FROM mcp_grants WHERE id=? AND member_id IN (SELECT id FROM memberships WHERE user_id=?) RETURNING board_id`, r.PathValue("grant"), models.CurrentUser(r).ID)
+	board, err := db.SelectOne[string](r, `DELETE FROM mcp_grants WHERE id=? AND member_id IN (SELECT id FROM memberships WHERE user_id=?) RETURNING CASE WHEN multi_board THEN '*' ELSE board_id END`, r.PathValue("grant"), models.CurrentUser(r).ID)
 	if db.IsNotFound(err) {
 		return failure(404, "unknown_grant")
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
-	services.From(r).Live.Notify(board)
+	notifyRevocation(r, board)
 	return web.NoContent()
 }
 
@@ -173,7 +187,7 @@ func Token(r *web.Request) *web.Response {
 		} else {
 			hash := digest(p.Get("refresh_token"))
 			var err error
-			reused, err = db.SelectOne[string](ctx, `DELETE FROM mcp_grants WHERE client_id=? AND id=(SELECT grant_id FROM mcp_used_refresh WHERE hash=?) RETURNING board_id`, p.Get("client_id"), hash)
+			reused, err = db.SelectOne[string](ctx, `DELETE FROM mcp_grants WHERE client_id=? AND id=(SELECT grant_id FROM mcp_used_refresh WHERE hash=?) RETURNING CASE WHEN multi_board THEN '*' ELSE board_id END`, p.Get("client_id"), hash)
 			if !db.IsNotFound(err) {
 				return err
 			}
@@ -192,7 +206,7 @@ func Token(r *web.Request) *web.Response {
 		return err
 	})
 	if reused != "" && err == nil {
-		services.From(r).Live.Notify(reused)
+		notifyRevocation(r, reused)
 		err = errGrant
 	}
 	if db.IsNotFound(err) || err == errGrant {

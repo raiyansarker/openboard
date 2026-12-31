@@ -51,7 +51,7 @@ func assignments(ctx context.Context, r *web.Request, id string) ([]assignment, 
  JOIN mcp_grants g ON g.id=s.grant_id JOIN mcp_clients app ON app.id=g.client_id AND app.name=g.client
  JOIN memberships m ON m.id=g.member_id JOIN users u ON u.id=m.user_id AND u.email=g.email
  JOIN organizations o ON o.id=m.organization_id
- JOIN boards b ON b.id=g.board_id AND b.organization_id=o.id AND b.revision=a.revision
+ JOIN mcp_grant_boards gb ON gb.grant_id=g.id JOIN boards b ON b.id=gb.board_id AND b.organization_id=o.id AND b.revision=a.revision
  JOIN cards c ON c.board_id=b.id AND c.id=a.card_id AND c.version=a.version AND c.assignee_id IS a.previous_id
  JOIN memberships dest ON dest.organization_id=o.id AND dest.id=a.assignee_id
  JOIN users target ON target.id=dest.user_id
@@ -103,8 +103,8 @@ func DecideAssignment(r *web.Request) *web.Response {
  VALUES(?,?,?,?,'assign_card',?)`, a.BoardID, revision, a.MemberID, a.Client, a.CardID); err != nil {
 			return err
 		}
-		if _, err = db.SelectOne[string](ctx, `UPDATE mcp_sessions SET action='coordinating',activity_tool='assign_card',card_id=?,expires_at=unixepoch()+12
- WHERE id=? AND session_until>unixepoch() AND ?>unixepoch() RETURNING id`, a.CardID, a.SessionID, a.ExpiresAt); err != nil {
+		if _, err = db.SelectOne[string](ctx, `UPDATE mcp_sessions SET action='coordinating',activity_tool='assign_card',activity_board=?,card_id=?,expires_at=unixepoch()+12
+ WHERE id=? AND session_until>unixepoch() AND ?>unixepoch() RETURNING id`, a.BoardID, a.CardID, a.SessionID, a.ExpiresAt); err != nil {
 			return err
 		}
 		board = a.BoardID

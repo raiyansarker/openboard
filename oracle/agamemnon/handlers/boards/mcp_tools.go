@@ -37,8 +37,8 @@ func toolObject(fields schema, required ...string) schema {
 	return s
 }
 
-// AgentTools only advertises actions covered by this grant. Tool arguments
-// never include an actor or board selector.
+// AgentTools only advertises actions covered by this grant. The transport
+// adds the board selector for multi-board connections.
 func AgentTools(permissions AgentPermissions) []map[string]any {
 	var tools []schema
 	add := func(name, description string, input schema, read bool) {

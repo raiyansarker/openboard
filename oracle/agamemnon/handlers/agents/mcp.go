@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"strings"
 
@@ -96,10 +97,10 @@ func Call(r *web.Request) *web.Response {
 	var g grant
 	var response *web.Response
 	var updated bool
-	var pending string
+	var pending, previousBoard string
 	handle := func(ctx context.Context) error {
 		var err error
-		g, err = db.SelectOne[grant](ctx, `SELECT g.id,g.client,g.member_id,g.board_id,g.scope,g.can_comment,g.can_assign,
+		g, err = db.SelectOne[grant](ctx, `SELECT g.id,g.client,g.member_id,g.board_id,g.multi_board,g.scope,g.can_comment,g.can_assign,
  coalesce(c.publisher,'') AS publisher,coalesce(c.publisher_key,'') AS publisher_key FROM mcp_grants g
  JOIN mcp_clients c ON c.id=g.client_id AND c.name=g.client
  JOIN memberships m ON m.id=g.member_id JOIN users u ON u.id=m.user_id AND u.email=g.email
@@ -126,10 +127,11 @@ func Call(r *web.Request) *web.Response {
 				return nil
 			}
 			active, err := db.SelectOne[struct {
-				ID       string
-				Protocol string
+				ID            string
+				Protocol      string
+				ActivityBoard string
 			}](ctx, `UPDATE mcp_sessions SET session_until=unixepoch()+3600
-   WHERE grant_id=? AND session_hash=? AND session_until>unixepoch() RETURNING id,coalesce(protocol,'') AS protocol`, g.ID, digest(session))
+   WHERE grant_id=? AND session_hash=? AND session_until>unixepoch() RETURNING id,coalesce(protocol,'') AS protocol,coalesce(activity_board,'') AS activity_board`, g.ID, digest(session))
 			if db.IsNotFound(err) {
 				response = failure(404, "unknown_session")
 				return nil
@@ -142,6 +144,7 @@ func Call(r *web.Request) *web.Response {
 				return nil
 			}
 			sessionID = active.ID
+			previousBoard = active.ActivityBoard
 			if closing {
 				_, err = db.Exec(ctx, "DELETE FROM mcp_sessions WHERE id=?", sessionID)
 				updated = true
@@ -192,18 +195,55 @@ func Call(r *web.Request) *web.Response {
 		case "ping":
 			response = q.result(object{})
 		case "tools/list":
-			response = q.result(object{"tools": boards.AgentTools(permissions)})
+			tools := boards.AgentTools(permissions)
+			if g.MultiBoard {
+				choices, err := db.Select[struct {
+					ID    string `json:"const"`
+					Title string `json:"title"`
+				}](ctx, `SELECT b.id,b.title FROM mcp_grant_boards gb JOIN boards b ON b.id=gb.board_id
+                JOIN memberships m ON m.organization_id=b.organization_id WHERE gb.grant_id=? AND m.id=? ORDER BY b.title,b.id`, g.ID, g.MemberID)
+				if err != nil {
+					return err
+				}
+				for _, tool := range tools {
+					input := tool["inputSchema"].(object)
+					input["properties"].(object)["boardId"] = object{"type": "string", "oneOf": choices}
+					required, _ := input["required"].([]string)
+					input["required"] = append(required, "boardId")
+				}
+			}
+			response = q.result(object{"tools": tools})
 		case "tools/call":
+			// Resolve the original arguments again on the commit pass. Board
+			// handlers only receive the validated target and their usual arguments.
+			call := q
+			if g.MultiBoard {
+				var args map[string]json.RawMessage
+				g.BoardID = ""
+				if jsonv2.Unmarshal(q.Params.Arguments, &args) != nil || json.Unmarshal(args["boardId"], &g.BoardID) != nil || g.BoardID == "" {
+					response = q.fail(-32602, "Choose a boardId from the tool schema.")
+					return nil
+				}
+				if _, err := db.SelectOne[string](ctx, `SELECT b.id FROM mcp_grant_boards gb JOIN boards b ON b.id=gb.board_id
+                JOIN memberships m ON m.organization_id=b.organization_id WHERE gb.grant_id=? AND m.id=? AND b.id=?`, g.ID, g.MemberID, g.BoardID); err != nil {
+					return err
+				}
+				delete(args, "boardId")
+				call.Params.Arguments, err = json.Marshal(args)
+				if err != nil {
+					return err
+				}
+			}
 			if isWrite(q.Params.Name) {
 				if pending == "" {
-					pending, err = q.beginWrite(ctx, g, sessionID)
+					pending, err = call.beginWrite(ctx, g, sessionID)
 					return err
 				}
 				if err := consumeWrite(ctx, sessionID, pending); err != nil {
 					return err
 				}
 			}
-			result, err := boards.RunAgentTool(ctx, g.MemberID, g.BoardID, q.Params.Name, q.Params.Arguments, permissions)
+			result, err := boards.RunAgentTool(ctx, g.MemberID, g.BoardID, q.Params.Name, call.Params.Arguments, permissions)
 			if err != nil {
 				return err
 			}
@@ -224,8 +264,8 @@ func Call(r *web.Request) *web.Response {
 			} else if err != nil {
 				return err
 			}
-			if _, err = db.SelectOne[string](ctx, `UPDATE mcp_sessions SET action=?,card_id=nullif(?,''),activity_tool=?,expires_at=unixepoch()+12
- WHERE id=? AND session_until>unixepoch() RETURNING id`, result.Action, result.CardID, activityTool(q.Params.Name), sessionID); err != nil {
+			if _, err = db.SelectOne[string](ctx, `UPDATE mcp_sessions SET activity_board=?,action=?,card_id=nullif(?,''),activity_tool=?,expires_at=unixepoch()+12
+ WHERE id=? AND session_until>unixepoch() RETURNING id`, g.BoardID, result.Action, result.CardID, activityTool(q.Params.Name), sessionID); err != nil {
 				return err
 			}
 			updated = true
@@ -261,7 +301,11 @@ func Call(r *web.Request) *web.Response {
 		return q.result(object{"isError": true, "content": []object{{"type": "text", "text": msg}}})
 	}
 	if updated {
-		services.From(r).Live.Notify(g.BoardID)
+		live := services.From(r).Live
+		live.Notify(g.BoardID)
+		if previousBoard != "" && previousBoard != g.BoardID {
+			live.Notify(previousBoard)
+		}
 	}
 	return response
 }

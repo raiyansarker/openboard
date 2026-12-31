@@ -81,10 +81,10 @@ func (s liveSession) room(ctx context.Context) (roomState, error) {
         JOIN mcp_clients app ON app.id=g.client_id AND app.name=g.client
         JOIN mcp_sessions a ON a.grant_id=g.id
         LEFT JOIN mcp_pending p ON p.session_id=a.id AND p.expires_at>unixepoch()
-        JOIN boards target ON target.id=g.board_id
+        JOIN boards target ON target.id=coalesce(p.activity_board,a.activity_board,g.board_id)
         JOIN memberships m ON m.id=g.member_id AND m.organization_id=target.organization_id
         JOIN users u ON u.id=m.user_id AND u.email=g.email
-        WHERE g.board_id=? AND g.resource=? AND expiry>unixepoch()
+        WHERE target.id=? AND g.resource=? AND expiry>unixepoch()
         AND ((app.publisher IS NULL AND ?=0) OR EXISTS(
           SELECT 1 FROM json_each(?) WHERE key=app.publisher AND value=app.publisher_key))
         ORDER BY a.id

@@ -134,3 +134,60 @@ func TestMCPTokenRequestErrors(t *testing.T) {
 	form.Set("grant_type", "unknown")
 	agent.Post("/oauth/token", form).AssertStatus(400).AssertSee("unsupported_grant_type")
 }
+
+func TestMCPBoardSelection(t *testing.T) {
+	owner := tests.New(t, laraveltest.Env(map[string]string{"MCP_ORIGIN": mcpOrigin}))
+	signIn(t, owner, "Athena")
+	createTeam(t, owner, "Ithaca")
+	outside := createBoard(t, owner, "blank")
+	team := createTeam(t, owner, "Olympus")
+	first := createBoard(t, owner, "kanban")
+	second := createBoard(t, owner, "kanban")
+	agent := owner.NewBrowser()
+	const callback = "http://127.0.0.1:6274/oauth/callback"
+	id := agent.PostJSON("/oauth/register", payload{"client_name": "Local", "redirect_uris": []string{callback}, "token_endpoint_auth_method": "none"}).AssertStatus(201).JSON[map[string]any]()["client_id"].(string)
+	verifier := strings.Repeat("z", 43)
+	h := sha256.Sum256([]byte(verifier))
+	const scope = "board:read board:write"
+	params := url.Values{"client_id": {id}, "redirect_uri": {callback}, "resource": {mcpOrigin + "/mcp"}, "response_type": {"code"}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(h[:])}, "scope": {scope}}
+	path := "/api/agents/authorize?" + params.Encode()
+	decision := payload{"memberId": team.MemberID, "approve": true, "scope": scope, "boardIds": []string{first.Board.ID, outside.Board.ID}}
+	owner.PostJSON(path, decision).AssertStatus(403)
+	decision["boardIds"] = []string{first.Board.ID, first.Board.ID}
+	owner.PostJSON(path, decision).AssertStatus(400)
+	owner.AssertDatabaseCount("mcp_grants", 0)
+	decision["boardIds"] = []string{first.Board.ID, second.Board.ID}
+	decision["organizationId"] = outside.OrganizationID
+	owner.PostJSON(path, decision).AssertStatus(403)
+	decision["organizationId"] = team.ID
+	createTeam(t, owner, "Delphi")
+	owner.GetJSON(path).AssertOK().AssertSee(first.Board.ID).AssertSee(second.Board.ID)
+	result := owner.PostJSON(path, decision).AssertOK().JSON[map[string]string]()
+	u, err := url.Parse(result["redirect"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"client_id": {id}, "grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {callback}, "resource": {mcpOrigin + "/mcp"}, "code_verifier": {verifier}}
+	token := agent.Post("/oauth/token", form).AssertOK().JSON[map[string]any]()["access_token"].(string)
+	client := agent.WithToken(token)
+	client = client.WithHeader("Mcp-Session-Id", agentSession(t, client))
+	later := createBoard(t, owner, "kanban")
+	client.PostJSON("/mcp", payload{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).AssertOK().AssertSee(first.Board.ID).AssertSee(second.Board.ID).AssertDontSee(later.Board.ID)
+	client.PostJSON("/mcp", agentCall("read_board", payload{})).AssertOK().AssertSee("Choose a boardId")
+	client.PostJSON("/mcp", agentCall("read_board", payload{"boardId": later.Board.ID})).AssertOK().AssertSee("Item unavailable")
+	client.PostJSON("/mcp", agentCall("create_card", payload{"boardId": second.Board.ID, "listId": second.Lists[0].ID, "revision": 0, "title": "Approved"})).AssertOK().AssertSee("Approved")
+	client.PostJSON("/mcp", agentCall("read_board", payload{"boardId": first.Board.ID})).AssertOK().AssertDontSee("Approved")
+	grants := owner.GetJSON("/api/agents").AssertOK().AssertSee("Roadmap, Roadmap").JSON[struct {
+		Grants []struct {
+			ID string `json:"id"`
+		} `json:"grants"`
+	}]()
+	if _, err := db.Exec(owner.Context(), "DELETE FROM boards WHERE id=?", first.Board.ID); err != nil {
+		t.Fatal(err)
+	}
+	read := agentCall("read_board", payload{"boardId": second.Board.ID})
+	client.PostJSON("/mcp", read).AssertOK().AssertSee("Approved")
+	owner.DeleteJSON("/api/agents/" + grants.Grants[0].ID).AssertStatus(204)
+	client.PostJSON("/mcp", read).AssertStatus(401)
+	owner.AssertDatabaseCount("mcp_grant_boards", 0)
+}

@@ -56,7 +56,7 @@ func proposeAssignment(ctx context.Context, b Board, session string, input objec
 	request := str.ULID()
 	expiry, err := db.SelectOne[int64](ctx, `INSERT INTO mcp_assignments(id,session_id,card_id,previous_id,assignee_id,version,revision,expires_at)
  SELECT ?,s.id,c.id,c.assignee_id,?,c.version,b.revision,min(unixepoch()+300,g.access_until,g.expires_at,s.session_until)
- FROM mcp_sessions s JOIN mcp_grants g ON g.id=s.grant_id JOIN boards b ON b.id=g.board_id
+ FROM mcp_sessions s JOIN mcp_grants g ON g.id=s.grant_id JOIN mcp_grant_boards gb ON gb.grant_id=g.id JOIN boards b ON b.id=gb.board_id
  JOIN cards c ON c.board_id=b.id
  WHERE s.id=? AND g.member_id=? AND b.id=? AND g.can_assign=1 AND c.id=? AND c.version=? AND c.completed=0 AND c.archived_at IS NULL
  AND json_array_length(c.assignee_ids)<=1 AND c.assignee_id IS NOT ? AND NOT EXISTS(SELECT 1`+openBlockers+`)

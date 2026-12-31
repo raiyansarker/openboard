@@ -1,4 +1,4 @@
-// Package agents authorizes desktop MCP clients for one board at a time.
+// Package agents authorizes desktop MCP clients for selected boards.
 package agents
 
 import (
@@ -203,7 +203,26 @@ func Preview(r *web.Request) *web.Response {
 	if !ok {
 		return failure(400, "invalid_request")
 	}
-	return web.JSON(a)
+	// Browsing organizations during consent must not change the session's workspace.
+	type choice struct {
+		ID             string `json:"id"`
+		Title          string `json:"title"`
+		OrganizationID string `json:"organizationId"`
+		MemberID       string `json:"memberId"`
+	}
+	boards, err := db.Select[choice](r, `SELECT b.id,b.title,b.organization_id,m.id AS member_id
+ FROM memberships m JOIN boards b ON b.organization_id=m.organization_id
+ WHERE m.user_id=? ORDER BY b.title,b.id`, models.CurrentUser(r).ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if boards == nil {
+		boards = []choice{}
+	}
+	return web.JSON(struct {
+		request
+		Boards []choice `json:"boards"`
+	}{a, boards})
 }
 
 func Authorize(r *web.Request) *web.Response {
@@ -212,10 +231,12 @@ func Authorize(r *web.Request) *web.Response {
 		return failure(400, "invalid_request")
 	}
 	in, err := r.JSON[struct {
-		BoardID  string `json:"boardId"`
-		MemberID string `json:"memberId"`
-		Scope    string `json:"scope"`
-		Approve  bool   `json:"approve"`
+		OrganizationID string   `json:"organizationId"`
+		BoardIDs       []string `json:"boardIds"`
+		BoardID        string   `json:"boardId"`
+		MemberID       string   `json:"memberId"`
+		Scope          string   `json:"scope"`
+		Approve        bool     `json:"approve"`
 	}]()
 	if err != nil {
 		return failure(400, "invalid_request")
@@ -240,6 +261,18 @@ func Authorize(r *web.Request) *web.Response {
 		if permits(in.Scope, writeScope) {
 			baseScope = edit
 		}
+		if in.BoardIDs == nil {
+			in.BoardIDs = []string{in.BoardID}
+		} else if len(in.BoardIDs) == 0 || in.BoardID != "" {
+			return failure(400, "invalid_request")
+		}
+		seen := make(map[string]bool)
+		for _, id := range in.BoardIDs {
+			if seen[id] {
+				return failure(400, "invalid_request")
+			}
+			seen[id] = true
+		}
 		code := secret()
 		user := models.CurrentUser(r)
 		err = db.Transaction(r, func(ctx context.Context) error {
@@ -251,10 +284,26 @@ func Authorize(r *web.Request) *web.Response {
 					return err
 				}
 			}
-			_, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grants(id,member_id,board_id,client_id,client,email,scope,can_comment,can_assign,expires_at,resource,code_hash,challenge,redirect_uri)
- SELECT ?,m.id,b.id,?,?,?,?,?,?,unixepoch()+60,?,?,?,? FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id WHERE b.id=? AND m.id=? AND (SELECT enabled FROM mcp_access WHERE id=1)=1 AND EXISTS (SELECT 1 FROM mcp_clients WHERE id=? AND name=? AND redirect_uri=?) RETURNING id`,
-				str.ULID(), a.id, a.Client, user.Email, baseScope, permits(in.Scope, commentScope), permits(in.Scope, assignScope), a.resource, digest(code), a.challenge, a.Redirect, user.ID, workspace.Active(r), in.BoardID, in.MemberID, a.id, a.Client, a.Redirect)
-			return err
+			// Legacy approvals are bound to the active membership. Organization
+			// links explicitly bind the selected membership and organization.
+			member := workspace.Active(r)
+			if in.OrganizationID != "" {
+				member = in.MemberID
+			}
+			grantID, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grants(multi_board,id,member_id,board_id,client_id,client,email,scope,can_comment,can_assign,expires_at,resource,code_hash,challenge,redirect_uri)
+ SELECT ?,?,m.id,b.id,?,?,?,?,?,?,unixepoch()+60,?,?,?,? FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id WHERE b.id=? AND m.id=? AND (?='' OR m.organization_id=?) AND (SELECT enabled FROM mcp_access WHERE id=1)=1 AND EXISTS (SELECT 1 FROM mcp_clients WHERE id=? AND name=? AND redirect_uri=?) RETURNING id`,
+				len(in.BoardIDs) > 1, str.ULID(), a.id, a.Client, user.Email, baseScope, permits(in.Scope, commentScope), permits(in.Scope, assignScope), a.resource, digest(code), a.challenge, a.Redirect, user.ID, member, in.BoardIDs[0], in.MemberID, in.OrganizationID, in.OrganizationID, a.id, a.Client, a.Redirect)
+			if err != nil {
+				return err
+			}
+			for _, id := range in.BoardIDs[1:] {
+				if _, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grant_boards(grant_id,board_id)
+                SELECT ?,b.id FROM boards b JOIN memberships m ON m.organization_id=b.organization_id
+                WHERE m.id=? AND b.id=? RETURNING board_id`, grantID, in.MemberID, id); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 		if db.IsNotFound(err) {
 			return failure(403, "access_denied")

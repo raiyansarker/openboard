@@ -8,12 +8,16 @@ origins are http://localhost:8000 for the API and http://localhost:5173 for the 
 In **Settings → Connected agents**, copy the server URL into a desktop MCP
 client that supports Streamable HTTP, dynamic registration and OAuth with S256
 PKCE. The default endpoint is `http://localhost:8000/mcp`. Check that you
-started the connection and recognize the local callback. The app name is
+started the connection from an app you trust. The app name is
 provided by the client unless a verified publisher is shown. Check the
-signed-in account and workspace. Select one board, then choose which of
-the requested permissions to allow. Read access is the default. You can
-decline the whole request. Changing workspace or approving a second board
-requires a new authorization.
+signed-in account, choose an organization and select individual boards or all
+current boards. New boards stay private. The same permissions apply to every
+selected board, starting with read access. Disconnecting revokes the whole selection.
+
+For multi-board connections, each tool requires a `boardId`. Choose an ID from
+the tool’s `boardId.oneOf` entries in `tools/list`, which pair each approved
+board’s ID (`const`) with its title. Single-board connections keep their original
+tool inputs.
 
 The URL is a transport endpoint. Opening it in a browser returns 405 because
 this server accepts POST and DELETE. For a quick check, open
@@ -26,11 +30,34 @@ or request a smaller set. The approval form leaves editing, commenting and
 assignment permissions off until you select them. If a permission is missing
 from the form, check which scopes the client requested and reconnect.
 
+## Checking a connection in MCP Inspector
+
+In Inspector 2.21, choose **Streamable HTTP** with the **Legacy (2025-11-25
+handshake)** protocol. Enter the exact URL from Connected agents and connect.
+Approve the board in OpenBoard. In Inspector, open **Tools**, choose
+`read_board` and select **Execute Tool** to confirm the approved board.
+
+If the connection fails, open **Network** and expand the response for the
+failed request. Check the response status and error, including any JSON-RPC
+error in a successful HTTP response. Keep request headers, authorization
+codes, callback URLs, token responses and network exports private.
+
+| What you see                                         | What to check                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| First `POST /mcp` returns 401                        | A client without credentials uses this [challenge](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#discovery) to find OAuth. Look for discovery and approval next.                                                                                                                          |
+| `POST /mcp` returns 401 with `invalid_token`         | Inspector sent an unusable bearer token. It can try a refresh. If that fails, reconnect and approve access again.                                                                                                                                                                                                        |
+| `POST /oauth/token` returns 400                      | Check `error` and `error_description` in the failed response. For `invalid_target`, match the host, port and `/mcp` path exactly. For `invalid_grant`, start a fresh approval. Codes are single-use and expire in 60 seconds. If a stale refresh token keeps failing, use **Clear OAuth** for this server and reconnect. |
+| `POST /mcp` returns 200 with JSON-RPC error `-32602` | Inspect the error message. For a client name mismatch, check the registration and initialization names below. Older builds rejected Inspector's `mcp-inspector` spelling. Restart the updated API and reconnect.                                                                                                         |
+| `GET /mcp` returns 405 after initialization          | Inspector tried to open an optional event stream. OpenBoard uses JSON responses. A successful `tools/list` confirms the session is ready.                                                                                                                                                                                |
+
 ## Publisher verification
 
-Ordinary desktop registrations display **Unverified app name**. Always review
-the local callback, even if the publisher is verified. If supplied, the MCP
+Ordinary desktop registrations display **Unverified app**. Only approve
+requests you initiated, even if the publisher is verified. If supplied, the MCP
 initialization `clientInfo.name` must match the registered `client_name`.
+Unsigned clients may also use the lowercase name with spaces replaced by
+hyphens. For example, `MCP Inspector` can initialize as `mcp-inspector`.
+Activity and history always show the name approved during OAuth.
 
 For managed clients the operator can pin publishers in `MCP_PUBLISHERS` as
 a JSON object mapping publisher names to unpadded base64url Ed25519 public
