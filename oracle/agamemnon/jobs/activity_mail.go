@@ -41,7 +41,8 @@ func (ActivityMail) JobOptions() queue.Options {
 
 // Handle renders and sends the activity email.
 func (j ActivityMail) Handle(ctx context.Context) error {
-	message, ok := services.From(ctx).Mail.Activity(mails.Activity{
+	settings := services.From(ctx).Mail
+	activity, ok := settings.Activity(mails.Activity{
 		To:        j.Email,
 		ActorName: j.ActorName,
 		Kind:      notices.Kind(j.Kind),
@@ -52,6 +53,24 @@ func (j ActivityMail) Handle(ctx context.Context) error {
 	})
 	if !ok {
 		return errors.New("activity mail: this deployment has no Loops design for it")
+	}
+	// An assignment has a design of its own when the deployment published
+	// one, so the email can lead with the card. The activity design covers
+	// every other kind, and any deployment without the card design.
+	var message mail.Mailable = activity
+	design := "activity"
+	if notices.Kind(j.Kind) == notices.Card {
+		if assignment, ready := settings.CardAssignment(mails.CardAssignment{
+			To:        j.Email,
+			ActorName: j.ActorName,
+			BoardID:   j.BoardID,
+			BoardName: j.BoardName,
+			CardTitle: j.Title,
+			CardID:    j.CardID,
+		}); ready {
+			message = assignment
+			design = "card-assignment"
+		}
 	}
 
 	delivery := mail.Use(mailer.Name).To(mail.Addr(j.Email))
@@ -70,7 +89,7 @@ func (j ActivityMail) Handle(ctx context.Context) error {
 		return err
 	}
 	slog.InfoContext(ctx, "activity email sent",
-		"kind", j.Kind, "notice", j.NoticeID, "milliseconds", time.Since(started).Milliseconds())
+		"kind", j.Kind, "design", design, "notice", j.NoticeID, "milliseconds", time.Since(started).Milliseconds())
 
 	return nil
 }

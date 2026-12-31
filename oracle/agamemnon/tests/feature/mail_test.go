@@ -24,18 +24,30 @@ import (
 	"go.laravel.com/str"
 )
 
-// mailing builds a client whose deployment publishes every Loops design, so the
-// email paths run instead of reporting that delivery is unavailable.
-func mailing(t *testing.T) *laraveltest.Client {
+// publishing builds a client whose deployment published the given designs, on
+// top of the four an invitation and a notification need.
+func publishing(t *testing.T, extra map[string]string) *laraveltest.Client {
 	t.Helper()
-
-	return tests.New(t, laraveltest.Env(map[string]string{
+	published := map[string]string{
 		"LOOPS_API_KEY":                    "loops-key",
 		"LOOPS_ORGANIZATION_INVITATION_ID": "organization-invitation",
 		"LOOPS_BOARD_INVITATION_ID":        "board-invitation",
 		"LOOPS_ACTIVITY_ID":                "activity",
 		"LOOPS_ACTIVITY_DIGEST_ID":         "activity-digest",
-	}))
+	}
+	for name, id := range extra {
+		published[name] = id
+	}
+
+	return tests.New(t, laraveltest.Env(published))
+}
+
+// mailing builds a client whose deployment publishes every Loops design, so the
+// email paths run instead of reporting that delivery is unavailable.
+func mailing(t *testing.T) *laraveltest.Client {
+	t.Helper()
+
+	return publishing(t, map[string]string{"LOOPS_CARD_ASSIGNMENT_ID": "card-assignment"})
 }
 
 // design reads the Loops design and variables a mailable sent, so an assertion
@@ -157,6 +169,51 @@ func TestActivityEmailNeedsConsentAndFollowsBoardMutes(t *testing.T) {
 	peer.PatchJSON(preferences+"/board", payload{"boardId": view.Board.ID, "muteAssignments": false, "muteEmails": true}).AssertNoContent()
 	c.PostJSON(path, payload{"type": "comment.create", "cardId": card.ID, "body": comment}).AssertOK()
 	emails.AssertSentTimes[mails.Activity](1)
+}
+
+// TestCardAssignmentUsesItsOwnDesign covers the design an assignment has of its
+// own, and the fallback a deployment without it keeps: the notification still
+// arrives, through the activity design.
+func TestCardAssignmentUsesItsOwnDesign(t *testing.T) {
+	assigned := func(t *testing.T, c *laraveltest.Client) (*mailtest.Fake, string, string) {
+		t.Helper()
+		emails := mailtest.New(c)
+		signIn(t, c, "Athena")
+		team := createTeam(t, c, "Olympus")
+		hector, member := join(t, c, team, "Hector", "member")
+		hector.PatchJSON("/api/notifications/preferences",
+			payload{"key": "assignmentEmail", "enabled": true, "confirmedVersion": 1}).AssertNoContent()
+		view := createBoard(t, c, "kanban")
+		card := c.PostJSON("/api/boards/"+view.Board.ID, payload{
+			"type": "card.create", "listId": view.Lists[0].ID, "title": "Review release notes",
+			"assigneeIds": []string{member.MemberID},
+		}).AssertOK().JSON[frame]().Change.Card
+
+		return emails, view.Board.ID, card.ID
+	}
+
+	emails, board, card := assigned(t, mailing(t))
+	emails.AssertSent(func(m mails.CardAssignment, email *mail.Email) bool {
+		sent := design(t, email)
+
+		return email.HasTo("hector@example.org") &&
+			sent.ID == "card-assignment" &&
+			sent.Variables["cardTitle"] == "Review release notes" &&
+			sent.Variables["boardName"] == "Roadmap" &&
+			sent.Variables["actorName"] == "Athena" &&
+			// The button opens the card, the same view an inbox row opens.
+			sent.Variables["cardUrl"] == "http://localhost/b/"+board+"?card="+card &&
+			sent.Variables["appUrl"] == "http://localhost"
+	})
+	emails.AssertNotSent[mails.Activity]()
+
+	emails, _, _ = assigned(t, publishing(t, nil))
+	emails.AssertSent(func(m mails.Activity, email *mail.Email) bool {
+		sent := design(t, email)
+
+		return sent.ID == "activity" && sent.Variables["action"] == "assigned you to a card"
+	})
+	emails.AssertNotSent[mails.CardAssignment]()
 }
 
 func TestDigestZoneHoldsActivityUntilTheCommandSendsIt(t *testing.T) {

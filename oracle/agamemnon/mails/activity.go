@@ -53,12 +53,52 @@ func (m Activity) variables() map[string]any {
 }
 
 func (m Activity) link() string {
-	target := origin(m.AppURL) + "/b/" + url.PathEscape(m.BoardID)
-	if query := m.Kind.Search(m.CardID); len(query) > 0 {
+	return boardLink(m.AppURL, m.BoardID, m.Kind, m.CardID)
+}
+
+// boardLink opens a board, at a card when the event happened on one, so an
+// inbox row, a notification email and an assignment email point at the same
+// view.
+func boardLink(appURL, boardID string, kind notices.Kind, cardID *string) string {
+	target := origin(appURL) + "/b/" + url.PathEscape(boardID)
+	if query := kind.Search(cardID); len(query) > 0 {
 		return target + "?" + query.Encode()
 	}
 
 	return target
+}
+
+// CardAssignment tells someone a card is theirs. Its Loops design,
+// emails/card-assignment.lmx, names the card rather than repeating the activity
+// layout, so an assignment reads differently from a mention.
+type CardAssignment struct {
+	To         string
+	AppURL     string
+	TemplateID string
+
+	// ActorName is who made the assignment.
+	ActorName string
+	// BoardID and BoardName place the card, and CardTitle and CardID name it.
+	BoardID   string
+	BoardName string
+	CardTitle string
+	CardID    *string
+}
+
+// Build returns the message for an assignment.
+func (m CardAssignment) Build(context.Context) mail.Message {
+	return mail.Message{
+		// Loops renders the subject from the design; this one labels the
+		// application log of a dry run.
+		Subject: display(m.ActorName, "A teammate") + " assigned you to " + display(m.CardTitle, "a card"),
+		Options: template(m.TemplateID, map[string]any{
+			"appUrl":    origin(m.AppURL),
+			"cardUrl":   boardLink(m.AppURL, m.BoardID, notices.Card, m.CardID),
+			"actorName": display(m.ActorName, "A teammate"),
+			"cardTitle": display(m.CardTitle, "A card"),
+			"boardName": display(m.BoardName, "your board"),
+		}),
+	}
 }
 
 // ActivityDigest bundles several activities into the daily summary for someone

@@ -163,6 +163,10 @@ screen reports email as unavailable, creating an invitation reports `disabled`,
 and nothing is queued, so no job spends its retries on a send that cannot
 happen.
 
+A card assignment has a design of its own, `LOOPS_CARD_ASSIGNMENT_ID`, which
+leads with the card and its board. A deployment without that ID still emails
+assignments through the activity design, so the notification is not lost.
+
 Sending names the `loops` mailer explicitly, so `MAIL_MAILER` decides only how
 any other mail leaves the application. `LOOPS_DISABLED=true` pauses sending
 without removing the keys.

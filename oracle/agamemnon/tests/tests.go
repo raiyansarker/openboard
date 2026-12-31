@@ -71,6 +71,7 @@ func environment(database string) laraveltest.Option {
 		"LOOPS_ORGANIZATION_INVITATION_ID": "",
 		"LOOPS_BOARD_INVITATION_ID":        "",
 		"LOOPS_ACTIVITY_ID":                "",
+		"LOOPS_CARD_ASSIGNMENT_ID":         "",
 		"LOOPS_ACTIVITY_DIGEST_ID":         "",
 	})
 }

@@ -40,6 +40,7 @@ type templates struct {
 	organizationInvitation string
 	boardInvitation        string
 	activity               string
+	cardAssignment         string
 	digest                 string
 }
 
@@ -53,6 +54,7 @@ func New(env *config.Env, cfg *config.Config) *Mail {
 			organizationInvitation: strings.TrimSpace(env.String("LOOPS_ORGANIZATION_INVITATION_ID")),
 			boardInvitation:        strings.TrimSpace(env.String("LOOPS_BOARD_INVITATION_ID")),
 			activity:               strings.TrimSpace(env.String("LOOPS_ACTIVITY_ID")),
+			cardAssignment:         strings.TrimSpace(env.String("LOOPS_CARD_ASSIGNMENT_ID")),
 			digest:                 strings.TrimSpace(env.String("LOOPS_ACTIVITY_DIGEST_ID")),
 		},
 	}
@@ -167,6 +169,19 @@ func (m *Mail) Activity(notice mails.Activity) (mails.Activity, bool) {
 	notice.TemplateID = m.templates.activity
 
 	return notice, true
+}
+
+// CardAssignment completes an assignment email, and reports whether this
+// deployment published a design of its own for one. A deployment without it
+// sends assignments through [Mail.Activity], so the notification still arrives.
+func (m *Mail) CardAssignment(assignment mails.CardAssignment) (mails.CardAssignment, bool) {
+	if m == nil || !m.ready(m.templates.cardAssignment) {
+		return assignment, false
+	}
+	assignment.AppURL = m.origin
+	assignment.TemplateID = m.templates.cardAssignment
+
+	return assignment, true
 }
 
 // Digest completes one daily digest, and reports whether the deployment can
