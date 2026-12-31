@@ -64,6 +64,12 @@ func (g grant) permissions() boards.AgentPermissions {
 	return boards.AgentPermissions{Edit: g.Scope == edit, Comment: g.CanComment, Assign: g.CanAssign}
 }
 
+func (g grant) matchesClient(name string) bool {
+	// Public clients such as MCP Inspector use a display name for OAuth and
+	// a lowercase, hyphenated ID for MCP. Signed names must match verbatim.
+	return name == g.Client || (g.Publisher == "" && name == strings.ToLower(strings.ReplaceAll(g.Client, " ", "-")))
+}
+
 func Call(r *web.Request) *web.Response {
 	base := origin(r)
 	if base == "" {
@@ -162,7 +168,7 @@ func Call(r *web.Request) *web.Response {
 		permissions.SessionID = sessionID
 		switch q.Method {
 		case "initialize":
-			if q.Params.ClientInfo != nil && q.Params.ClientInfo.Name != g.Client {
+			if q.Params.ClientInfo != nil && !g.matchesClient(q.Params.ClientInfo.Name) {
 				response = q.fail(-32602, "Client name does not match the approved registration.")
 				return nil
 			}

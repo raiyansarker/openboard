@@ -14,7 +14,7 @@ import (
 
 func TestMCPDelegation(t *testing.T) {
 	const base = "http://localhost:8000"
-	const callback = "http://127.0.0.1:23117/return"
+	const callback = "http://127.0.0.1:6274/oauth/callback"
 	owner := tests.New(t, laraveltest.Env(map[string]string{"MCP_ORIGIN": base}))
 	signIn(t, owner, "Athena")
 	team := createTeam(t, owner, "Olympus")
@@ -29,13 +29,13 @@ func TestMCPDelegation(t *testing.T) {
 	agent.GetJSON(metadata).AssertOK().AssertSee("board:read").AssertSee("board:write").AssertSee("board:comment").AssertSee("board:assign")
 	agent.GetJSON("/.well-known/oauth-authorization-server").AssertOK()
 	agent.PostJSON("/oauth/register", payload{"client_name": "Local", "redirect_uris": []string{"https://example.org/redirect"}}).AssertStatus(400)
-	id := agent.PostJSON("/oauth/register", payload{"client_name": "Local", "redirect_uris": []string{callback}, "token_endpoint_auth_method": "none"}).AssertStatus(201).JSON[map[string]any]()["client_id"].(string)
+	id := agent.PostJSON("/oauth/register", payload{"client_name": "MCP Inspector", "redirect_uris": []string{callback}, "token_endpoint_auth_method": "none"}).AssertStatus(201).JSON[map[string]any]()["client_id"].(string)
 	verifier := strings.Repeat("z", 43)
 	h := sha256.Sum256([]byte(verifier))
 	params := url.Values{"client_id": {id}, "redirect_uri": {callback}, "resource": {base + "/mcp"}, "state": {"opaque"}, "scope": {"board:read"}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(h[:])}, "response_type": {"code"}}
 	path := "/api/agents/authorize?" + params.Encode()
 	owner.GetJSON(path + "&scope=board:write").AssertStatus(400)
-	owner.GetJSON(path).AssertOK()
+	owner.GetJSON(path).AssertOK().AssertSee("MCP Inspector")
 	decision := payload{"approve": true, "memberId": team.MemberID, "boardId": board.Board.ID, "scope": "board:read board:write"}
 	owner.PostJSON(path, decision).AssertStatus(400)
 	decision["scope"] = "board:read board:comment"
@@ -78,8 +78,13 @@ func TestMCPDelegation(t *testing.T) {
 	}
 	peer.DeleteJSON("/api/agents/" + grants.Grants[0].ID).AssertStatus(404)
 	client := agent.WithToken(token.Access)
-	msg := payload{"id": 1, "jsonrpc": "2.0", "method": "initialize", "params": payload{"protocolVersion": "2025-11-25"}}
+	info := payload{"name": "mcp-inspector-other", "version": "2.21.0"}
+	msg := payload{"id": 1, "jsonrpc": "2.0", "method": "initialize", "params": payload{"protocolVersion": "2025-11-25", "clientInfo": info}}
 	client.WithHeader("Origin", "https://other.example").PostJSON("/mcp", msg).AssertStatus(403)
+	client.PostJSON("/mcp", msg).AssertOK().AssertSee("does not match")
+	owner.AssertDatabaseCount("mcp_sessions", 0)
+	// Inspector registers a display name but sends its implementation ID on the wire.
+	info["name"] = "mcp-inspector"
 	key := client.PostJSON("/mcp", msg).AssertOK().AssertSee("OpenBoard").Header.Get("Mcp-Session-Id")
 	if key == "" {
 		t.Fatal("missing transport session")
@@ -91,7 +96,7 @@ func TestMCPDelegation(t *testing.T) {
 	msg["method"] = "tools/call"
 	msg["params"] = payload{"name": "create_card", "arguments": payload{"listId": board.Lists[0].ID, "title": "Delegated", "revision": 0}}
 	client.PostJSON("/mcp", msg).AssertOK().AssertSee("Delegated")
-	count, err := db.SelectOne[int](owner.Context(), "SELECT count(*) FROM mcp_changes WHERE board_id=? AND revision=1 AND member_id=? AND tool='create_card'", board.Board.ID, team.MemberID)
+	count, err := db.SelectOne[int](owner.Context(), "SELECT count(*) FROM mcp_changes WHERE board_id=? AND revision=1 AND member_id=? AND tool='create_card' AND client='MCP Inspector'", board.Board.ID, team.MemberID)
 	if err != nil || count != 1 {
 		t.Fatalf("missing attribution %v", err)
 	}

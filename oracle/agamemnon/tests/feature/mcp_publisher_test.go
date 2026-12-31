@@ -76,7 +76,9 @@ func TestMCPSignedPublisher(t *testing.T) {
 	form := url.Values{"client_id": {id}, "grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {callback}, "resource": {mcpOrigin + "/mcp"}, "code_verifier": {verifier}}
 	tokens := agent.Post("/oauth/token", form).AssertOK().JSON[map[string]any]()
 	a := agent.WithToken(tokens["access_token"].(string))
-	a.PostJSON("/mcp", payload{"id": 1, "method": "initialize", "jsonrpc": "2.0", "params": payload{"clientInfo": payload{"name": "Other"}}}).AssertOK().AssertSee("does not match")
+	for _, name := range []string{"Other", "planner"} {
+		a.PostJSON("/mcp", payload{"id": 1, "method": "initialize", "jsonrpc": "2.0", "params": payload{"clientInfo": payload{"name": name}}}).AssertOK().AssertSee("does not match")
+	}
 	owner.AssertDatabaseCount("mcp_sessions", 0)
 	session := a.WithHeader("Mcp-Session-Id", agentSession(t, a))
 	session.PostJSON("/mcp", agentCall("read_board", payload{})).AssertOK().AssertSee(board.Board.ID)
