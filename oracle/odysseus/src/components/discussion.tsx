@@ -136,10 +136,10 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
               </strong>
               {comment.agent && (
                 <span
-                  className="inline-flex shrink-0 items-center rounded bg-violet-50 px-1 py-0.5 text-violet-950"
+                  className="inline-flex shrink-0 items-center rounded-md bg-violet-100 px-1.5 py-1 text-violet-950 ring-1 ring-violet-200"
                   title="Agent comment"
                 >
-                  <Sparkles size={11} aria-hidden="true" />
+                  <Sparkles size={13} aria-hidden="true" />
                 </span>
               )}
             </span>
