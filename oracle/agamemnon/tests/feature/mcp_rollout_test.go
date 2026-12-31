@@ -69,17 +69,30 @@ func TestMCPAuditAccessAndRetention(t *testing.T) {
 		})).AssertOK().AssertDontSee("isError")
 	}
 	approver.DeleteJSON("/api/agents/" + grant).AssertNoContent()
+	another := createBoard(t, owner, "kanban")
+	second, _ := agentGrant(t, owner, member.MemberID, another.Board.ID)
+	second.WithHeader("Mcp-Session-Id", agentSession(t, second)).PostJSON("/mcp", agentCall("create_card", payload{
+		"listId": another.Lists[0].ID, "revision": 0, "title": "Delegated task on a new board",
+	})).AssertOK().AssertDontSee("isError")
+	// Force a tie down to the second. Revision 1 on a different board was the last change.
+	if _, err := db.Exec(owner.Context(), "UPDATE mcp_changes SET created_at=unixepoch() WHERE member_id=?", member.MemberID); err != nil {
+		t.Fatal(err)
+	}
 	changes := approver.GetJSON("/api/agents").AssertOK().JSON[struct {
 		Changes []struct {
-			Revision int `json:"revision"`
+			BoardID  string `json:"boardId"`
+			Revision int    `json:"revision"`
 		} `json:"changes"`
 	}]().Changes
-	if len(changes) != 20 || changes[0].Revision != 21 || changes[19].Revision != 2 {
+	if len(changes) != 20 || changes[0].BoardID != another.Board.ID || changes[0].Revision != 1 ||
+		changes[1].Revision != 21 || changes[19].Revision != 3 {
 		t.Fatalf("wrong change history after disconnect: %+v", changes)
 	}
 	owner.GetJSON("/api/agents").AssertOK().AssertDontSee("Delegated task")
 	owner.DeleteJSON("/api/organizations/" + team.ID + "/members/" + member.MemberID).AssertNoContent()
 	approver.GetJSON("/api/agents").AssertOK().AssertDontSee("Delegated task")
+	owner.AssertDatabaseCount("mcp_changes", 22)
+	owner.PostJSON("/api/boards/"+another.Board.ID, payload{"type": "board.delete"}).AssertOK()
 	owner.AssertDatabaseCount("mcp_changes", 21)
 	owner.PostJSON("/api/boards/"+b.Board.ID, payload{"type": "board.delete"}).AssertOK()
 	owner.AssertDatabaseCount("mcp_changes", 0)

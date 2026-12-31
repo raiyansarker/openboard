@@ -64,6 +64,8 @@ func Index(r *web.Request) *web.Response {
 	}
 	// Keep the owner's recent edit history available after disconnecting.
 	// Joining the current membership prevents a departed member from reading it.
+	// Timestamps have second precision. Break ties by insertion order because
+	// revisions are only comparable within a single board.
 	type change struct {
 		BoardID   string  `json:"boardId"`
 		Title     string  `json:"title"`
@@ -77,7 +79,7 @@ func Index(r *web.Request) *web.Response {
  FROM mcp_changes c JOIN memberships m ON m.id=c.member_id
  JOIN boards b ON b.id=c.board_id AND b.organization_id=m.organization_id
  LEFT JOIN cards k ON k.board_id=b.id AND k.id=c.card_id
- WHERE m.user_id=? ORDER BY c.created_at DESC,c.revision DESC LIMIT 20`, user.ID)
+ WHERE m.user_id=? ORDER BY c.created_at DESC,c.rowid DESC LIMIT 20`, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
