@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+oracle/agamemnon/storage
+oracle/agamemnon/.env
+oracle/odysseus/.env
+oracle/odysseus/tests/e2e/.auth
+**/*.sqlite
+**/*.sqlite-wal
+**/*.sqlite-shm
+BACKEND-PR-DRAFT.md

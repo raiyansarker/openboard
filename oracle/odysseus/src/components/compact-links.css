@@ -1,0 +1,37 @@
+.compact-link {
+  display: inline-block;
+  max-width: min(100%, 18rem);
+  overflow: hidden;
+  padding: 0 0.45rem;
+  border-radius: 0.45rem;
+  vertical-align: middle;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35rem;
+  background: #f0eff3;
+  color: #36333f;
+  cursor: pointer;
+}
+.compact-link::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 5px;
+  vertical-align: -2px;
+  background: center / contain no-repeat url("./github.svg");
+}
+.compact-link[data-site="YouTube"]::before {
+  width: 16px;
+  background-image: url("./youtube.svg");
+}
+.compact-link[data-site="YouTube"] {
+  background: #fff0ee;
+  color: #a42322;
+}
+.compact-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

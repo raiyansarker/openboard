@@ -1,4 +1,4 @@
-# Coordinating work on OpenBoard
+# Coordinating work on Open Board
 
 Use the coding session's team messages for assignments, decisions and handoffs.
 When agents work in separate sessions, put the same information in the shared
@@ -35,9 +35,14 @@ Remaining risk or blocker and who owns the next step
 
 ## Integration
 
-Use Bun 1.5+ with Node 24. See [development](docs/development.md) for local setup
-and [architecture](docs/architecture.md) for the board write and replay paths.
-Contributors run focused checks. The integrator reviews the combined diff,
-runs `bun run check` and `bun run test:e2e` in sequence, and reports results
-and any limitations. Both commands build into `dist/`. Coordinate before
-starting concurrent builds or tests using the same Worker port and local state.
+Use Bun 1.5+ with Node 24. The client lives in `oracle/odysseus`; see
+[development](oracle/odysseus/docs/development.md) for local setup and
+[architecture](oracle/odysseus/docs/architecture.md) for the board write and
+replay paths, which now run through `oracle/agamemnon`.
+
+Contributors run focused checks. The integrator reviews the combined diff and
+runs, in `oracle/odysseus`, `bun run check` and then `bun run test:e2e`, and
+reports results and any limitations. `check` builds into `dist/`. The UI suite
+needs a running Agamemnon and a captured session — see
+[its notes](oracle/odysseus/tests/e2e/README.md). Coordinate before starting
+concurrent builds or tests that share the API port and its database.

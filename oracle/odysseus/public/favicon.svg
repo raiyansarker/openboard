@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <title>Open Board</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      path { fill: #b294ff }
+      rect { fill: #ff9856 }
+    }
+  </style>
+  <path fill="#7042e3" d="M8 2a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H6.5Q4 6 4 8.5v1Q4 12 6.5 12h1
+    Q10 12 10 9.5V8a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2c0 3.7-2.3 6-6 6H6c-3.7 0-6-2.3-6-6V8c0-3.7 2.3-6 6-6Z"/>
+  <rect x="10.3" y=".3" width="5.4" height="5.4" rx="1.4" fill="#ff7140" transform="rotate(12 13 3)"/>
+</svg>
