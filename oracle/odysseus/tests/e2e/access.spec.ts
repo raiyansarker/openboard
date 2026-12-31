@@ -77,11 +77,16 @@ test('a shared link offers a switch only to a current member of that team', asyn
     await page.getByRole('button', { name: 'Share board' }).click()
     await page.getByRole('link', { name: 'Invite people' }).click()
     await expect(page.getByLabel('Email address')).toBeVisible()
-    await setActive('four')
-    const other = await apiPost(member.request, '/api/boards', { data: { title: 'Cedar only' } })
-    expect(other.ok()).toBe(true)
-    const { board } = await other.json()
+    // Target the other workspace explicitly while both tabs have requests in flight.
+    const cedar = teamId('four')
+    const other = await apiPost(member.request, `/api/organizations/${cedar}/boards`, {
+      data: { title: 'Cedar only' },
+    })
+    expect(other.status()).toBe(201)
+    const { board, organizationId } = await other.json()
     try {
+      expect(organizationId).toBe(cedar)
+      expect((await apiGet(page.request, `/api/boards/${board.id}`)).status()).toBe(404)
       await page.goto(`/b/${board.id}`)
       await expect(page.getByRole('heading', { name: 'Board not found' })).toBeVisible()
       await expect(page.getByText('Cedar', { exact: true })).toHaveCount(0)
