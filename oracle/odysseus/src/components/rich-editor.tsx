@@ -221,54 +221,9 @@ export function RichEditor({
         'bg-white shadow-xs',
       )}
     >
-      <div className="relative">
-        {empty && (
-          <span className="pointer-events-none absolute top-2.5 left-3 text-sm/5.5 text-muted">
-            {placeholder}
-          </span>
-        )}
-        {picker.menu}
-        <EditorContent
-          onKeyDownCapture={picker.keyDown}
-          editor={editor}
-          onPasteCapture={(event) => {
-            if (!editor || !event.clipboardData.files.length) return
-            event.preventDefault()
-            event.stopPropagation()
-            void photos.insert(editor, Array.from(event.clipboardData.files))
-          }}
-          onDragOverCapture={(event) => {
-            if (!event.dataTransfer.types.includes('Files')) return
-            event.preventDefault()
-            setDragging(true)
-          }}
-          onDragLeave={(event) => {
-            if (
-              event.relatedTarget instanceof Node &&
-              event.currentTarget.contains(event.relatedTarget)
-            )
-              return
-            setDragging(false)
-          }}
-          onDropCapture={(event) => {
-            setDragging(false)
-            if (!editor || !event.dataTransfer.files.length) return
-            event.preventDefault()
-            event.stopPropagation()
-            const drop = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })
-            if (drop) editor.commands.setTextSelection(drop.pos)
-            void photos.insert(editor, Array.from(event.dataTransfer.files))
-          }}
-        />
-        {dragging && (
-          <div className="pointer-events-none absolute inset-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-accent bg-violet-50/90 text-[13px] font-semibold text-accent">
-            <ImagePlus size={17} /> Drop photos here
-          </div>
-        )}
-      </div>
       <div
         className={twMerge(
-          'flex flex-wrap items-center gap-0.5 border-t border-line/60 p-1.5',
+          'flex flex-wrap items-center gap-0.5 border-b border-line/60 p-1.5',
           actions ? 'bg-white' : 'bg-soft/60',
         )}
       >
@@ -356,6 +311,51 @@ export function RichEditor({
           />
         </label>
         {actions}
+      </div>
+      <div className="relative">
+        {empty && (
+          <span className="pointer-events-none absolute top-2.5 left-3 text-sm/5.5 text-muted">
+            {placeholder}
+          </span>
+        )}
+        {picker.menu}
+        <EditorContent
+          onKeyDownCapture={picker.keyDown}
+          editor={editor}
+          onPasteCapture={(event) => {
+            if (!editor || !event.clipboardData.files.length) return
+            event.preventDefault()
+            event.stopPropagation()
+            void photos.insert(editor, Array.from(event.clipboardData.files))
+          }}
+          onDragOverCapture={(event) => {
+            if (!event.dataTransfer.types.includes('Files')) return
+            event.preventDefault()
+            setDragging(true)
+          }}
+          onDragLeave={(event) => {
+            if (
+              event.relatedTarget instanceof Node &&
+              event.currentTarget.contains(event.relatedTarget)
+            )
+              return
+            setDragging(false)
+          }}
+          onDropCapture={(event) => {
+            setDragging(false)
+            if (!editor || !event.dataTransfer.files.length) return
+            event.preventDefault()
+            event.stopPropagation()
+            const drop = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })
+            if (drop) editor.commands.setTextSelection(drop.pos)
+            void photos.insert(editor, Array.from(event.dataTransfer.files))
+          }}
+        />
+        {dragging && (
+          <div className="pointer-events-none absolute inset-1 flex items-center justify-center gap-2 rounded-lg border border-dashed border-accent bg-violet-50/90 text-[13px] font-semibold text-accent">
+            <ImagePlus size={17} /> Drop photos here
+          </div>
+        )}
       </div>
       {photos.preparing && (
         <p role="status" className="px-3 pb-2 text-xs text-muted">

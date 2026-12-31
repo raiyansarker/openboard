@@ -71,23 +71,22 @@ function CommentForm({
         label={parentId ? 'Reply' : 'Comment'}
         placeholder={parentId ? 'Write a reply…' : 'Write a comment…'}
         actions={
-          <div className="ml-auto flex min-h-8 flex-wrap items-center justify-end gap-2 pl-1">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
             {parentId && (
-              <Button
-                variant="text"
-                className="min-h-8 px-2 py-1 text-xs text-muted"
-                onClick={onDone}
-              >
+              <Button variant="text" className="min-h-7 px-2 text-xs text-muted" onClick={onDone}>
                 Cancel
               </Button>
             )}
             <Button
-              className="min-h-8 rounded-lg px-3 py-1 text-xs"
+              variant="icon"
+              className="size-7 rounded-md text-accent enabled:hover:bg-accent/10 disabled:opacity-40"
               disabled={busy || photos.preparing || empty}
               type="submit"
+              title={parentId ? 'Reply' : 'Post'}
+              aria-label={parentId ? 'Reply' : 'Post'}
               aria-keyshortcuts="Meta+Enter Control+Enter"
             >
-              <Send size={14} /> {parentId ? 'Reply' : 'Post'}
+              <Send size={15} />
             </Button>
           </div>
         }
