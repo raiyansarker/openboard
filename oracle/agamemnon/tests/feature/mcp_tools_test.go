@@ -3,6 +3,7 @@ package feature_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"app/handlers/boards"
@@ -55,7 +56,10 @@ func TestMCPBoardTools(t *testing.T) {
 	call(peer.MemberID, "read_board", payload{"boardId": foreign.Board.ID}, false, false)
 	call(peer.MemberID, "create_card", payload{"listId": foreign.Lists[0].ID, "title": "Wrong", "revision": 0}, true, false)
 	call(peer.MemberID, "create_card", payload{"listId": view.Lists[0].ID, "title": "Wrong", "revision": 0, "type": "board.delete"}, true, false)
-	args := payload{"listId": view.Lists[0].ID, "title": "Launch", "revision": 0}
+	for _, invalid := range []any{nil, payload{"type": "doc"}, strings.Repeat("a", 8001)} {
+		call(peer.MemberID, "create_card", payload{"listId": view.Lists[0].ID, "title": "Invalid", "description": invalid, "revision": 0}, true, false)
+	}
+	args := payload{"listId": view.Lists[0].ID, "title": "Launch", "description": "First draft", "revision": 0}
 	call(peer.MemberID, "create_card", args, false, false)
 	created := call(peer.MemberID, "create_card", args, true, true)
 	if created.Action != "editing" || !routing.ULID(created.CardID) {
@@ -63,6 +67,7 @@ func TestMCPBoardTools(t *testing.T) {
 	}
 	call(peer.MemberID, "create_card", args, true, false)
 	id := created.CardID
+	client.AssertDatabaseHas("cards", db.Values{"id": id, "description": "First draft", "version": 1})
 	call(peer.MemberID, "delete_card", payload{"id": id}, true, false)
 	call(peer.MemberID, "update_card", payload{"id": id, "version": 1, "assigneeId": team.MemberID}, true, false)
 	call(peer.MemberID, "update_card", payload{"id": id, "version": 1, "checklist": []any{nil}}, true, false)

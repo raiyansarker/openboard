@@ -79,10 +79,11 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 		}
 	}
 	previous := card
-	if !creating {
-		if err := cmd.Fields.description(ctx, board.OrganizationID, &card); err != nil {
-			return Card{}, err
-		}
+	if raw, ok := cmd.Fields["description"]; creating && ok && raw.Kind() != '"' {
+		return Card{}, web.Errorf(400, "Use plain text when creating a card.")
+	}
+	if err := cmd.Fields.description(ctx, board.OrganizationID, &card); err != nil {
+		return Card{}, err
 	}
 	completed := card.Completed
 	if err := cmd.Fields.applyTo(&card, creating); err != nil {
@@ -101,9 +102,9 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 		if err != nil {
 			return Card{}, err
 		}
-		saved, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,position,labels,cover,photo_cover,due_date,assignee_id)
-            SELECT ?,board_id,id,?,?,?,?,?,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`,
-			str.ULID(), card.Title, key, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, board.ID, card.ListID)
+		saved, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,description,position,labels,cover,photo_cover,due_date,assignee_id)
+            SELECT ?,board_id,id,?,?,?,?,?,?,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`,
+			str.ULID(), card.Title, card.Description, key, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, board.ID, card.ListID)
 		if err != nil {
 			return Card{}, err
 		}

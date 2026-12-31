@@ -84,14 +84,15 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 	item := toolObject(schema{"id": id, "text": text, "done": flag}, "text", "done")
 	checklist := schema{"type": "array", "maxItems": 50, "items": item}
 	due := schema{"type": []string{"string", "null"}, "format": "date"}
-	add("create_card", "Create a card in a list using the current board revision. Review the board before retrying.",
+	description := schema{"type": "string", "maxLength": 8000}
+	add("create_card", "Create a card with an optional plain-text description at the current board revision. Review the board before retrying.",
 		toolObject(schema{
-			"listId": id, "title": text, "revision": nonnegative, "labels": labels, "dueDate": due,
+			"listId": id, "title": text, "description": description, "revision": nonnegative, "labels": labels, "dueDate": due,
 		}, "listId", "title", "revision"), false)
 	add("update_card", "Patch a card at its current version. Labels and checklists replace entire arrays. "+
 		"Preserve checklist IDs and omit them for new items. Plain text replaces the entire description, except descriptions with photos.",
 		toolObject(schema{
-			"id": id, "version": version, "title": text, "description": schema{"type": "string", "maxLength": 8000},
+			"id": id, "version": version, "title": text, "description": description,
 			"labels": labels, "completed": flag, "dueDate": due, "checklist": checklist,
 		}, "id", "version"), false)
 	add("move_card", "Move a card using the current board revision. Omit beforeId to append.",
@@ -302,8 +303,8 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 		if !cmd.parse(input) {
 			return command{}, invalid
 		}
-		for k := range cmd.Fields {
-			if k != "labels" && k != "dueDate" {
+		for k, data := range cmd.Fields {
+			if k != "labels" && k != "dueDate" && !(k == "description" && data.Kind() == '"') {
 				return command{}, invalid
 			}
 		}

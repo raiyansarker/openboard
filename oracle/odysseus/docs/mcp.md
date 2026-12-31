@@ -56,7 +56,9 @@ request and does not attest to the installed binary.
   in titles or descriptions.
 - Request `board:read board:write` to offer edits. The user can still grant
   read-only access. `create_card` and `move_card` require the current board
-  revision. `update_card` and `claim_card` require the current card version.
+  revision. A new card can include `title`, plain-text `description`, `labels`
+  and `dueDate` in one change. `update_card` and `claim_card` require the
+  current card version.
   A claim assigns open, unclaimed work to the approving member. Review conflicts
   before retrying. There are no tools to delete, share or manage users.
 - Add `board:assign` to read and write access to offer assignment proposals.

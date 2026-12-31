@@ -163,13 +163,16 @@ for (const write of [false, true]) {
       expect((await call('read_board', {}, second)).status()).toBe(404)
       const create = await call('create_card', {
         title: 'Agent draft',
+        description: 'Check the launch date.',
         listId: initial.lists[0]!.id,
         revision: initial.board.revision,
       })
       const result = (await create.json()).result
       if (write) {
         await expect(observer).toContainText('created “Agent draft”')
-        const { card } = JSON.parse(result.content[0].text)
+        const { card, revision } = JSON.parse(result.content[0].text)
+        expect(card).toMatchObject({ description: 'Check the launch date.', version: 1 })
+        expect(revision).toBe(initial.board.revision + 1)
         const claim = await call('claim_card', { id: card.id, version: card.version })
         expect((await claim.json()).result.isError).toBeFalsy()
         await expect(activity).toContainText('claimed “Agent draft”')
