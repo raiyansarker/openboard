@@ -17,6 +17,7 @@ async function connect(
     data: { jsonrpc: '2.0', id: 0, method: 'initialize' },
   })
   expect(challenge.status()).toBe(401)
+  expect(await challenge.text()).toBe('')
   const metadataURL = apiURL + '/.well-known/oauth-protected-resource/mcp'
   expect(challenge.headers()['www-authenticate']).toBe(`Bearer resource_metadata="${metadataURL}"`)
   const metadata = await (await agent.get(metadataURL)).json()
@@ -86,7 +87,7 @@ async function connect(
     Accept: 'application/json, text/event-stream',
     Authorization: 'Bearer ' + credentials.access_token,
   }
-  const initialize = async () => {
+  const initialize = async (implementation = clientName) => {
     const init = await agent.post('/mcp', {
       headers,
       data: {
@@ -96,11 +97,12 @@ async function connect(
         params: {
           protocolVersion: '2025-11-25',
           capabilities: {},
-          clientInfo: { name: clientName, version: '1' },
+          clientInfo: { name: implementation, version: '1' },
         },
       },
     })
     expect(init.status()).toBe(200)
+    expect(await init.json()).toMatchObject({ result: { serverInfo: { name: 'OpenBoard' } } })
     const session = init.headers()['mcp-session-id']
     if (!session) throw new Error('No MCP session returned')
     const active = { ...headers, 'Mcp-Session-Id': session }
@@ -164,7 +166,9 @@ for (const write of [false, true]) {
       await expect(observer).toContainText('Test assistant is viewing this board for ')
       await expect(observer).not.toContainText('for you')
 
-      const second = await initialize()
+      // Inspector sends a machine name here. Both sessions should still
+      // display the OAuth name that the member approved.
+      const second = await initialize('test-assistant')
       expect((await call('read_board', {}, second)).status()).toBe(200)
       await expect(observer.getByText('Test assistant', { exact: true })).toHaveCount(2)
       await expect(avatars).toHaveCount(2)

@@ -15,10 +15,10 @@ import (
 
 var errGrant = errors.New("invalid agent grant")
 
-func challenge(base string) *web.Response {
+func challenge(base string) string {
 	// A fixed scope here overrides discovery in MCP clients. The consent
 	// form starts read-only even when the client requests every scope.
-	return failure(401, "invalid_token").WithHeader("WWW-Authenticate", `Bearer resource_metadata="`+base+`/.well-known/oauth-protected-resource/mcp"`)
+	return `Bearer resource_metadata="` + base + `/.well-known/oauth-protected-resource/mcp"`
 }
 
 // Streamable HTTP uses JSON responses only, with no SSE stream.
@@ -80,7 +80,8 @@ func Call(r *web.Request) *web.Response {
 	}
 	parts := strings.Fields(r.Header.Get("Authorization"))
 	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return challenge(base)
+		// The first request discovers OAuth. No token has failed validation yet.
+		return web.NoContent().WithStatus(401).WithHeader("WWW-Authenticate", challenge(base))
 	}
 	if v := r.Header.Get("MCP-Protocol-Version"); v != "" && !supported(v) {
 		return failure(400, "unsupported_protocol_version")
@@ -247,7 +248,7 @@ func Call(r *web.Request) *web.Response {
 		}
 	}
 	if err == errGrant {
-		return challenge(base)
+		return failure(401, "invalid_token").WithHeader("WWW-Authenticate", challenge(base)+`, error="invalid_token"`)
 	}
 	if err != nil {
 		msg := "Item unavailable."

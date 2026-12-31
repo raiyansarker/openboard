@@ -114,6 +114,12 @@ const grantedScope = `scope || CASE WHEN can_comment=1 THEN ' board:comment' ELS
 
 var verifier = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
+// Describe how to retry without echoing credentials or revealing which
+// client, code, member or token matched a stored grant.
+func tokenError(code, description string) *web.Response {
+	return web.JSON(object{"error": code, "error_description": description}).WithStatus(400)
+}
+
 // Both redemption and rotation replace credentials atomically. A spent
 // refresh token invalidates its family even if the caller lacks the new one.
 func Token(r *web.Request) *web.Response {
@@ -123,24 +129,28 @@ func Token(r *web.Request) *web.Response {
 		return failure(404, "disabled")
 	}
 	if media != "application/x-www-form-urlencoded" {
-		return failure(400, "invalid_request")
+		return tokenError("invalid_request", "Use application/x-www-form-urlencoded for the token request.")
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16385))
 	if err != nil || len(body) > 16384 {
-		return failure(400, "invalid_request")
+		return tokenError("invalid_request", "Send a complete form of at most 16384 bytes.")
 	}
 	p, err := url.ParseQuery(string(body))
 	if err != nil {
-		return failure(400, "invalid_request")
+		return tokenError("invalid_request", "Check the form encoding.")
 	}
 	for _, v := range p {
 		if len(v) != 1 {
-			return failure(400, "invalid_request")
+			return tokenError("invalid_request", "Send each form parameter only once.")
 		}
 	}
 	resource := base + "/mcp"
 	if p.Get("resource") != resource {
-		return failure(400, "invalid_target")
+		return tokenError("invalid_target", "Use the exact server URL from Connected agents, including /mcp, as the resource.")
+	}
+	grantType := p.Get("grant_type")
+	if grantType != "authorization_code" && grantType != "refresh_token" {
+		return tokenError("unsupported_grant_type", "Use authorization_code or refresh_token.")
 	}
 	access, refresh := secret(), secret()
 	var scope, reused string
@@ -154,14 +164,13 @@ func Token(r *web.Request) *web.Response {
 		}
 		var condition string
 		args := []any{digest(access), digest(refresh), p.Get("client_id"), resource, client.Name}
-		switch p.Get("grant_type") {
-		case "authorization_code":
+		if grantType == "authorization_code" {
 			if !verifier.MatchString(p.Get("code_verifier")) {
 				return errGrant
 			}
 			condition = "code_hash=? AND challenge=? AND redirect_uri=?"
 			args = append(args, digest(p.Get("code")), digest(p.Get("code_verifier")), p.Get("redirect_uri"))
-		case "refresh_token":
+		} else {
 			hash := digest(p.Get("refresh_token"))
 			var err error
 			reused, err = db.SelectOne[string](ctx, `DELETE FROM mcp_grants WHERE client_id=? AND id=(SELECT grant_id FROM mcp_used_refresh WHERE hash=?) RETURNING board_id`, p.Get("client_id"), hash)
@@ -173,8 +182,6 @@ func Token(r *web.Request) *web.Response {
 			if _, err = db.Exec(ctx, `INSERT INTO mcp_used_refresh(hash,grant_id) SELECT refresh_hash,id FROM mcp_grants WHERE refresh_hash=?`, hash); err != nil {
 				return err
 			}
-		default:
-			return errGrant
 		}
 		scope, err = db.SelectOne[string](ctx, `UPDATE mcp_grants SET code_hash=NULL,challenge=NULL,redirect_uri=NULL,
  access_hash=?,access_until=unixepoch()+900,refresh_hash=?,expires_at=unixepoch()+2592000
@@ -186,10 +193,13 @@ func Token(r *web.Request) *web.Response {
 	})
 	if reused != "" && err == nil {
 		services.From(r).Live.Notify(reused)
-		return failure(400, "invalid_grant")
+		err = errGrant
 	}
 	if db.IsNotFound(err) || err == errGrant {
-		return failure(400, "invalid_grant")
+		if grantType == "refresh_token" {
+			return tokenError("invalid_grant", "The refresh token could not renew this connection. Use the original scope or reconnect for a new approval.")
+		}
+		return tokenError("invalid_grant", "Start a new approval. Redeem the code once within 60 seconds using the same client, redirect URI and PKCE verifier.")
 	}
 	if err != nil {
 		return web.Fail(err)

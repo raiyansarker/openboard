@@ -22,7 +22,7 @@ func TestMCPDelegation(t *testing.T) {
 	board := createBoard(t, owner, "kanban")
 	agent := owner.NewBrowser()
 	const metadata = "/.well-known/oauth-protected-resource/mcp"
-	challenge := owner.PostJSON("/mcp", payload{}).AssertStatus(401).Header.Get("WWW-Authenticate")
+	challenge := owner.PostJSON("/mcp", payload{}).AssertStatus(401).AssertDontSee("invalid_token").Header.Get("WWW-Authenticate")
 	if challenge != `Bearer resource_metadata="`+base+metadata+`"` {
 		t.Fatalf("expected a resource challenge without a scope override, got %q", challenge)
 	}
@@ -56,7 +56,8 @@ func TestMCPDelegation(t *testing.T) {
 		t.Fatal("missing authorization code or state")
 	}
 	form := url.Values{"client_id": {id}, "grant_type": {"authorization_code"}, "code": {u.Query().Get("code")}, "redirect_uri": {callback}, "resource": {base + "/mcp"}, "code_verifier": {strings.Repeat("a", 43)}}
-	agent.Post("/oauth/token", form).AssertStatus(400)
+	agent.Post("/oauth/token", form).AssertStatus(400).AssertSee("invalid_grant").AssertSee("PKCE").
+		AssertDontSee(form.Get("code_verifier")).AssertDontSee(form.Get("code"))
 	form.Set("code_verifier", verifier)
 	type tokens struct {
 		Scope   string `json:"scope"`
@@ -67,7 +68,7 @@ func TestMCPDelegation(t *testing.T) {
 	if token.Scope != decision["scope"] {
 		t.Fatal("missing authorized scope")
 	}
-	agent.Post("/oauth/token", form).AssertStatus(400)
+	agent.Post("/oauth/token", form).AssertStatus(400).AssertSee("60 seconds")
 	grants := owner.GetJSON("/api/agents").AssertOK().JSON[struct {
 		Grants []struct {
 			ID string `json:"id"`
@@ -105,15 +106,31 @@ func TestMCPDelegation(t *testing.T) {
 	agent.Post("/oauth/token", refresh).AssertStatus(400)
 	refresh.Set("scope", "board:write board:comment board:read")
 	fresh := agent.Post("/oauth/token", refresh).AssertOK().JSON[tokens]()
-	client.PostJSON("/mcp", msg).AssertStatus(401)
+	client.PostJSON("/mcp", msg).AssertStatus(401).AssertSee("invalid_token").
+		AssertHeader("WWW-Authenticate", challenge+`, error="invalid_token"`).AssertDontSee(token.Access)
 	if fresh.Scope != token.Scope {
 		t.Fatal("refresh changed permissions")
 	}
 	newer := agent.WithToken(fresh.Access).WithHeader("Mcp-Session-Id", key)
 	msg["method"] = "ping"
 	newer.PostJSON("/mcp", msg).AssertOK()
-	agent.Post("/oauth/token", refresh).AssertStatus(400)
+	agent.Post("/oauth/token", refresh).AssertStatus(400).AssertSee("invalid_grant").
+		AssertSee("refresh token").AssertDontSee(token.Refresh).AssertDontSee(fresh.Refresh)
 	newer.PostJSON("/mcp", msg).AssertStatus(401)
 	owner.GetJSON("/api/agents").AssertOK().AssertSee("Delegated")
 	peer.GetJSON("/api/agents").AssertOK().AssertDontSee("Delegated")
+}
+
+func TestMCPTokenRequestErrors(t *testing.T) {
+	agent := tests.New(t, laraveltest.Env(map[string]string{"MCP_ORIGIN": mcpOrigin}))
+	agent.PostJSON("/oauth/token", payload{}).AssertStatus(400).AssertSee("invalid_request").AssertSee("application/x-www-form-urlencoded")
+	form := url.Values{"grant_type": {"refresh_token"}, "resource": {"http://localhost:8000/wrong-path"}}
+	agent.Post("/oauth/token", form).AssertStatus(400).AssertSee("invalid_target").
+		AssertSee("error_description").AssertSee("Connected agents").AssertDontSee("wrong-path")
+	form.Set("resource", mcpOrigin+"/mcp")
+	form.Add("resource", mcpOrigin+"/mcp")
+	agent.Post("/oauth/token", form).AssertStatus(400).AssertSee("invalid_request").AssertSee("once")
+	form.Set("resource", mcpOrigin+"/mcp")
+	form.Set("grant_type", "unknown")
+	agent.Post("/oauth/token", form).AssertStatus(400).AssertSee("unsupported_grant_type")
 }
