@@ -79,7 +79,7 @@ function CommentForm({
             )}
             <Button
               variant="icon"
-              className="size-7 rounded-md text-accent enabled:hover:bg-accent/10 disabled:opacity-40"
+              className="size-7 rounded-md bg-accent text-white shadow-xs enabled:hover:bg-accent/90 enabled:hover:text-white disabled:opacity-40"
               disabled={busy || photos.preparing || empty}
               type="submit"
               title={parentId ? 'Reply' : 'Post'}
@@ -126,16 +126,16 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
       />
       <div className="min-w-0 flex-1">
         <header className="group flex items-start gap-2">
-          <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <strong
-              className="block truncate text-sm font-semibold leading-5"
+              className="min-w-0 max-w-full truncate text-sm font-semibold leading-5"
               title={comment.author}
             >
               {comment.author}
             </strong>
             {comment.agent && (
               <span
-                className="inline-flex items-center rounded bg-violet-50 px-1 py-0.5 text-violet-950"
+                className="inline-flex shrink-0 items-center rounded bg-violet-50 px-1 py-0.5 text-violet-950"
                 title="Agent comment"
               >
                 <Sparkles size={11} aria-hidden="true" />
@@ -143,7 +143,7 @@ function Comment({ comment, replies = [] }: { comment: CardComment; replies?: Ca
             )}
             <time
               dateTime={new Date(comment.createdAt).toISOString()}
-              className="block text-[11px] leading-4 text-muted sm:text-xs"
+              className="text-[11px] leading-4 text-muted sm:text-xs"
             >
               {timestamp.format(comment.createdAt)}
             </time>
