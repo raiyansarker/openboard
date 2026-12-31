@@ -16,7 +16,9 @@ import (
 var errGrant = errors.New("invalid agent grant")
 
 func challenge(base string) *web.Response {
-	return failure(401, "invalid_token").WithHeader("WWW-Authenticate", `Bearer resource_metadata="`+base+`/.well-known/oauth-protected-resource/mcp", scope="board:read"`)
+	// A fixed scope here overrides discovery in MCP clients. The consent
+	// form starts read-only even when the client requests every scope.
+	return failure(401, "invalid_token").WithHeader("WWW-Authenticate", `Bearer resource_metadata="`+base+`/.well-known/oauth-protected-resource/mcp"`)
 }
 
 // Streamable HTTP uses JSON responses only, with no SSE stream.

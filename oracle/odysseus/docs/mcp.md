@@ -20,6 +20,12 @@ this server accepts POST and DELETE. For a quick check, open
 `http://localhost:8000/.well-known/oauth-protected-resource/mcp` and confirm
 that `resource` matches the URL in settings. Do not paste tokens in a URL.
 
+The first unauthenticated request points clients to this metadata. Clients
+can [discover the available scopes](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-selection-strategy)
+or request a smaller set. The approval form leaves editing, commenting and
+assignment permissions off until you select them. If a permission is missing
+from the form, check which scopes the client requested and reconnect.
+
 ## Publisher verification
 
 Ordinary desktop registrations display **Unverified app name**. Always review

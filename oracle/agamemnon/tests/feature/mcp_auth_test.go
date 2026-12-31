@@ -21,9 +21,13 @@ func TestMCPDelegation(t *testing.T) {
 	peer, _ := join(t, owner, team, "Hera", "member")
 	board := createBoard(t, owner, "kanban")
 	agent := owner.NewBrowser()
-	agent.GetJSON("/.well-known/oauth-protected-resource/mcp").AssertOK()
+	const metadata = "/.well-known/oauth-protected-resource/mcp"
+	challenge := owner.PostJSON("/mcp", payload{}).AssertStatus(401).Header.Get("WWW-Authenticate")
+	if challenge != `Bearer resource_metadata="`+base+metadata+`"` {
+		t.Fatalf("expected a resource challenge without a scope override, got %q", challenge)
+	}
+	agent.GetJSON(metadata).AssertOK().AssertSee("board:read").AssertSee("board:write").AssertSee("board:comment").AssertSee("board:assign")
 	agent.GetJSON("/.well-known/oauth-authorization-server").AssertOK()
-	owner.PostJSON("/mcp", payload{}).AssertStatus(401)
 	agent.PostJSON("/oauth/register", payload{"client_name": "Local", "redirect_uris": []string{"https://example.org/redirect"}}).AssertStatus(400)
 	id := agent.PostJSON("/oauth/register", payload{"client_name": "Local", "redirect_uris": []string{callback}, "token_endpoint_auth_method": "none"}).AssertStatus(201).JSON[map[string]any]()["client_id"].(string)
 	verifier := strings.Repeat("z", 43)

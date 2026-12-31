@@ -11,6 +11,16 @@ async function connect(
   comment = false,
   assign = false,
 ) {
+  // Follow the same discovery path as a desktop client. The consent form
+  // decides which of the advertised permissions the member actually grants.
+  const challenge = await agent.post('/mcp', {
+    data: { jsonrpc: '2.0', id: 0, method: 'initialize' },
+  })
+  expect(challenge.status()).toBe(401)
+  const metadataURL = apiURL + '/.well-known/oauth-protected-resource/mcp'
+  expect(challenge.headers()['www-authenticate']).toBe(`Bearer resource_metadata="${metadataURL}"`)
+  const metadata = await (await agent.get(metadataURL)).json()
+  expect(metadata.resource).toBe(apiURL + '/mcp')
   const redirect = 'http://127.0.0.1:12345/callback'
   const registration = await agent.post('/oauth/register', {
     data: {
@@ -27,7 +37,7 @@ async function connect(
     ...common,
     response_type: 'code',
     state: crypto.randomUUID(),
-    scope: 'board:read board:write board:comment' + (assign ? ' board:assign' : ''),
+    scope: metadata.scopes_supported.join(' '),
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
   })
