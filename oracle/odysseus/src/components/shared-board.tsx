@@ -103,7 +103,7 @@ export function SharedBoard({
       <header className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-4 sm:gap-4 sm:px-7 sm:py-6">
         <Link
           to="/"
-          aria-label="OpenBoard home"
+          aria-label="Open Board home"
           className="grid size-10 shrink-0 place-items-center rounded-xl bg-white shadow-card hover:shadow-float"
         >
           <img src="/logo.svg" width="28" height="28" alt="" />

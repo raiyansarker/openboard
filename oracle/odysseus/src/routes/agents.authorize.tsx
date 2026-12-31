@@ -28,7 +28,7 @@ import { organizationDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/agents/authorize')({
   head: () => ({
-    meta: [{ title: 'Agent access · OpenBoard' }, { name: 'referrer', content: 'no-referrer' }],
+    meta: [{ title: 'Agent access · Open Board' }, { name: 'referrer', content: 'no-referrer' }],
   }),
   loader: async ({ location, context }) =>
     context.viewer
@@ -43,7 +43,7 @@ export const Route = createFileRoute('/agents/authorize')({
       <h1>Couldn’t verify this access request</h1>
       <p>Start a new connection from your agent and open the request in its own tab.</p>
       <Link className={buttonStyle()} to="/">
-        Return to OpenBoard
+        Return to Open Board
       </Link>
     </CenterPage>
   ),
@@ -73,7 +73,7 @@ function Authorize() {
       >
         <header className="min-w-0 border-line bg-soft p-6 text-ink max-md:border-b sm:p-8 md:border-r">
           <div className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight">
-            <img src="/logo.svg" width="34" height="34" alt="" /> OpenBoard
+            <img src="/logo.svg" width="34" height="34" alt="" /> Open Board
           </div>
           <h1
             id="consent-title"
@@ -440,7 +440,7 @@ function Consent({
                       disabled={busy || !selected.length}
                       onChange={setAssign}
                     >
-                      You confirm each assignment in OpenBoard before it happens.
+                      You confirm each assignment in Open Board before it happens.
                     </Capability>
                   )}
                 </div>

@@ -136,7 +136,7 @@ async function connect(
       },
     })
     expect(init.status()).toBe(200)
-    expect(await init.json()).toMatchObject({ result: { serverInfo: { name: 'OpenBoard' } } })
+    expect(await init.json()).toMatchObject({ result: { serverInfo: { name: 'Open Board' } } })
     const session = init.headers()['mcp-session-id']
     if (!session) throw new Error('No MCP session returned')
     const active = { ...headers, 'Mcp-Session-Id': session }

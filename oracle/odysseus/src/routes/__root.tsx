@@ -61,7 +61,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'OpenBoard' },
+      { title: 'Open Board' },
       { name: 'theme-color', content: '#f3f3f0' },
     ],
     links: [
@@ -76,7 +76,7 @@ export const Route = createRootRoute({
       <h1>Board not found</h1>
       <p>Check the link or ask an organization owner to confirm your access.</p>
       <Link className={buttonStyle()} to="/">
-        Return to OpenBoard
+        Return to Open Board
       </Link>
     </CenterPage>
   ),

@@ -86,7 +86,7 @@ func TestMCPDelegation(t *testing.T) {
 	owner.AssertDatabaseCount("mcp_sessions", 0)
 	// Inspector registers a display name but sends its implementation ID on the wire.
 	info["name"] = "mcp-inspector"
-	key := client.PostJSON("/mcp", msg).AssertOK().AssertSee("OpenBoard").Header.Get("Mcp-Session-Id")
+	key := client.PostJSON("/mcp", msg).AssertOK().AssertSee("Open Board").Header.Get("Mcp-Session-Id")
 	if key == "" {
 		t.Fatal("missing transport session")
 	}

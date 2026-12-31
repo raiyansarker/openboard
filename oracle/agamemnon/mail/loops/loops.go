@@ -2,7 +2,7 @@
 // Loops transactional API, along with the [Template] option that names the
 // design Loops renders.
 //
-// OpenBoard keeps its email designs in Loops, so a mailable here describes the
+// Open Board keeps its email designs in Loops, so a mailable here describes the
 // values a template displays rather than the markup itself:
 //
 //	mail.Message{

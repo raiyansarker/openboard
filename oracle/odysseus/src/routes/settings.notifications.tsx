@@ -14,7 +14,7 @@ import {
 } from '../server/notifications'
 
 export const Route = createFileRoute('/settings/notifications')({
-  head: () => ({ meta: [{ title: 'Notification settings · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Notification settings · Open Board' }] }),
   loader: () => getPreferences(),
   component: NotificationSettings,
 })

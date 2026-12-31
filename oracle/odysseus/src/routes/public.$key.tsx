@@ -16,7 +16,7 @@ export const Route = createFileRoute('/public/$key')({
   }),
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData ? `${loaderData.board.title} · OpenBoard` : 'OpenBoard' },
+      { title: loaderData ? `${loaderData.board.title} · Open Board` : 'Open Board' },
       { name: 'robots', content: 'noindex, nofollow' },
       { name: 'referrer', content: 'no-referrer' },
     ],

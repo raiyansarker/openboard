@@ -14,8 +14,8 @@ export const Route = createFileRoute('/b/$boardId_/settings')({
       {
         title:
           loaderData && 'board' in loaderData
-            ? `${loaderData.board.title} design · OpenBoard`
-            : 'OpenBoard',
+            ? `${loaderData.board.title} design · Open Board`
+            : 'Open Board',
       },
     ],
   }),

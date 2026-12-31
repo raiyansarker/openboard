@@ -22,7 +22,7 @@ import { listPalette } from '../domain/model'
 import { boardDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/')({
-  head: () => ({ meta: [{ title: 'Home · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Home · Open Board' }] }),
   loader: () => boardDirectory(),
   component: Home,
 })

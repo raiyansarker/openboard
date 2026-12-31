@@ -14,7 +14,7 @@ import { SettingsPage } from '../components/settings-page'
 import { Button } from '../components/ui'
 
 export const Route = createFileRoute('/settings/agents')({
-  head: () => ({ meta: [{ title: 'Connected agents · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Connected agents · Open Board' }] }),
   validateSearch: (search): { review?: string } =>
     typeof search.review === 'string' ? { review: search.review } : {},
   loader: () => agentDirectory(),
@@ -269,7 +269,7 @@ function ConnectedAgents() {
                   Agent connections are disabled
                 </h3>
                 <p className={`mt-1 ${caption}`}>
-                  Ask your OpenBoard administrator to enable the MCP server to connect an agent.
+                  Ask your Open Board administrator to enable the MCP server to connect an agent.
                 </p>
               </div>
             </div>
@@ -347,7 +347,7 @@ function ConnectedAgents() {
                         </span>
                       ) : (
                         <span
-                          title="This app gave OpenBoard its own name. No signature proves who published it."
+                          title="This app gave Open Board its own name. No signature proves who published it."
                           className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-amber-900/10"
                         >
                           Unverified app

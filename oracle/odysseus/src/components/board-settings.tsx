@@ -96,7 +96,7 @@ function BoardPreview({ board, roster }: { board: Snapshot['board']; roster: Ros
         style={boardSurface(board.pattern, board.tone, pictureUrl(board))}
       >
         <div className="mx-auto mt-3 lg:mt-5 flex max-w-[90%] items-center gap-2 rounded-full bg-charcoal px-4 py-2 text-xs font-semibold text-white shadow-float">
-          <span className="font-normal opacity-75">OpenBoard</span>
+          <span className="font-normal opacity-75">Open Board</span>
           <span className="opacity-40">/</span>
           <span className="truncate">Studio launch</span>
         </div>
@@ -151,7 +151,7 @@ export function BoardSettings({ initial }: { initial: Snapshot }) {
   const title = name ?? board.title
   const picture = board.coverVersion ? 'Your photo' : coverLabels[coverOf(board)]
   useEffect(() => {
-    document.title = `${board.title} design · OpenBoard`
+    document.title = `${board.title} design · Open Board`
   }, [board.title])
 
   const refreshRoster = roster.refresh

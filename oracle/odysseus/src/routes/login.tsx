@@ -7,7 +7,7 @@ import { boardPath } from '../domain/board-path'
 import { loginOptions } from '../server/queries'
 
 export const Route = createFileRoute('/login')({
-  head: () => ({ meta: [{ title: 'Sign in · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Sign in · Open Board' }] }),
   loader: () => loginOptions(),
   validateSearch: (search): { error?: string; invite?: string; next?: string } => ({
     next: search.next === '/agents/authorize' ? search.next : boardPath(search.next),
@@ -53,7 +53,7 @@ function Login() {
   }
   return (
     <AccountPage
-      title="Welcome to OpenBoard"
+      title="Welcome to Open Board"
       subtitle={
         invite || next?.startsWith('/shared/')
           ? 'Sign in with the email address on your invitation.'
@@ -67,7 +67,7 @@ function Login() {
       <div className="space-y-3">
         {!providers.length && (
           <p role="alert" className="rounded-xl bg-soft p-4 text-center leading-relaxed text-muted">
-            Sign-in isn’t configured. Ask the person running OpenBoard to connect Google or GitHub.
+            Sign-in isn’t configured. Ask the person running Open Board to connect Google or GitHub.
           </p>
         )}
         {providers.map((provider) => (

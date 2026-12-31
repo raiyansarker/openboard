@@ -13,7 +13,7 @@ export const Route = createFileRoute('/invitations/$invitationId')({
   }),
   head: () => ({
     meta: [
-      { title: 'Organization invitation · OpenBoard' },
+      { title: 'Organization invitation · Open Board' },
       { name: 'robots', content: 'noindex, nofollow' },
       { name: 'referrer', content: 'no-referrer' },
     ],

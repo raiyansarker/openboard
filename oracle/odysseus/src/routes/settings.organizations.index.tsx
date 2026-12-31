@@ -8,7 +8,7 @@ import { can } from '../domain/permissions'
 import { organizationDirectory } from '../server/queries'
 
 export const Route = createFileRoute('/settings/organizations/')({
-  head: () => ({ meta: [{ title: 'Organizations · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Organizations · Open Board' }] }),
   loader: () => organizationDirectory(),
   component: Organizations,
 })

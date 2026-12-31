@@ -1,4 +1,4 @@
-// Package activity holds the vocabulary of the notifications OpenBoard
+// Package activity holds the vocabulary of the notifications Open Board
 // records: which events exist, how each one reads in an email, and which board
 // view an inbox row or an email links to.
 //

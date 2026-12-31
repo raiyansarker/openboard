@@ -15,7 +15,7 @@ export const Route = createFileRoute('/settings/organization')({
       ? { section: search.section }
       : {}),
   }),
-  head: () => ({ meta: [{ title: 'Organization settings · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Organization settings · Open Board' }] }),
   component: OrganizationSettings,
 })
 

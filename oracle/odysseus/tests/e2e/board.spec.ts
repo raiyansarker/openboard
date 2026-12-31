@@ -507,7 +507,7 @@ test('the rail help sheet opens and a card still moves by keyboard', async ({
   const card = button(page, 'Teach me')
   await card.focus()
   await button(page, 'Help & shortcuts').click()
-  await expect(page.getByRole('dialog', { name: 'Using OpenBoard' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Using Open Board' })).toBeVisible()
   await expect(page.getByRole('dialog').getByText('Save a card or comment')).toBeVisible()
   await page.keyboard.press('Escape')
   await card.focus()

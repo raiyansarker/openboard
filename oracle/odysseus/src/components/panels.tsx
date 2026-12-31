@@ -345,7 +345,7 @@ function Help() {
   ] as const
 
   return (
-    <Modal icon={HelpIcon} title="Using OpenBoard" onDismiss={() => show(null)}>
+    <Modal icon={HelpIcon} title="Using Open Board" onDismiss={() => show(null)}>
       <div className="space-y-4">
         <p className="text-[13px] leading-5 text-muted">
           Drag a list by its heading or drag a card into place. On touchscreens, hold briefly first.

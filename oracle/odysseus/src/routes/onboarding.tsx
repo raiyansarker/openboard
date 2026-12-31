@@ -4,10 +4,10 @@ import { CreateOrganizationForm } from '../components/create-organization'
 import { InvitationInbox } from '../components/invitations'
 
 export const Route = createFileRoute('/onboarding')({
-  head: () => ({ meta: [{ title: 'Get started · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'Get started · Open Board' }] }),
   component: () => (
     <AccountPage
-      title="Welcome to OpenBoard"
+      title="Welcome to Open Board"
       subtitle="Open a shared board, join a team or create your own organization."
     >
       <InvitationInbox />

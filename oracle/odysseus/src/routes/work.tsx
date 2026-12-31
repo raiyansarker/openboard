@@ -10,7 +10,7 @@ import { can } from '../domain/permissions'
 import { assignedBoards, assignedCards } from '../server/queries'
 
 export const Route = createFileRoute('/work')({
-  head: () => ({ meta: [{ title: 'My work · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'My work · Open Board' }] }),
   // On Back from a card, wait for current versions before enabling completion.
   // Otherwise a stale background read can race the first write and its refresh.
   loader: {

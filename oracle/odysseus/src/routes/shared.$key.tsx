@@ -22,7 +22,7 @@ export const Route = createFileRoute('/shared/$key')({
   }),
   head: () => ({
     meta: [
-      { title: 'Shared board · OpenBoard' },
+      { title: 'Shared board · Open Board' },
       { name: 'robots', content: 'noindex, nofollow' },
       { name: 'referrer', content: 'no-referrer' },
     ],
@@ -62,7 +62,7 @@ function Unavailable() {
         revoked.
       </p>
       <Link to="/" className={buttonStyle()}>
-        OpenBoard home
+        Open Board home
       </Link>
       <SwitchAccount />
     </CenterPage>

@@ -13,7 +13,7 @@ test('signed-out visitors go to sign-in without loading private board data', asy
   expect(response?.status()).toBe(200)
   expect(response?.headers()['cache-control']).toContain('no-store')
   await expect(page).toHaveURL('/login')
-  await expect(page.getByRole('heading', { name: 'Welcome to OpenBoard' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome to Open Board' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
   await page.reload()
   await expect(page).toHaveURL('/login')

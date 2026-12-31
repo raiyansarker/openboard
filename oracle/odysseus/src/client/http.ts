@@ -13,7 +13,7 @@ export const apiOrigin = configured
 // with a 406. That reads like a broken board, so name the missing setting.
 if (import.meta.env?.DEV && !configured) {
   console.error(
-    '[OpenBoard] VITE_API_URL is empty, so the app is calling its own dev server instead of Agamemnon. Copy oracle/odysseus/.env.example to .env, then restart the dev server.',
+    '[Open Board] VITE_API_URL is empty, so the app is calling its own dev server instead of Agamemnon. Copy oracle/odysseus/.env.example to .env, then restart the dev server.',
   )
 }
 
@@ -112,7 +112,7 @@ export async function request<T = void>(
       response.status,
       typeof message === 'string' && response.status < 500
         ? message
-        : 'Couldn’t reach OpenBoard. Try again.',
+        : 'Couldn’t reach Open Board. Try again.',
       result?.code,
     )
   }

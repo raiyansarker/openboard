@@ -1,4 +1,4 @@
-// Package mails holds OpenBoard's transactional email types.
+// Package mails holds Open Board's transactional email types.
 //
 // Each type describes the values a Loops design displays. The designs live in
 // the repository under emails/ and are published to Loops, so a mailable here

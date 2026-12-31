@@ -1,4 +1,4 @@
-# Connecting a desktop agent to OpenBoard
+# Connecting a desktop agent to Open Board
 
 Start Agamemnon with the migrations applied. On a fresh checkout, run
 `go run . migrate` and then `go run . serve` from `oracle/agamemnon`.
@@ -34,7 +34,7 @@ from the form, check which scopes the client requested and reconnect.
 
 In Inspector 2.21, choose **Streamable HTTP** with the **Legacy (2025-11-25
 handshake)** protocol. Enter the exact URL from Connected agents and connect.
-Approve the board in OpenBoard. In Inspector, open **Tools**, choose
+Approve the board in Open Board. In Inspector, open **Tools**, choose
 `read_board` and select **Execute Tool** to confirm the approved board.
 
 If the connection fails, open **Network** and expand the response for the
@@ -48,7 +48,7 @@ codes, callback URLs, token responses and network exports private.
 | `POST /mcp` returns 401 with `invalid_token`         | Inspector sent an unusable bearer token. It can try a refresh. If that fails, reconnect and approve access again.                                                                                                                                                                                                        |
 | `POST /oauth/token` returns 400                      | Check `error` and `error_description` in the failed response. For `invalid_target`, match the host, port and `/mcp` path exactly. For `invalid_grant`, start a fresh approval. Codes are single-use and expire in 60 seconds. If a stale refresh token keeps failing, use **Clear OAuth** for this server and reconnect. |
 | `POST /mcp` returns 200 with JSON-RPC error `-32602` | Inspect the error message. For a client name mismatch, check the registration and initialization names below. Older builds rejected Inspector's `mcp-inspector` spelling. Restart the updated API and reconnect.                                                                                                         |
-| `GET /mcp` returns 405 after initialization          | Inspector tried to open an optional event stream. OpenBoard uses JSON responses. A successful `tools/list` confirms the session is ready.                                                                                                                                                                                |
+| `GET /mcp` returns 405 after initialization          | Inspector tried to open an optional event stream. Open Board uses JSON responses. A successful `tools/list` confirms the session is ready.                                                                                                                                                                               |
 
 ## Publisher verification
 
@@ -105,7 +105,7 @@ request and does not attest to the installed binary.
   before making a decision. Only confirmation by that person updates the
   card and may notify the assignee. Declining has no effect on the card.
   Proposals are limited to cards with at most one current assignee. Manage
-  cards with multiple assignees in OpenBoard to preserve the full team.
+  cards with multiple assignees in Open Board to preserve the full team.
   A request is single use and valid for at most five minutes. Board changes,
   lost access, session closure and expiry can invalidate it sooner.
 - Request `board:comment` alongside `board:read` to post comments independently
@@ -145,7 +145,7 @@ never advances the board revision.
 
 Disconnecting in settings revokes the connection and removes its sessions
 and outstanding requests. A change already saved remains on the board.
-OpenBoard keeps attribution with the board until deletion. The approving
+Open Board keeps attribution with the board until deletion. The approving
 user can see up to 20 recent changes across their current memberships,
 including changes made before disconnection. Card names reflect the current
 title. The audit rows store the board, revision, member, client name, tool,
@@ -172,7 +172,7 @@ Send one write at a time per session. A pending write times out after
 12 seconds. A `notifications/cancelled` message must carry the original
 `requestId` and session. Cancellation cannot undo a committed change.
 If the connection drops, read the latest board and card before retrying.
-Check the discussion in OpenBoard before retrying a comment or handoff.
+Check the discussion in Open Board before retrying a comment or handoff.
 
 The server accepts one exact HTTP loopback redirect URI with an explicit
 port per public client. Hosted callbacks and client secrets are unsupported.

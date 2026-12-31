@@ -1,6 +1,6 @@
 import { apiUrl } from '../client/http'
 
-// The subset of ProseMirror JSON that OpenBoard accepts and renders.
+// The subset of ProseMirror JSON that Open Board accepts and renders.
 export const textMarks = ['bold', 'italic', 'strike', 'underline', 'code', 'highlight'] as const
 type TextMark = { type: (typeof textMarks)[number] }
 export type Photo = { type: 'image'; attrs: { id: string; alt: string }; content?: never }

@@ -1,4 +1,4 @@
-// Package mailer decides whether OpenBoard can send an email and what an
+// Package mailer decides whether Open Board can send an email and what an
 // email says.
 //
 // Every transactional email is a published Loops design, so a kind is

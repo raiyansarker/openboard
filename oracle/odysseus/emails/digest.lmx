@@ -9,7 +9,7 @@
   <Paragraph fontSize="15" lineHeight="140"><Strong textColor="#282739">{data.items[].title}</Strong></Paragraph>
   <Paragraph fontSize="13" lineHeight="140" paddingTop="2" paddingBottom="18"><Text textColor="#6a687b">{data.items[].boardName}</Text><Text textColor="#6040c7"> · {data.items[].dueDate}</Text></Paragraph>
 </For>
-<Button href="{data.appUrl}" bgColor="#6040c7" textColor="#ffffff" borderRadius="24" innerXPadding="28" innerYPadding="14" fontSize="16" align="center" notrack="true" paddingTop="8" paddingBottom="14">Open Open Board</Button>
+<Button href="{data.appUrl}" bgColor="#6040c7" textColor="#ffffff" borderRadius="24" innerXPadding="28" innerYPadding="14" fontSize="16" align="center" notrack="true" paddingTop="8" paddingBottom="14">Go to Open Board</Button>
 <Paragraph fontSize="14" lineHeight="145" paddingBottom="20" align="center"><Text textColor="#5b596d">Sign in with this email address.</Text></Paragraph>
 <Divider width="100" color="#e8e7ef" paddingTop="26" paddingBottom="20" />
 <Paragraph fontSize="13" lineHeight="165" paddingBottom="10"><Text textColor="#5b596d">You received this email from </Text><Link href="{data.appUrl}" notrack="true"><Strong>Open Board</Strong></Link><Text textColor="#5b596d"> because these cards are assigned to you.</Text></Paragraph>

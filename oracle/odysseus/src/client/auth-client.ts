@@ -70,7 +70,9 @@ async function result<T>(call: () => Promise<T>) {
     return {
       data: null,
       error:
-        error instanceof ApiError ? error : new ApiError(0, 'Couldn’t reach OpenBoard. Try again.'),
+        error instanceof ApiError
+          ? error
+          : new ApiError(0, 'Couldn’t reach Open Board. Try again.'),
     } as const
   }
 }

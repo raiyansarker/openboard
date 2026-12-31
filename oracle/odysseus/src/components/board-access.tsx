@@ -70,7 +70,7 @@ export function BoardUnavailable({ reason }: { reason: BoardEnd }) {
         className={buttonStyle(reason === 'deleted' ? 'primary' : 'text')}
         reloadDocument
       >
-        Go to OpenBoard
+        Go to Open Board
       </Link>
     </CenterPage>
   )

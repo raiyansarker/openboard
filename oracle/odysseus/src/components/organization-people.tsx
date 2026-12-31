@@ -633,8 +633,8 @@ export function Invitations({
         <Hint>
           After joining, people can edit every board in {name}.{' '}
           {mail?.enabled
-            ? 'We’ll send an email and show the invitation in OpenBoard.'
-            : 'Invitations appear in OpenBoard. You can also share a link.'}
+            ? 'We’ll send an email and show the invitation in Open Board.'
+            : 'Invitations appear in Open Board. You can also share a link.'}
         </Hint>
         {error}
         {notice && (
@@ -717,7 +717,7 @@ function Pending({
     return () => clearTimeout(timer)
   }, [copied])
   const url = new URL(`/invitations/${invite.id}`, window.location.origin).href
-  const draft = `mailto:${encodeURIComponent(invite.email)}?subject=${encodeURIComponent(`Join ${name} on OpenBoard`)}&body=${encodeURIComponent(`Sign in as ${invite.email} to join ${name}:\n${url}`)}`
+  const draft = `mailto:${encodeURIComponent(invite.email)}?subject=${encodeURIComponent(`Join ${name} on Open Board`)}&body=${encodeURIComponent(`Sign in as ${invite.email} to join ${name}:\n${url}`)}`
   return (
     <div className="space-y-2 border-t border-line py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">

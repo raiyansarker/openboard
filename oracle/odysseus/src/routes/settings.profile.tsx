@@ -6,7 +6,7 @@ import { PhotoField, SettingsPage } from '../components/settings-page'
 import { Input, PanelForm } from '../components/ui'
 
 export const Route = createFileRoute('/settings/profile')({
-  head: () => ({ meta: [{ title: 'My profile · OpenBoard' }] }),
+  head: () => ({ meta: [{ title: 'My profile · Open Board' }] }),
   component: Profile,
 })
 

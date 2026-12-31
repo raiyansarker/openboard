@@ -60,7 +60,7 @@ export function BoardPage({
   const today = useToday()
   const shortcuts = useSingleKeys()
   useEffect(() => {
-    document.title = `${live.board.title} · OpenBoard`
+    document.title = `${live.board.title} · Open Board`
   }, [live.board.title])
   const [panel, setPanel] = useState<Panel | null>(null)
   // A shared link can land several columns or screens away. Position the

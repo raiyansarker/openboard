@@ -143,7 +143,7 @@ export function ToolRail({
             onClick={() => setMobileOpen(false)}
           >
             <img alt="" src="/mark.svg" width="24" height="24" />
-            <RailTip label="OpenBoard" />
+            <RailTip label="Open Board" />
           </Link>
           <div className="my-1 h-px w-7 shrink-0 bg-white/15" />
           {destinations.map(({ to, label, Icon }) => {
