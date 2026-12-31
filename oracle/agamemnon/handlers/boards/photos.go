@@ -121,7 +121,7 @@ func (cmd command) storePhotos(ctx context.Context, cardID string, commentID *st
 		// its bytes do and a CDN never answers a picture with the one it
 		// replaced. The photo id stays in the prefix for an operator looking for
 		// the file behind a card.
-		key := "photos/" + cardID + "/" + upload.ID + "-" + str.ULID()
+		key := "photos/" + cardID + "/" + upload.ID + "-" + str.ULID() + "." + strings.TrimPrefix(upload.Mime, "image/")
 		if err := putMedia(ctx, key, upload.Data); err != nil {
 			return err
 		}

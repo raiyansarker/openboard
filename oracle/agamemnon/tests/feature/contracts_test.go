@@ -11,6 +11,7 @@ import (
 	"app/tests"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/routing"
+	"go.laravel.com/str"
 )
 
 // This file pins the response contracts Odysseus reads. Each one is a piece of
@@ -100,5 +101,29 @@ func TestASeparateFrontendOriginIsAllowedWhenConfigured(t *testing.T) {
 	}
 	if err == nil || res == nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("an unconfigured origin must be refused, got %v", err)
+	}
+}
+
+func TestLocalPhotoRedirectKeepsMediaTypeAndFrontendOrigin(t *testing.T) {
+	const frontend = "https://app.example.test"
+	c := tests.New(t, laraveltest.Env(map[string]string{"FRONTEND_URL": frontend}))
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	b := createBoard(t, c, "kanban")
+	path := "/api/boards/" + b.Board.ID
+	card := newCard(t, c, path, b.Lists[0].ID)
+	id := str.ULID()
+	upload(t, c, path, patch(card, payload{"photoCover": id}), attached(id, picture(t, 8))).AssertOK()
+	location := c.WithoutRedirects().Get(path + "/cards/" + card.ID + "/photos/" + id).AssertStatus(302).Header.Get("Location")
+	if !strings.Contains(location, ".png?") {
+		t.Fatal("expected a signed PNG address")
+	}
+	allowed := c.NewBrowser().WithHeader("Origin", frontend).Get(location).AssertOK()
+	if allowed.Header.Get("Content-Type") != "image/png" || allowed.Header.Get("Access-Control-Allow-Origin") != frontend || allowed.Header.Get("Access-Control-Allow-Credentials") != "true" {
+		t.Fatal("configured frontend cannot load the signed photo")
+	}
+	refused := c.NewBrowser().WithHeader("Origin", "https://unrelated.example").Get(location)
+	if refused.Header.Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal("unexpected origin allowed to read local media")
 	}
 }

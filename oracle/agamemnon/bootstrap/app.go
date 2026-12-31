@@ -58,7 +58,8 @@ func Options() laravel.Options {
 			if origin := services.Frontend(configured); origin != "" {
 				app.Middleware(func(m *laravel.Middleware) {
 					m.Replace(middleware.HandleCORS{
-						Paths:            []string{"api/*"},
+						// The browser follows local media redirects when loading a shared cover.
+						Paths:            []string{"api/*", "storage/private/local/*"},
 						AllowedOrigins:   []string{origin},
 						AllowCredentials: true,
 						MaxAge:           time.Hour,

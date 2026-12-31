@@ -192,22 +192,29 @@ test('upload validation, scoped cache hits, revalidation and deletion protect th
   // what it is, and the read reports that type.
   expect((await upload(1, { ...png, mimeType: 'image/jpeg' })).status()).toBe(200)
   expect((await upload(2)).status()).toBe(409)
-  const borrowed = { type: 'comment.create', cardId: id, body: description, author: 'Guest' }
+  const borrowed = { type: 'comment.create', cardId: id, body: description }
   expect((await apiPost(request, url, { data: borrowed })).status()).toBe(400)
   expect((await snapshot()).board.revision).toBe(2)
-  // The bytes live on the bucket, so this process answers with where they are
-  // and the browser fetches from there. The response carries no body of its
-  // own, and the address it names is not this API.
+  // Storage owns the bytes. The private local driver issues signed URLs
+  // on the API host, while the bucket serves them from its own origin.
   const hit = await apiGet(request, path, { maxRedirects: 0 })
   expect(hit.status()).toBe(302)
   expect(await hit.body()).toHaveLength(0)
   const link = required(hit.headers().location)
   expect(link).toMatch(/^https?:\/\//)
-  expect(new URL(link).origin).not.toBe(new URL(apiURL).origin)
-  const served = await apiGet(request, link)
+  const target = new URL(link)
+  if (target.origin === new URL(apiURL).origin) {
+    expect(target.pathname).toMatch(/^\/storage\/private\/.+\/photos\//)
+    expect(target.searchParams.get('signature')).toBeTruthy()
+    expect(Number(target.searchParams.get('expires'))).toBeGreaterThan(Date.now() / 1000)
+  }
+  // A signed link can be fetched without sending the session or CSRF token.
+  const reader = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+  const served = await reader.request.get(link)
   expect(served.status()).toBe(200)
   expect(served.headers()['content-type']).toBe('image/png')
   expect(await served.body()).toEqual(png.buffer)
+  await reader.close()
 
   const outsider = await browser.newContext({
     storageState: state('policyOwner'),
