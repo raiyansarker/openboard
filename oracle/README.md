@@ -167,6 +167,10 @@ Sending names the `loops` mailer explicitly, so `MAIL_MAILER` decides only how
 any other mail leaves the application. `LOOPS_DISABLED=true` pauses sending
 without removing the keys.
 
+`go run . mail:test you@example.com` sends one email through the activity design
+and names the setting that is missing when it cannot, so a fresh key is checked
+without inviting anyone.
+
 ## Migration scope
 
 This rewrite starts with a fresh database. Importing existing data, accounts or sessions requires a separate migration. The original application's board commands and write path are still readable in `odysseus/src/domain/commands.ts` and `odysseus/docs/architecture.md`.

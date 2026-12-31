@@ -13,6 +13,7 @@ import (
 
 	"app/mail/loops"
 	"app/mails"
+	"app/notices"
 	"app/tests"
 
 	"go.laravel.com/httpclienttest"
@@ -379,4 +380,30 @@ func TestQueuedEmailSendsThroughTheQueueWorker(t *testing.T) {
 	if state := delivery(); state != "sent" {
 		t.Fatalf("the worker's send must show as sent, got %q", state)
 	}
+}
+
+// TestMailTestCommandNamesWhatIsMissingAndThenSends covers the check an operator
+// runs after pasting a key: the command says which setting is empty, and once
+// the design is configured it sends through the same mailer the notifications
+// use, so one real email proves the deployment.
+func TestMailTestCommandNamesWhatIsMissingAndThenSends(t *testing.T) {
+	plain := tests.New(t)
+	plain.Command("mail:test hector@troy.example").AssertFailed().
+		AssertErrorOutputContains("LOOPS_API_KEY is empty")
+
+	c := mailing(t)
+	emails := mailtest.New(c)
+	c.Command("mail:test hector@troy.example").AssertSuccessful().
+		AssertErrorOutputContains("Loops accepted the test email for hector@troy.example")
+	emails.AssertSent(func(m mails.Activity, email *mail.Email) bool {
+		sent := design(t, email)
+
+		return email.HasTo("hector@troy.example") &&
+			sent.ID == "activity" &&
+			m.Kind == notices.Card &&
+			// A link in the test email points at the real origin, so a
+			// deployment whose APP_URL is wrong fails here rather than in an
+			// invitation.
+			sent.Variables["appUrl"] == "http://localhost"
+	})
 }
