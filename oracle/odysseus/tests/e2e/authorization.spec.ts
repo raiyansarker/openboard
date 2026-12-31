@@ -1,5 +1,15 @@
 import type { APIRequestContext } from '@playwright/test'
-import { apiGet, apiPost, expect, required, state, teamId, test } from './fixtures'
+import {
+  apiGet,
+  apiPatch,
+  apiPost,
+  expect,
+  memberId,
+  required,
+  state,
+  teamId,
+  test,
+} from './fixtures'
 
 test.use({ storageState: state('policyOwner') })
 
@@ -33,33 +43,31 @@ test('only the current team can read or write and denials preserve the snapshot'
 test('role updates use current membership and preserve the last owner', async ({
   browser,
   request,
-  baseURL,
   url,
   snapshot,
 }) => {
   const admin = await browser.newContext({ storageState: state('policyAdmin') })
   const member = await browser.newContext({ storageState: state('policyMember') })
-  const headers = { origin: new URL(required(baseURL)).origin }
-  const organizationId = 'policy'
+  const organizationId = teamId('policy')
   const update = (actor: APIRequestContext, target: string, role: string) =>
-    actor.post('/api/auth/organization/update-member-role', {
-      headers,
-      data: { organizationId, memberId: `policy-policy${target}`, role },
-    })
+    apiPatch(
+      actor,
+      `/api/organizations/${organizationId}/members/${memberId('policy' + target, 'policy')}`,
+      { data: { role } },
+    )
   try {
     for (const actor of [member.request, admin.request]) {
-      const response = await actor.post(url, { data: { type: 'board.rename', title: 'Team edit' } })
+      const response = await apiPost(actor, url, {
+        data: { type: 'board.rename', title: 'Team edit' },
+      })
       expect(response.status()).toBe(200)
     }
     const before = await snapshot()
     expect((await update(member.request, 'Admin', 'member')).status()).toBe(403)
     expect((await update(admin.request, 'Owner', 'member')).status()).toBe(403)
     expect((await update(admin.request, 'Member', 'owner')).status()).toBe(403)
-    const leave = await apiPost(request, '/api/auth/organization/leave', {
-      headers,
-      data: { organizationId },
-    })
-    expect([400, 403]).toContain(leave.status())
+    const leave = await apiPost(request, `/api/organizations/${organizationId}/leave`)
+    expect(leave.status()).toBe(409)
     expect((await update(admin.request, 'Member', 'admin')).ok()).toBe(true)
     expect((await update(request, 'Member', 'member')).ok()).toBe(true)
     const settings = await admin.newPage()
@@ -72,7 +80,9 @@ test('role updates use current membership and preserve the last owner', async ({
       403,
     )
     await expect(deleteBoard).toHaveCount(0)
-    await expect(settings.getByRole('heading', { name: before.board.title })).toBeVisible()
+    await expect(settings.getByRole('textbox', { name: 'Board name' })).toHaveValue(
+      before.board.title,
+    )
     expect(await snapshot()).toEqual(before)
   } finally {
     await update(request, 'Admin', 'admin')
@@ -111,7 +121,7 @@ test('members can delete cards but only managers can delete lists and boards', a
     await page.getByRole('button', { name: 'Team card', exact: true }).click()
     await expect(page.getByRole('button', { name: 'Delete card' })).toBeVisible()
     await page.goto(`/b/${initial.board.id}/settings`)
-    await expect(page.getByRole('heading', { name: initial.board.title })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: 'Board name' })).toHaveValue(initial.board.title)
     await expect(page.getByRole('button', { name: 'Delete board' })).toHaveCount(0)
     expect(
       (
@@ -150,12 +160,11 @@ test('only the posting membership can delete a comment, even with identical sign
     const comments = async () =>
       (await (await apiGet(request, `${url}/cards/${cardId}/comments`)).json()).items
     const post = async (actor: APIRequestContext, text: string, parentId?: string) => {
-      const response = await actor.post(url, {
+      const response = await apiPost(actor, url, {
         data: {
           type: 'comment.create',
           cardId,
           parentId,
-          author: 'Lee',
           body: {
             type: 'doc',
             content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
@@ -169,7 +178,7 @@ test('only the posting membership can delete a comment, even with identical sign
     const reply = await post(request, 'Owner reply', root)
     const other = await post(admin.request, 'Admin reply', root)
     const remove = async (actor: APIRequestContext, id: string) =>
-      (await actor.post(url, { data: { type: 'comment.delete', cardId, id } })).status()
+      (await apiPost(actor, url, { data: { type: 'comment.delete', cardId, id } })).status()
     const before = await snapshot()
     const discussion = await comments()
     for (const [actor, id] of [
@@ -203,21 +212,20 @@ test('only the posting membership can delete a comment, even with identical sign
   }
 })
 
-test('the owner count includes subsequent roster pages', async ({ page }) => {
-  await page.route('**/api/auth/organization/list-members?*', async (route) => {
-    const url = new URL(route.request().url())
-    const offset = Number(url.searchParams.get('offset'))
-    url.searchParams.set('offset', '0')
-    const response = await route.fetch({ url: url.href })
-    const { members } = await response.json()
+test('the owner count includes people beyond the first hundred in the roster', async ({ page }) => {
+  await page.route(`**/api/organizations/${teamId('policy')}/members`, async (route) => {
+    const response = await route.fetch()
+    const members = await response.json()
     const owner = members.find((entry: { role: string }) => entry.role === 'owner')
-    const second = {
+    const others = Array.from({ length: 100 }, (_, index) => ({
       ...owner,
-      id: 'another-owner',
-      userId: 'another-user',
-      user: { ...owner.user, email: 'second@example.com' },
-    }
-    await route.fulfill({ json: { members: offset ? [second] : [owner], total: 2 } })
+      id: 'person-' + index,
+      role: 'member',
+      email: `person-${index}@example.com`,
+    }))
+    await route.fulfill({
+      json: [owner, ...others, { ...owner, id: 'another-owner', email: 'second@example.com' }],
+    })
   })
   await page.goto(`/organizations/${teamId('policy')}/settings?section=Members`)
   await expect(page.getByText('second@example.com')).toBeVisible()
