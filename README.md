@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="oracle/odysseus/public/logo.svg" alt="Open Board" width="72" height="72">
+<img src="oracle/odysseus/public/favicon.svg" alt="Open Board" width="72" height="72">
 
 # Open Board
 
