@@ -2,7 +2,19 @@
   "name": "@oracle/odysseus",
   "version": "0.1.0",
   "private": true,
-  "description": "OpenBoard TanStack Start client for Agamemnon",
+  "description": "Open Board web client: the TanStack Start single-page app for the Agamemnon Go API",
+  "keywords": [
+    "go",
+    "kanban",
+    "mcp",
+    "open-board",
+    "react",
+    "realtime",
+    "self-hosted",
+    "sqlite",
+    "tanstack-start",
+    "vite"
+  ],
   "license": "MIT",
   "type": "module",
   "scripts": {

@@ -28,7 +28,7 @@ Check `http://127.0.0.1:8000/api/version` for a JSON response. The API handles b
 
 Configure at least one sign-in provider in `.env` to log in. The provider calls the API, so the registered redirect URI is on the API's own origin, not the dev server's. Keep secrets out of the frontend.
 
-When reusing an existing OpenBoard checkout, transfer only the two provider ID and secret pairs from its ignored `.dev.vars` to Agamemnon’s ignored `.env`. Keep Agamemnon’s own `APP_KEY`. Restart the API after changing the environment. `GET /api/auth/providers` lists the configured providers by name.
+When reusing an existing Open Board checkout, transfer only the two provider ID and secret pairs from its ignored `.dev.vars` to Agamemnon’s ignored `.env`. Keep Agamemnon’s own `APP_KEY`. Restart the API after changing the environment. `GET /api/auth/providers` lists the configured providers by name.
 
 | Credentials | Local callback |
 | --- | --- |

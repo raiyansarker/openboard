@@ -1,7 +1,8 @@
-# Oracle
+# Open Board
 
-OpenBoard, rewritten. **Agamemnon** is the Laravel Go API and **Odysseus** is the
-TanStack Start client: one product, two apps, and no Cloudflare runtime.
+A real-time Kanban board for teams. **Agamemnon** is the Go API — SQLite
+storage, permissions, email and live boards — and **Odysseus** is the TanStack
+Start client. One product, two apps, run on your own server.
 
 ```text
 oracle/
@@ -25,11 +26,9 @@ client setup, live activity, assignment approvals and revocation.
 
 ## Layout notes
 
-The original Cloudflare Worker application used to sit at the repository root.
-It has been moved into `oracle/odysseus` — the whole project, including the
-docs, the email designs and the test suites — and adapted where the backend
-took over its work. Nothing of the Worker runtime remains: no `src/` at the
-root, no `wrangler.jsonc`, no Drizzle schema, no D1 migrations.
+The frontend project — components, domain logic, docs, email designs and the
+test suites — lives in `oracle/odysseus`, and the API that serves it lives in
+`oracle/agamemnon`. Start in `oracle/README.md`.
 
 What changed on the way is recorded in [MIGRATION.md](oracle/MIGRATION.md): the
 API layers that Agamemnon replaced, the screens kept byte-identical, and the

@@ -1,4 +1,4 @@
-# Coordinating work on OpenBoard
+# Coordinating work on Open Board
 
 Use the coding session's team messages for assignments, decisions and handoffs.
 When agents work in separate sessions, put the same information in the shared

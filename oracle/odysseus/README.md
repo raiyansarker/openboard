@@ -1,6 +1,6 @@
 # Odysseus
 
-OpenBoard's client: a TanStack Start single-page app that talks to
+Open Board's client: a TanStack Start single-page app that talks to
 [Agamemnon](../agamemnon), the Laravel Go API. This folder is the whole original
 frontend project — components, domain logic, docs, email designs and tests.
 
@@ -30,9 +30,6 @@ frontend project — components, domain logic, docs, email designs and tests.
 | UI primitives | UI SDK                                              |
 | Shortcuts     | TanStack Hotkeys                                    |
 | Tooling       | Bun, Vite, Oxc (oxlint + oxfmt), Vitest, Playwright |
-
-No Cloudflare runtime is involved: the Worker entry, the Durable Objects and the
-Drizzle/D1 layer are gone, and their behaviour now lives in Agamemnon.
 
 ## Quick start
 
@@ -69,7 +66,7 @@ CORS withholds credentials and sign-in appears to do nothing.
 
 ## Documentation
 
-- [Using OpenBoard](docs/using-openboard.md) — create, review and discuss cards, use keyboard shortcuts and change board appearance
+- [Using Open Board](docs/using-openboard.md) — create, review and discuss cards, use keyboard shortcuts and change board appearance
 - [Connect an MCP client](docs/mcp.md) — approve access to a board, review agent activity and disconnect a client
 - [Authorization and agent handoff](docs/authorization.md) — role matrix, operation inventory and enforcement
 - [Data model](docs/data-model.md) — schema, invariants, ordering
