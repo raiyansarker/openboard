@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"app/mailer"
@@ -88,9 +89,14 @@ func (j InvitationMail) Handle(ctx context.Context) error {
 	// idempotency key instead of asking the provider for a second email.
 	email.ID = j.Attempt
 
+	// The worker logs a failure itself, so only a delivery the provider
+	// accepted is logged here. The address stays out of the line.
+	started := time.Now()
 	if err := delivery.SendEmail(ctx, email); err != nil {
 		return j.record(ctx, "failed", err)
 	}
+	slog.InfoContext(ctx, "invitation email sent",
+		"kind", j.Kind, "invitation", j.InvitationID, "milliseconds", time.Since(started).Milliseconds())
 
 	return j.record(ctx, "sent", nil)
 }

@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"app/mailer"
@@ -61,7 +62,17 @@ func (j ActivityMail) Handle(ctx context.Context) error {
 	// One activity, one provider idempotency key, however often the job runs.
 	email.ID = j.NoticeID
 
-	return delivery.SendEmail(ctx, email)
+	// The worker logs a failure itself, so only a delivery the provider
+	// accepted is logged here. The address stays out of the line.
+	started := time.Now()
+	err = delivery.SendEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "activity email sent",
+		"kind", j.Kind, "notice", j.NoticeID, "milliseconds", time.Since(started).Milliseconds())
+
+	return nil
 }
 
 // ActivityDigest delivers one person's daily summary. The scheduled command
@@ -121,5 +132,14 @@ func (j ActivityDigest) Handle(ctx context.Context) error {
 	}
 	email.ID = j.SendingID
 
-	return delivery.SendEmail(ctx, email)
+	// As with one activity, only the accepted delivery is logged.
+	started := time.Now()
+	err = delivery.SendEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "activity digest sent",
+		"items", len(items), "sending", j.SendingID, "milliseconds", time.Since(started).Milliseconds())
+
+	return nil
 }

@@ -171,6 +171,11 @@ without removing the keys.
 and names the setting that is missing when it cannot, so a fresh key is checked
 without inviting anyone.
 
+The worker only logs problems, so each email the provider accepts writes one
+line of its own: `invitation email sent`, `activity email sent` or
+`activity digest sent`, with the design's kind and the identifier it belongs to,
+never the address. A send that fails is the worker's warning or error line.
+
 ## Migration scope
 
 This rewrite starts with a fresh database. Importing existing data, accounts or sessions requires a separate migration. The original application's board commands and write path are still readable in `odysseus/src/domain/commands.ts` and `odysseus/docs/architecture.md`.

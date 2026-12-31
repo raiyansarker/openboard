@@ -63,5 +63,14 @@ func environment(database string) laraveltest.Option {
 		"GITHUB_CLIENT_SECRET": "",
 		"SMS_SENDER":           "log",
 		"WORKFLOW_STORE":       "memory",
+
+		// A developer's Loops key must never reach a test: the mail flows
+		// assert that an unconfigured deployment stays usable, and tests that
+		// send set these again with mailing(t).
+		"LOOPS_API_KEY":                    "",
+		"LOOPS_ORGANIZATION_INVITATION_ID": "",
+		"LOOPS_BOARD_INVITATION_ID":        "",
+		"LOOPS_ACTIVITY_ID":                "",
+		"LOOPS_ACTIVITY_DIGEST_ID":         "",
 	})
 }
