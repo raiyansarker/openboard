@@ -138,70 +138,75 @@ export function CardFace({
           />
         )
       )}
-      <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-2.5 gap-y-2 px-3.5 py-3 compact:gap-x-2 compact:gap-y-1.5 compact:px-2.5 compact:py-2">
-        {actions ? (
-          <button
-            type="button"
-            className={twMerge(
-              'col-start-2 row-start-1 -my-3 cursor-grab py-3 compact:-my-1.5 compact:py-1.5 text-left select-none after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent active:cursor-grabbing [-webkit-touch-callout:none]',
-              !commentCount && 'col-span-2',
-            )}
-            data-open-card
-            aria-label={title}
-            title={`${title} · Shift + Arrows move it`}
-            {...actions.open}
-          >
-            {name}
-          </button>
-        ) : (
-          <div className={twMerge('col-start-2 row-start-1', !commentCount && 'col-span-2')}>
-            {name}
-          </div>
-        )}
-        {actions ? (
-          <button
-            type="button"
-            className="relative col-start-1 row-start-1 -mx-2 -my-1.5 grid size-8 place-items-center rounded-lg hover:bg-success/5 aria-[pressed=false]:hover:[&_svg]:border-success aria-[pressed=false]:hover:[&_svg]:text-success"
-            aria-pressed={completed}
-            title={completed ? 'Mark incomplete' : 'Mark complete'}
-            aria-label={`Mark ${title} ${completed ? 'incomplete' : 'complete'}`}
-            onClick={actions.toggle}
-          >
-            {mark}
-          </button>
-        ) : (
-          <span className="col-start-1 row-start-1 mt-0.5">{mark}</span>
-        )}
-        {commentCount > 0 &&
-          (actions ? (
+      <div className="flex flex-col gap-2 px-3.5 py-3 compact:gap-1.5 compact:px-2.5 compact:py-2">
+        <div className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-start gap-x-2.5 compact:gap-x-2">
+          {actions ? (
             <button
               type="button"
-              className="relative col-start-3 row-start-1 -mx-1.5 -my-1.5 flex h-8 items-center rounded-lg px-1.5"
-              data-open-comments
-              aria-label={`Open ${commentLabel} on ${title}`}
-              title={`Open ${commentLabel}`}
-              onClick={actions.discuss}
+              className={twMerge(
+                'col-start-2 row-start-1 -my-3 cursor-grab py-3 compact:-my-1.5 compact:py-1.5 text-left select-none after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent active:cursor-grabbing [-webkit-touch-callout:none]',
+                !commentCount && 'col-span-2',
+              )}
+              data-open-card
+              aria-label={title}
+              title={`${title} · Shift + Arrows move it`}
+              {...actions.open}
             >
-              {discussion}
+              {name}
             </button>
           ) : (
-            <span className="col-start-3 row-start-1">{discussion}</span>
-          ))}
+            <div className={twMerge('col-start-2 row-start-1', !commentCount && 'col-span-2')}>
+              {name}
+            </div>
+          )}
+          {actions ? (
+            <button
+              type="button"
+              className="relative col-start-1 row-start-1 -mx-2 -my-1.5 grid size-8 place-items-center rounded-lg hover:bg-success/5 aria-[pressed=false]:hover:[&_svg]:border-success aria-[pressed=false]:hover:[&_svg]:text-success"
+              aria-pressed={completed}
+              title={completed ? 'Mark incomplete' : 'Mark complete'}
+              aria-label={`Mark ${title} ${completed ? 'incomplete' : 'complete'}`}
+              onClick={actions.toggle}
+            >
+              {mark}
+            </button>
+          ) : (
+            <span className="col-start-1 row-start-1 mt-0.5">{mark}</span>
+          )}
+          {commentCount > 0 &&
+            (actions ? (
+              <button
+                type="button"
+                className="relative col-start-3 row-start-1 -mx-1.5 -my-1.5 flex h-8 items-center rounded-lg px-1.5"
+                data-open-comments
+                aria-label={`Open ${commentLabel} on ${title}`}
+                title={`Open ${commentLabel}`}
+                onClick={actions.discuss}
+              >
+                {discussion}
+              </button>
+            ) : (
+              <span className="col-start-3 row-start-1">{discussion}</span>
+            ))}
+        </div>
         {description.trim() && (
-          <p className="col-span-2 col-start-2 line-clamp-2 compact:hidden text-[13px]/4.5 text-muted wrap-anywhere">
+          <p className="line-clamp-2 compact:hidden text-[13px]/4.5 text-muted wrap-anywhere">
             {description}
           </p>
         )}
-        <div className="contents compact:col-span-2 compact:col-start-2 compact:flex compact:flex-wrap compact:items-center compact:gap-x-2 compact:gap-y-1 compact:empty:hidden">
+        <div className="contents compact:flex compact:flex-wrap compact:items-center compact:gap-x-2 compact:gap-y-1 compact:empty:hidden">
           {labels.length > 0 && (
-            <div className="col-span-2 col-start-2 flex flex-wrap gap-1.5 compact:contents compact:[&>span]:min-h-5 compact:[&>span]:rounded-md compact:[&>span]:px-1.5 compact:[&>span]:py-0 compact:[&>span]:text-[11px] compact:[&>span]:font-semibold">
+            <div className="flex flex-wrap gap-1.5 compact:contents compact:[&>span]:min-h-5 compact:[&>span]:rounded-md compact:[&>span]:px-1.5 compact:[&>span]:py-0 compact:[&>span]:text-[11px] compact:[&>span]:font-semibold">
               {labels.map((label) => (
                 <Tag label={label} key={label.name} />
               ))}
             </div>
           )}
-          {(dueDate || checklist.length > 0 || photos > 0 || assigneeIds.length > 0) && (
-            <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/65 pt-2 compact:contents text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1">
+          {(dueDate ||
+            checklist.length > 0 ||
+            photos > 0 ||
+            (roster && assigneeIds.length > 0)) && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/65 pt-2 compact:contents text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1">
               {dueDate && (
                 <span
                   className={twMerge(
@@ -239,32 +244,32 @@ export function CardFace({
                   {photos}
                 </span>
               )}
-              {roster &&
-                assigneeIds.map((assigneeId) => (
-                  <PersonTipTrigger
-                    key={assigneeId}
-                    tip={{ memberId: assigneeId, name: roster.members?.get(assigneeId)?.name }}
-                    render={
-                      <button
-                        type="button"
-                        // The title's hit area covers the card, so the chip lifts
-                        // above it to keep the pointer and its own click. It stays
-                        // out of the tab order: the title button already opens the
-                        // card, and this one only restores the click it takes over.
-                        tabIndex={-1}
-                        className="relative z-10 ml-auto flex min-w-0 max-w-full cursor-grab items-center gap-1 text-left"
-                        data-assignee={assigneeId}
-                        onClick={actions?.activate}
-                      >
-                        <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
-                        <span className="truncate compact:sr-only">
-                          <span className="sr-only">Assigned to </span>
-                          {roster.name(assigneeId)}
-                        </span>
-                      </button>
-                    }
-                  />
-                ))}
+              {roster && assigneeIds.length > 0 && (
+                <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
+                  {assigneeIds.map((assigneeId) => (
+                    <PersonTipTrigger
+                      key={assigneeId}
+                      tip={{ memberId: assigneeId, name: roster.members?.get(assigneeId)?.name }}
+                      render={
+                        <button
+                          type="button"
+                          // The title's hit area covers the card, so the chip lifts
+                          // above it to keep the pointer and its own click. It stays
+                          // out of the tab order: the title button already opens the
+                          // card, and this one only restores the click it takes over.
+                          tabIndex={-1}
+                          className="relative z-10 shrink-0 cursor-grab rounded-full"
+                          data-assignee={assigneeId}
+                          onClick={actions?.activate}
+                        >
+                          <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
+                          <span className="sr-only">Assigned to {roster.name(assigneeId)}</span>
+                        </button>
+                      }
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -1,3 +1,4 @@
+import { newId } from '../../src/client/id'
 import type { Page } from '@playwright/test'
 import { apiPost, expect, memberId, required, state, teamId, test } from './fixtures'
 
@@ -190,4 +191,57 @@ test('a former member can be replaced without blocking edits to existing cards',
   await page.goto(roster)
   await expect(page.getByRole('button', { name: /open cards? for member@example/ })).toBeVisible()
   await expect(button(page, 'Review cards')).toHaveCount(0)
+})
+
+test('the completion control leaves the full card width available for metadata and avatars', async ({
+  initial,
+  page,
+  change,
+}) => {
+  const title = 'Invite teammates by email domain instead of CSV'
+  const { change: created } = await change({
+    type: 'card.create',
+    listId: required(initial.lists[0]).id,
+    title,
+    dueDate: '2027-01-15',
+    description: 'Customer request',
+    labels: [{ name: 'feature', color: 'blue' }],
+    assigneeIds: [memberId('member'), memberId('peer')],
+  })
+  if (created.kind !== 'card.put') throw new Error('Missing card')
+  await change({
+    type: 'card.update',
+    id: created.card.id,
+    version: created.card.version,
+    fields: {
+      checklist: [
+        { id: newId(), text: 'Draft', done: true },
+        { id: newId(), text: 'Review', done: false },
+      ],
+    },
+  })
+  await page.goto('/b/' + initial.board.id)
+  const card = page.locator('[data-card-id="' + created.card.id + '"]')
+  const avatars = card.locator('[data-assignee]')
+  await expect(avatars).toHaveCount(2)
+  await page.evaluate(() => document.fonts.ready)
+  const bounds = await card.evaluate((el) => {
+    const box = (selector: string) => el.querySelector(selector)!.getBoundingClientRect()
+    const date = box('time')
+    return {
+      inset: box('p').left - box('[aria-pressed] svg').left,
+      date: date.top + date.height / 2,
+      avatars: Array.from(el.querySelectorAll('[data-assignee]'), (a) => {
+        const rect = a.getBoundingClientRect()
+        return { width: rect.width, center: rect.top + rect.height / 2 }
+      }),
+    }
+  })
+  expect(bounds.inset).toBeCloseTo(0)
+  for (const avatar of bounds.avatars) {
+    expect(avatar.width).toBe(20)
+    expect(avatar.center).toBeCloseTo(bounds.date)
+  }
+  await card.getByRole('button', { name: 'Mark ' + title + ' complete' }).click()
+  await expect(card.getByRole('button', { name: 'Mark ' + title + ' incomplete' })).toBeVisible()
 })
