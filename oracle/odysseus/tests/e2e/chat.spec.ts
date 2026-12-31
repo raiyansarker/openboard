@@ -74,9 +74,11 @@ test('chat reaches everyone here, takes board width and keeps its history', asyn
   await expect(reloaded).toContainText('Looking now.')
 
   const composer = reloaded.getByLabel('Message', { exact: true })
-  await composer.fill('One')
+  await composer.click()
+  await composer.pressSequentially('One')
   await composer.press('Shift+Enter')
   await composer.pressSequentially('Two')
+  await expect(composer).toHaveValue('One\nTwo')
   await reloaded.getByRole('button', { name: 'Close chat' }).click()
   await expect(sheet).toHaveCount(0)
   await expect.poll(async () => (await columns.boundingBox())?.width).toBe(wide.width)
