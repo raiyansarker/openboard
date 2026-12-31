@@ -146,20 +146,26 @@ The cron entry for a deployed binary:
 * * * * * cd /srv/openboard && ./agamemnon schedule:run >> /dev/null 2>&1
 ```
 
-`npm run dev` starts the API, the worker, the scheduler and Vite together, so local
-development needs neither.
+Each directory starts its own piece: `npm run dev` in `agamemnon` serves the API
+and `npm run dev` in `odysseus` runs Vite. The two background processes are
+separate scripts, `npm run dev:worker` and `npm run dev:schedule` in
+`agamemnon`, because no request starts them for you.
 
 ## Email
 
-Email goes through Loops, which renders the designs in `odysseus/emails`. Set
-`LOOPS_API_KEY` and the transactional ID of each design you published; see
-`.env.example`. A design is available only when its key and ID are both set, so a
-deployment without email is not a broken one: invitation links and the inbox
-still work, the settings screen reports email as unavailable, and creating an
-invitation reports `disabled` instead of failing.
+Email goes through Loops, which renders the designs in `odysseus/emails`. A
+design is available only when its key and transactional ID are both set and
+`APP_URL` is an address a link in an inbox can use: `https`, or `http` on
+loopback. Set `LOOPS_API_KEY`, the transactional ID of each design you published
+and a public `APP_URL`; see `.env.example`. A deployment that leaves any of them
+out is not a broken one: invitation links and the inbox still work, the settings
+screen reports email as unavailable, creating an invitation reports `disabled`,
+and nothing is queued, so no job spends its retries on a send that cannot
+happen.
 
 Sending names the `loops` mailer explicitly, so `MAIL_MAILER` decides only how
-any other mail leaves the application.
+any other mail leaves the application. `LOOPS_DISABLED=true` pauses sending
+without removing the keys.
 
 ## Migration scope
 

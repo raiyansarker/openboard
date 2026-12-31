@@ -7,6 +7,7 @@ import (
 	"app/jobs"
 	"app/models"
 	"app/notices"
+	"app/services"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/queue"
@@ -137,21 +138,30 @@ func venueOf(ctx context.Context, a activity) (venue, error) {
 }
 
 // mail queues this person's activity, either as an email now or as a row for
-// their daily digest.
+// their daily digest. Only a channel that has a design is used: an email switch
+// can be on while email is off, and a queued job that can only fail would spend
+// its retries and leave a failure behind for an inbox row the person already
+// has. A digest subscriber whose digest has no design gets the email now rather
+// than a row that waits for a date that never comes.
 func enqueue(ctx context.Context, a activity, person subscriber, id string, place venue, now time.Time) error {
-	if person.DigestZone != nil {
+	settings := services.From(ctx)
+	if settings == nil {
+		return nil
+	}
+	if person.DigestZone != nil && settings.Mail.DigestAvailable() {
 		at, ok := notices.NextDigest(now, *person.DigestZone)
-		if !ok {
-			// The settings screen refuses an unknown zone, so a row that
-			// names one was written before the zone changed meaning. Send
-			// it now rather than hold it until a digest date that will never
-			// come.
-			return notify(ctx, a, person, id, place)
-		}
-		_, err := db.Exec(ctx, `INSERT INTO activity_mail(id,recipient_id,actor_name,kind,board_id,card_id,comment_id,created_at,digest_at)
+		if ok {
+			_, err := db.Exec(ctx, `INSERT INTO activity_mail(id,recipient_id,actor_name,kind,board_id,card_id,comment_id,created_at,digest_at)
     VALUES(?,?,?,?,?,?,?,?,?)`, str.ULID(), person.ID, a.name, string(a.kind), a.board, a.card, a.comment, now.UnixMilli(), at.UnixMilli())
 
-		return err
+			return err
+		}
+		// The settings screen refuses an unknown zone, so a row that names
+		// one was written before the zone changed meaning. Send it now
+		// rather than hold it until a digest date that will never come.
+	}
+	if !settings.Mail.Available() {
+		return nil
 	}
 
 	return notify(ctx, a, person, id, place)

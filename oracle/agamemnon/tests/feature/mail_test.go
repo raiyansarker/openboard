@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
+	"go.laravel.com/queuetest"
 	"go.laravel.com/str"
 )
 
@@ -300,4 +301,82 @@ func TestOrganizationInvitationEmailsTheInviterAndReportsDelivery(t *testing.T) 
 	other := createTeam(t, plain, "Troy")
 	plain.GetJSON("/api/organizations/" + other.ID + "/invitations/mail").AssertOK().
 		AssertJSON(payload{"enabled": false, "deliveries": []payload{}})
+}
+
+// TestActivityEmailIsNotQueuedWhenTheDeploymentCannotSend covers the switch
+// that is on before the deployment has a design. The inbox row is the whole
+// notification then, and nothing waits on a queue that could only fail.
+func TestActivityEmailIsNotQueuedWhenTheDeploymentCannotSend(t *testing.T) {
+	c := tests.New(t)
+	queued := queuetest.New(c)
+	signIn(t, c, "Athena")
+	team := createTeam(t, c, "Olympus")
+	peer, member := join(t, c, team, "Hector", "member")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID
+
+	peer.GetJSON("/api/notifications/preferences").AssertOK().
+		AssertJSON(payload{"available": false, "digestAvailable": false, "emailVerified": true})
+	peer.PatchJSON("/api/notifications/preferences", payload{"key": "mentionEmail", "enabled": true, "confirmedVersion": 1}).AssertNoContent()
+	// A digest needs a design of its own, so the screen refuses the zone.
+	peer.PatchJSON("/api/notifications/preferences/digest", payload{"zone": "Europe/Berlin"}).AssertStatus(503)
+
+	card := c.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[0].ID, "title": "Test"}).
+		AssertOK().JSON[frame]().Change.Card
+	c.PostJSON(path, payload{"type": "comment.create", "cardId": card.ID, "body": document(paragraph(mention(member.MemberID, "Hector")))}).
+		AssertOK()
+
+	// The mention reaches the inbox, which is all this deployment promises.
+	peer.GetJSON("/api/notifications?member=" + member.MemberID).AssertJSON(payload{"unread": 1})
+	queued.AssertNothingPushed()
+	c.AssertDatabaseCount("activity_mail", 0)
+}
+
+// TestQueuedEmailSendsThroughTheQueueWorker follows one invitation from the
+// request to the worker: the job waits in the database, the worker reads it
+// back, and the Loops request the worker makes is what the guest list reports.
+// The other tests dispatch on the sync connection, so only this one proves the
+// stored payload, the worker and the retry options fit together.
+func TestQueuedEmailSendsThroughTheQueueWorker(t *testing.T) {
+	c := tests.New(t, laraveltest.Queue("database"), laraveltest.Env(map[string]string{
+		"LOOPS_API_KEY":             "loops-key",
+		"LOOPS_BOARD_INVITATION_ID": "board-invitation",
+	}))
+	api := httpclienttest.New(c).Respond("app.loops.so/api/v1/transactional", httpclienttest.JSON(payload{"success": true}))
+	signIn(t, c, "Athena")
+	createTeam(t, c, "Olympus")
+	view := createBoard(t, c, "kanban")
+	path := "/api/boards/" + view.Board.ID + "/guests"
+
+	c.PostJSON(path, payload{"type": "invite", "email": "hector@troy.example", "role": "viewer"}).
+		AssertStatus(201).AssertJSON(payload{"mail": "queued"})
+	// The request only reserved the attempt: sending belongs to the worker.
+	c.AssertDatabaseCount("jobs", 1)
+	delivery := func() string {
+		list := c.GetJSON(path).AssertOK().JSON[guests]()
+		if len(list.Guests) != 1 || list.Guests[0].Delivery == nil {
+			t.Fatalf("unexpected guest list %+v", list)
+		}
+
+		return *list.Guests[0].Delivery
+	}
+	if state := delivery(); state != "queued" {
+		t.Fatalf("an unsent job must show as queued, got %q", state)
+	}
+
+	c.Command("queue:work --stop-when-empty").AssertSuccessful()
+	c.AssertDatabaseCount("jobs", 0)
+	api.AssertSent(func(request *httpclienttest.Request) bool {
+		body := string(request.Body)
+
+		return request.Method == http.MethodPost &&
+			request.URL == "https://app.loops.so/api/v1/transactional" &&
+			request.Header.Get("Authorization") == "Bearer loops-key" &&
+			request.Header.Get("Idempotency-Key") != "" &&
+			strings.Contains(body, `"transactionalId":"board-invitation"`) &&
+			strings.Contains(body, `"email":"hector@troy.example"`)
+	})
+	if state := delivery(); state != "sent" {
+		t.Fatalf("the worker's send must show as sent, got %q", state)
+	}
 }
