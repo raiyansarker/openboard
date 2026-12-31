@@ -38,7 +38,7 @@ export function PersonTips({ children }: { children: ReactNode }) {
           side="bottom"
           align="center"
           sideOffset={8}
-          className="popup-surface z-50 w-60 rounded-2xl border border-line bg-white p-3 shadow-panel"
+          className="popup-surface z-50 w-60 rounded-2xl bg-charcoal p-3 text-white shadow-panel ring-1 ring-inset ring-white/10"
         >
           {(state) => (state.payload ? <PersonTipCard tip={state.payload} /> : null)}
         </HoverCardContent>
@@ -64,7 +64,7 @@ function PersonTipCard({ tip }: { tip: PersonTip }) {
   const name = tip.name ?? roster.name(tip.memberId)
   const role = roleLabel(record?.role)
   return (
-    <div className="flex min-w-0 items-start gap-3">
+    <div className="flex min-w-0 items-center gap-3">
       <Avatar
         name={name}
         image={record?.image}
@@ -72,13 +72,13 @@ function PersonTipCard({ tip }: { tip: PersonTip }) {
         style={{ backgroundColor: listPalette[tip.color ?? avatarColor(tip.memberId)] }}
       />
       <div className="min-w-0">
-        <p className="truncate text-[13px] font-semibold text-ink" title={name}>
+        <p className="truncate text-[13px] font-semibold" title={name}>
           {name}
-          {self && <span className="ml-1.5 font-normal text-muted">(you)</span>}
+          {self && <span className="ml-1.5 font-normal text-white/70">(you)</span>}
         </p>
-        {role && <p className="text-xs text-muted">{role}</p>}
+        {role && <p className="text-xs text-white/70">{role}</p>}
         {record?.email && (
-          <p className="wrap-anywhere text-xs text-muted" title={record.email}>
+          <p className="wrap-anywhere text-xs text-white/70" title={record.email}>
             {record.email}
           </p>
         )}
