@@ -53,7 +53,12 @@ func API(route *routing.Router, cfg *config.Config) {
 	shared := signed.Prefix("/shared").Where("guest", routing.ULID)
 	signed.Get("/shared", boards.Received)
 	shared.Get("/{guest}", boards.Guest)
-	shared.Get("/{guest}/media/{file}", boards.GuestMedia)
+	// A picture on a shared board answers 404 to anyone without a verified
+	// grant, including a browser with no session at all. Answering 401 instead
+	// would turn a picture tag into a sign-in prompt and would confirm that the
+	// link exists, so this one route is reachable without signing in.
+	link := route.Middleware(private{}).Where("guest", routing.ULID)
+	link.Get("/shared/{guest}/media/{file}", boards.GuestMedia)
 	shared.Post("/{guest}", boards.Respond)
 	shared.Get("/{guest}/cards/{card}/comments", boards.GuestComments).Where("card", routing.ULID)
 

@@ -88,6 +88,14 @@ func Guest(r *web.Request) *web.Response {
 	return result(view, err).WithHeader("X-Robots-Tag", "noindex, nofollow").WithHeader("Referrer-Policy", "no-referrer")
 }
 
+// expired is the answer to a link that is no longer the one the reader was
+// given: accepted already, replaced by a fresh offer, revoked, or issued for
+// another role. The reader must be able to tell nothing about what happened,
+// so every one of those is the same 404.
+func expired() error {
+	return web.Errorf(404, "This invitation is no longer available.")
+}
+
 type guestRequest struct {
 	action  string
 	role    models.GuestRole
@@ -111,6 +119,12 @@ func (g *guestRequest) parse(input object) bool {
 }
 
 func Respond(r *web.Request) *web.Response {
+	// An address the provider has not verified cannot act on an invitation, so
+	// it is refused before the link is looked at: the answer must not reveal
+	// whether a link exists to an account that could not accept it anyway.
+	if models.CurrentUser(r).EmailVerifiedAt == nil {
+		return web.Fail(web.Errorf(403, "Use a verified email address."))
+	}
 	var input object
 	if failure := body(r, &input); failure != nil {
 		return failure
@@ -135,15 +149,15 @@ func Respond(r *web.Request) *web.Response {
 			_, err = apply(ctx, board, response.command, &grant)
 			return err
 		}
-		if grant.UserID != nil {
-			return web.Errorf(409, "This invitation has already been accepted.")
+		// An accepted invitation and one offered at another role are both
+		// answers to a link that is no longer the one on screen, so the link is
+		// treated as gone rather than as a state the caller has to reconcile.
+		if grant.UserID != nil || (response.action == "accept" && grant.Role != response.role) {
+			return expired()
 		}
 		if response.action == "decline" {
 			_, err = db.Exec(ctx, "DELETE FROM board_guests WHERE id=? AND user_id IS NULL", grant.ID)
 			return err
-		}
-		if grant.Role != response.role {
-			return web.Errorf(409, "The invitation has changed. Refresh to review the new role.")
 		}
 		_, err = db.SelectOne[string](ctx, `UPDATE board_guests SET user_id=? WHERE id=? AND user_id IS NULL AND role=? AND expires_at>? RETURNING id`, models.CurrentUser(r).ID, grant.ID, response.role, date.Now(ctx).UnixMilli())
 		return err

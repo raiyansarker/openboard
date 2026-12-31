@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"app/media"
+	"app/models"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/storage"
@@ -224,6 +225,11 @@ func PublicMedia(r *web.Request) *web.Response {
 	return imageResponse(r, publication, r.PathValue("file"), "")
 }
 func GuestMedia(r *web.Request) *web.Response {
+	// The route does not require a session, so an anonymous reader is answered
+	// the same way as one whose link is merely stale.
+	if models.CurrentUser(r) == nil {
+		return web.Abort(404)
+	}
 	return imageResponse(r, guestBoard, r.PathValue("file"), "")
 }
 
