@@ -30,16 +30,28 @@ function Authorize() {
 
 function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>> }) {
   const { client, redirectUri, scope, boards, path } = request
-  const { navigation } = Route.useRouteContext()
+  const { navigation, viewer } = Route.useRouteContext()
   const [boardId, setBoard] = useState('')
   const [write, setWrite] = useState(false)
   const { busy, run, error } = useOperation()
   const [comment, setComment] = useState(false)
+  const [assign, setAssign] = useState(false)
+  const canAssign = scope.split(' ').includes('board:assign')
   const selected = boards.find((board) => board.id === boardId)
   const canWrite = scope.split(' ').includes('board:write')
   const canComment = scope.split(' ').includes('board:comment')
   function decide(approve: boolean) {
-    void run(() => decideAgent(path, approve, boardId, canWrite && write, canComment && comment))
+    void run(() =>
+      decideAgent(
+        path,
+        approve,
+        viewer?.id ?? '',
+        boardId,
+        canWrite && write,
+        canComment && comment,
+        canAssign && assign,
+      ),
+    )
   }
   return (
     <main
@@ -56,7 +68,14 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
         <p className="mt-1 text-muted wrap-anywhere">Signed in as {navigation?.account.email}</p>
         <div className="my-5 rounded-xl bg-amber-50 p-3 text-[13px] text-amber-950">
           <p className="font-semibold wrap-anywhere">
-            <bdi>{client}</bdi> · Unverified app name
+            <bdi>{client}</bdi> ·{' '}
+            {request.publisher ? (
+              <>
+                Verified publisher <bdi>{request.publisher}</bdi>
+              </>
+            ) : (
+              'Unverified app name'
+            )}
           </p>
           <p>Only continue if you started this request and trust the app receiving access at</p>
           <code dir="ltr" className="mt-1 block text-xs wrap-anywhere">
@@ -75,6 +94,7 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
                   setBoard(event.target.value)
                   setWrite(false)
                   setComment(false)
+                  setAssign(false)
                 }}
               >
                 <option value="" disabled>
@@ -95,10 +115,26 @@ function Consent({ request }: { request: Awaited<ReturnType<typeof agentRequest>
                 <Checkbox
                   checked={write}
                   disabled={busy || !selected}
-                  onChange={(e) => setWrite(e.target.checked)}
+                  onChange={(e) => {
+                    setWrite(e.target.checked)
+                    setAssign(false)
+                  }}
                 />
                 <span>
                   Create, edit and move cards, update checklists and claim unassigned cards for me
+                </span>
+              </label>
+            )}
+            {canAssign && write && (
+              <label className="mt-1 flex min-h-11 cursor-pointer items-start gap-2.5 py-2">
+                <Checkbox
+                  checked={assign}
+                  disabled={busy || !selected}
+                  onChange={(e) => setAssign(e.target.checked)}
+                />
+                <span>
+                  List member names and propose assignments. You must confirm each change in
+                  OpenBoard.
                 </span>
               </label>
             )}

@@ -1,6 +1,6 @@
 import { request, type APIRequestContext, type Page } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
-import { apiPost, apiURL, create, expect, required, state, test } from './fixtures'
+import { apiPost, apiURL, create, expect, memberId, required, state, test } from './fixtures'
 
 async function connect(
   agent: APIRequestContext,
@@ -9,6 +9,7 @@ async function connect(
   write: boolean,
   clientName: string,
   comment = false,
+  assign = false,
 ) {
   const redirect = 'http://127.0.0.1:12345/callback'
   const registration = await agent.post('/oauth/register', {
@@ -26,7 +27,7 @@ async function connect(
     ...common,
     response_type: 'code',
     state: crypto.randomUUID(),
-    scope: 'board:read board:write board:comment',
+    scope: 'board:read board:write board:comment' + (assign ? ' board:assign' : ''),
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
   })
@@ -39,6 +40,11 @@ async function connect(
   await expect(commentBox).not.toBeChecked()
   if (write) await editBox.check()
   if (comment) await commentBox.check()
+  if (assign) {
+    const box = approval.getByRole('checkbox', { name: /List member names/ })
+    await expect(box).not.toBeChecked()
+    await box.check()
+  }
   const label = comment
     ? write
       ? 'Allow edits and comments'
@@ -61,7 +67,9 @@ async function connect(
   expect(token.status()).toBe(200)
   const credentials = await token.json()
   expect(credentials.scope).toBe(
-    ['board:read', write && 'board:write', comment && 'board:comment'].filter(Boolean).join(' '),
+    ['board:read', write && 'board:write', comment && 'board:comment', assign && 'board:assign']
+      .filter(Boolean)
+      .join(' '),
   )
 
   const headers = {
@@ -160,11 +168,11 @@ for (const write of [false, true]) {
       })
       const result = (await create.json()).result
       if (write) {
-        await expect(observer).toContainText('editing “Agent draft”')
+        await expect(observer).toContainText('created “Agent draft”')
         const { card } = JSON.parse(result.content[0].text)
         const claim = await call('claim_card', { id: card.id, version: card.version })
         expect((await claim.json()).result.isError).toBeFalsy()
-        await expect(activity).toContainText('coordinating “Agent draft”')
+        await expect(activity).toContainText('claimed “Agent draft”')
       } else {
         expect(result.isError).toBe(true)
       }
@@ -358,6 +366,8 @@ test('comment-only approval publishes attributed handoffs without editing or not
       text: 'Review ready',
     })
     const saved = JSON.parse((await comment.json()).result.content[0].text)
+    const activity = peer.getByRole('status', { name: 'AI activity' })
+    await expect(activity).toContainText('Reviewer commented on “Release notes”')
     const fields = {
       id: card.id,
       revision: saved.revision,
@@ -371,6 +381,7 @@ test('comment-only approval publishes attributed handoffs without editing or not
     expect((await handoff.json()).result.isError).toBeFalsy()
     const retry = await call('post_handoff', fields)
     expect((await retry.json()).result.isError).toBe(true)
+    await expect(activity).toContainText('Reviewer posted a handoff for “Release notes”')
     await peer.getByRole('button', { name: 'Open 2 comments on Release notes' }).click()
     const feed = peer.getByRole('region', { name: 'Discussion' })
     await expect(feed.getByText('AI via Reviewer')).toHaveCount(2)
@@ -435,12 +446,16 @@ test('a linked blocker follows its prerequisite and controls available work', as
       resolver: 'Editor',
     })
     expect((await report.json()).result.isError).toBeFalsy()
+    const activity = page.getByRole('status', { name: 'AI activity' })
+    await expect(activity).toContainText('Planner reported a blocker on “Publish” for you')
     expect((await read('find_available_work')).cards).toEqual([
       expect.objectContaining({ id: dependency.id }),
     ])
+    await expect(activity).toContainText('Planner is checking dependencies on this board for you')
     expect((await read('read_board')).cards).toContainEqual(
       expect.objectContaining({ id: task.id, blockedBy: [dependency.id] }),
     )
+    await expect(activity).toContainText('Planner is viewing this board for you')
     await page.getByRole('button', { name: 'Open 1 comment on Publish' }).click()
     const link = page.getByRole('link', { name: /prerequisite · Review/ })
     await expect(link).toHaveAttribute('href', '/b/' + board.id + '?card=' + dependency.id)
@@ -458,5 +473,137 @@ test('a linked blocker follows its prerequisite and controls available work', as
   } finally {
     await approval.close()
     await agent.dispose()
+  }
+})
+
+test('the approving member reviews the exact reassignment before it changes a card', async ({
+  page,
+  initial,
+  change,
+  snapshot,
+}) => {
+  const created = await change({
+    type: 'card.create',
+    listId: required(initial.lists[0]).id,
+    title: 'Review billing',
+    assigneeId: memberId('member'),
+  })
+  if (created.change.kind !== 'card.put') throw new Error('Missing task')
+  const card = created.change.card
+  const agent = await request.newContext({ baseURL: apiURL })
+  try {
+    const { call } = await connect(agent, page, initial.board.id, true, 'Planner', false, true)
+    const members = (await (await call('list_assignees')).json()).result.structuredContent.members
+    const target = members.find((person: { id: string }) => person.id === memberId('peer'))
+    expect(target).toBeDefined()
+    expect(target).not.toHaveProperty('email')
+    const propose = async () => {
+      const response = await call('request_assignment', {
+        id: card.id,
+        version: card.version,
+        assigneeId: target.id,
+      })
+      const proposal = (await response.json()).result.structuredContent
+      expect(proposal.status).toBe('pending')
+      await page.goto(proposal.reviewUrl)
+      const dialog = page.getByRole('dialog', { name: 'Review assignment' })
+      await expect(dialog).toContainText('Review billing')
+      await expect(dialog).toContainText(target.name)
+      await expect(dialog).toContainText(memberId('member').slice(-8))
+      await expect(dialog).toContainText(target.id.slice(-8))
+      expect((await snapshot()).cards[0]?.assigneeId).toBe(memberId('member'))
+      return dialog
+    }
+    await page.setViewportSize({ width: 320, height: 640 })
+    const first = await propose()
+    await first.getByRole('button', { name: 'Decline' }).click()
+    await expect(page.getByText('Assignment declined.')).toBeVisible()
+    expect((await snapshot()).board.revision).toBe(created.board.revision)
+    const stale = await propose()
+    const renamed = await change({ type: 'board.rename', title: 'New project name' })
+    await stale.getByRole('button', { name: 'Confirm assignment' }).click()
+    await expect(page.getByText(/This request is no longer available/)).toBeVisible()
+    expect((await snapshot()).cards[0]?.assigneeId).toBe(memberId('member'))
+    const second = await propose()
+    await second.getByRole('button', { name: 'Confirm assignment' }).click()
+    await expect(page.getByText('Assignment saved.')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Review assignment' })).toHaveCount(0)
+    await expect(page.getByText(/Planner assigned “Review billing”/)).toBeVisible()
+    const saved = await snapshot()
+    expect(saved.cards[0]?.assigneeId).toBe(target.id)
+    expect(saved.board.revision).toBe(renamed.board.revision + 1)
+  } finally {
+    await agent.dispose()
+  }
+})
+
+test('small screens keep activity readable, scrollable and separate from four human participants', async ({
+  browser,
+  initial,
+  change,
+}) => {
+  const created = await change({
+    type: 'card.create',
+    listId: required(initial.lists[0]).id,
+    title: 'Ready ' + 'W'.repeat(172),
+  })
+  if (created.change.kind !== 'card.put') throw new Error('Missing task')
+  const card = created.change.card
+  const agent = await request.newContext({ baseURL: apiURL })
+  const page = await browser.newPage({
+    storageState: state('member'),
+    viewport: { width: 320, height: 640 },
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  })
+  const approval = page
+  const peers = await Promise.all(
+    ['peer', 'links-presence', 'directory-presence'].map((actor) =>
+      browser.newPage({ storageState: state(actor) }),
+    ),
+  )
+  const board = '/b/' + initial.board.id
+  const client = 'Assistant ' + 'A'.repeat(54)
+  try {
+    const { call, initialize } = await connect(agent, approval, initial.board.id, true, client)
+    await Promise.all([page, ...peers].map((person) => person.goto(board)))
+    const humans = page.locator('[data-status]')
+    await expect(humans).toContainText('4 people online')
+    await expect(humans).toContainText('+2')
+    const second = await initialize()
+    await call('read_board', {}, second)
+    await call('read_card', { id: card.id })
+    const activity = page.getByRole('status', { name: 'AI activity' })
+    await expect(activity).toHaveAttribute('aria-live', 'polite')
+    await expect(activity.getByText(client, { exact: true })).toHaveCount(2)
+    const open = activity.getByRole('button', { name: /Open card/ })
+    await expect(open).toContainText(card.title)
+    await expect(humans.locator('[data-avatar]')).toHaveCount(2)
+    await expect(humans).toContainText('+2')
+    expect(
+      await activity.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight > el.clientHeight,
+      ),
+    ).toBe(true)
+    await activity.focus()
+    await page.keyboard.press('End')
+    await expect.poll(() => activity.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await open.focus()
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(new RegExp('card=' + card.id))
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(new RegExp(initial.board.id + '$'))
+    const edit = await call('update_card', {
+      id: card.id,
+      version: card.version,
+      title: 'Ready for handoff',
+    })
+    expect((await edit.json()).result.isError).toBeFalsy()
+    await expect(open).toContainText('saved changes to “Ready for handoff”')
+    await open.tap()
+    await expect(page).toHaveURL(new RegExp('card=' + card.id))
+  } finally {
+    await agent.dispose()
+    await Promise.all([page, ...peers].map((person) => person.context().close()))
   }
 })

@@ -130,8 +130,10 @@ export default async function globalSetup() {
   if (result.expired) writeFileSync(state('expired-guest'), JSON.stringify(result.expired))
   const people = actors.filter((actor) => actor !== 'expired-guest')
   for (const actor of people) await signIn(`${actor}@example.com`, state(actor), teams[actor])
-  for (const actor of secondSessions)
-    await signIn(`${actor.replace('-presence', '')}@example.com`, state(actor))
+  for (const actor of secondSessions) {
+    const name = actor.replace('-presence', '')
+    await signIn(`${name}@example.com`, state(actor), teams[name])
+  }
   // `member` also reaches the API on the plain loopback address, so the same
   // session is stored for both host names.
   const member = JSON.parse(

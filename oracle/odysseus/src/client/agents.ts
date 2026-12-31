@@ -1,6 +1,7 @@
 import { request } from './http'
 
 type Grant = {
+  publisher?: string
   id: string
   client: string
   boardId: string
@@ -20,6 +21,7 @@ type AgentChange = {
     | 'update_card'
     | 'move_card'
     | 'claim_card'
+    | 'assign_card'
     | 'post_comment'
     | 'post_handoff'
     | 'report_blocker'
@@ -27,13 +29,37 @@ type AgentChange = {
   createdAt: number
 }
 
+export type AssignmentRequest = {
+  id: string
+  grantId: string
+  client: string
+  publisher?: string
+  organization: string
+  boardId: string
+  board: string
+  cardId: string
+  card: string
+  version: number
+  previousId: string | null
+  previous: string
+  assigneeId: string
+  assignee: string
+  expiresAt: number
+}
+
+export function decideAssignment(id: string, approve: boolean) {
+  if (window.self !== window.top) throw new Error('Open the request in its own tab.')
+  return request('/api/agents/assignments/' + encodeURIComponent(id), { approve })
+}
+
 type Directory = {
+  assignments: AssignmentRequest[]
   changes: AgentChange[]
   serverUrl: string
   boards: { id: string; title: string }[]
   grants: Grant[]
 }
-type Consent = { client: string; scope: string; redirectUri: string }
+type Consent = { publisher?: string; client: string; scope: string; redirectUri: string }
 
 export const agentDirectory = () => request<Directory>('/api/agents')
 export const disconnectAgent = (id: string) =>
@@ -51,14 +77,26 @@ export async function agentRequest(search: string) {
 export async function decideAgent(
   path: string,
   approve: boolean,
+  memberId: string,
   boardId: string,
   write: boolean,
   comment: boolean,
+  assign: boolean,
 ) {
-  const scope = ['board:read', write && 'board:write', comment && 'board:comment']
+  const scope = [
+    'board:read',
+    write && 'board:write',
+    comment && 'board:comment',
+    assign && write && 'board:assign',
+  ]
     .filter(Boolean)
     .join(' ')
-  const { redirect } = await request<{ redirect: string }>(path, { approve, boardId, scope })
+  const { redirect } = await request<{ redirect: string }>(path, {
+    approve,
+    memberId,
+    boardId,
+    scope,
+  })
   sessionStorage.removeItem('openboard.agent.request')
   window.location.replace(redirect)
 }

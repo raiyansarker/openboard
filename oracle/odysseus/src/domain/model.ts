@@ -239,6 +239,20 @@ export type AgentActivity = {
   name: string
   client: string
   action: 'viewing' | 'editing' | 'coordinating'
+  pending?: boolean
+  tool?:
+    | 'create_card'
+    | 'update_card'
+    | 'find_available_work'
+    | 'list_assignees'
+    | 'request_assignment'
+    | 'assign_card'
+    | 'claim_card'
+    | 'move_card'
+    | 'report_blocker'
+    | 'post_handoff'
+    | 'post_comment'
+    | null
   cardId: string | null
 }
 

@@ -19,6 +19,7 @@ import {
   type Participant,
   type Snapshot,
 } from '../domain/model'
+import { AgentPresence } from './agent-presence'
 import { BoardUnavailable } from './board-access'
 import { BoardChat, ChatButton } from './board-chat'
 import { boardSurface, pictureUrl } from './board-design'
@@ -410,42 +411,6 @@ function Toolbar({
         </div>
       )}
     </>
-  )
-}
-
-function AgentPresence() {
-  const { agents, cards, viewer } = useWorkspace()
-  return (
-    <div
-      role="status"
-      aria-label="AI activity"
-      className="mx-auto max-h-[20dvh] max-w-[90%] space-y-1 overflow-auto empty:hidden [&:not(:empty)]:mb-3"
-    >
-      {agents.map((agent) => {
-        const card = agent.cardId && cards.find((item) => item.id === agent.cardId)
-        const target = card
-          ? `“${card.title}”`
-          : agent.action === 'coordinating'
-            ? 'work'
-            : 'this board'
-        return (
-          <div
-            key={agent.id}
-            className="mx-auto flex w-fit items-center gap-2 rounded-2xl bg-violet-50 px-3 py-1.5 text-xs text-violet-950"
-          >
-            <span className="flex shrink-0 items-center gap-1 font-semibold text-accent">
-              <Sparkles size={15} /> AI
-            </span>
-            <span className="wrap-anywhere">
-              <bdi className="font-semibold">{agent.client}</bdi> is {agent.action} {target} for{' '}
-              <bdi className="font-semibold">
-                {agent.memberId === viewer.id ? 'you' : agent.name}
-              </bdi>
-            </span>
-          </div>
-        )
-      })}
-    </div>
   )
 }
 
