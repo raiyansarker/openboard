@@ -157,3 +157,47 @@ func TestDiscoveryAdvertisesOnlyCompleteProviderPairs(t *testing.T) {
 	}))
 	github.GetJSON("/api/auth/providers").AssertOK().AssertExactJSON([]string{"github"})
 }
+
+func TestProviderAvatarsRespectProfileEdits(t *testing.T) {
+	for provider, image := range map[social.Provider]string{
+		social.Google: "https://lh3.googleusercontent.com/a/photo",
+		social.GitHub: "https://avatars.githubusercontent.com/u/123?v=4",
+	} {
+		t.Run(string(provider), func(t *testing.T) {
+			c := tests.New(t)
+			login := func(photo string) *laraveltest.Client {
+				b := c.NewBrowser()
+				b.WithoutRedirects().FakeSocial(provider, &social.Profile{ID: "123", Name: "Ada", Email: "ada@example.org", EmailVerified: true, Avatar: photo}).Get("/api/auth/" + string(provider) + "/callback").AssertRedirect("/")
+				return b
+			}
+			const path = "/api/session"
+			b := login(image)
+			b.GetJSON(path).AssertOK().AssertJSON(payload{"image": image})
+			b.PatchJSON(path, payload{"name": "Ada L"}).AssertNoContent()
+			next := image + "2"
+			b = login(next)
+			b.GetJSON(path).AssertOK().AssertJSON(payload{"image": next, "name": "Ada L"})
+			b.PatchJSON(path, payload{"name": "Ada", "image": avatarURL(t, 64)}).AssertNoContent()
+			row := b.GetJSON(path).AssertOK().JSON[saved]()
+			link := avatarLink(t, b, row.ID)
+			b = login(image)
+			b.GetJSON(path).AssertOK().AssertJSON(payload{"image": link})
+			b.PatchJSON(path, payload{"name": "Ada", "image": nil}).AssertNoContent()
+			login(image).GetJSON(path).AssertOK().AssertJSON(payload{"image": nil})
+		})
+	}
+}
+
+func TestReturningUserPicksUpProviderAvatar(t *testing.T) {
+	c := tests.New(t)
+	user := signIn(t, c, "Athena")
+	for _, photo := range []string{"http://lh3.googleusercontent.com/photo", "https://lh3.googleusercontent.com.example.org/a", "https://lh3.googleusercontent.com/a"} {
+		b := c.NewBrowser()
+		b.WithoutRedirects().FakeSocial(social.Google, &social.Profile{ID: "provider-Athena", Email: user.Email, EmailVerified: true, Avatar: photo}).Get("/api/auth/google/callback").AssertRedirect("/")
+		var want any
+		if photo == "https://lh3.googleusercontent.com/a" {
+			want = photo
+		}
+		b.GetJSON("/api/session").AssertOK().AssertJSON(payload{"id": user.ID, "image": want})
+	}
+}

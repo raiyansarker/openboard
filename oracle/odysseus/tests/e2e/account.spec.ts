@@ -140,6 +140,10 @@ test('account dropdown shows provider photo, edits a profile and signs out', asy
     .getByRole('link', { name: 'My profile' })
     .click()
   await expect(page).toHaveURL('/settings/profile')
+  await page.getByLabel('Display name').fill('Robin West')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(account).toContainText('Robin West')
+  await expect(account.locator('img')).toHaveAttribute('src', '/covers/tide.svg')
   await page
     .getByLabel('Choose photo')
     .setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid') })

@@ -31,8 +31,8 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	_, err = db.Exec(r, `UPDATE users SET name=?,image=CASE WHEN ? THEN ? ELSE image END,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
-		name, data.Image.Set, link, models.CurrentUser(r).ID)
+	_, err = db.Exec(r, `UPDATE users SET name=?,image=CASE WHEN ? THEN ? ELSE image END,image_override=CASE WHEN ? THEN TRUE ELSE image_override END,updated_at=CURRENT_TIMESTAMP WHERE id=?`,
+		name, data.Image.Set, link, data.Image.Set, models.CurrentUser(r).ID)
 	if err != nil {
 		return web.Fail(err)
 	}

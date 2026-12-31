@@ -59,4 +59,5 @@ var All = []db.Migration{
 	{Name: "2026_12_31_000014_individual_archive", Run: individualArchive},
 	{Name: "2026_12_31_000015_card_assignees", Run: cardAssignees},
 	{Name: "2026_12_31_000016_agent_boards", Run: agentBoards},
+	{Name: "2027_01_01_000001_provider_avatars", Run: providerAvatars},
 }

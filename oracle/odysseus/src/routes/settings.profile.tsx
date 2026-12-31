@@ -32,7 +32,9 @@ function ProfileForm({ user }: { user: typeof authClient.$Infer.Session.user }) 
   return (
     <PanelForm
       onSubmit={submit(async (data) => {
-        const result = await authClient.updateUser(data)
+        const result = await authClient.updateUser(
+          data.image === user.image ? { name: data.name } : data,
+        )
         if (result.error) throw new Error(result.error.message || 'Couldn’t save your profile.')
       })}
     >

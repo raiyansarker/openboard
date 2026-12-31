@@ -94,6 +94,22 @@ func failedLogin(r *web.Request, path, reason string) *web.Response {
 	return web.Redirect(app.Page("/login?" + query.Encode()))
 }
 
+func providerAvatar(provider social.Provider, raw string) *string {
+	if raw == "" || len(raw) > 4096 {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil {
+		return nil
+	}
+	host := strings.ToLower(u.Host)
+	if provider == social.GitHub && host == "avatars.githubusercontent.com" ||
+		provider == social.Google && strings.HasSuffix(host, ".googleusercontent.com") {
+		return &raw
+	}
+	return nil
+}
+
 func Callback(r *web.Request) *web.Response {
 	provider := social.Provider(r.PathValue("provider"))
 	if provider != social.Google && provider != social.GitHub {
@@ -109,6 +125,7 @@ func Callback(r *web.Request) *web.Response {
 	if email == "" {
 		return failedLogin(r, path, "unverified")
 	}
+	avatar := providerAvatar(provider, profile.Avatar)
 	var user models.User
 	err = db.Transaction(r, func(ctx context.Context) error {
 		var err error
@@ -116,6 +133,12 @@ func Callback(r *web.Request) *web.Response {
  WHERE a.provider=? AND a.subject=?`, string(provider), profile.ID)
 		var missing *db.NotFoundError
 		if err == nil {
+			if !user.ImageOverride && avatar != nil && (user.Image == nil || *user.Image != *avatar) {
+				user, err = db.SelectOne[models.User](ctx, `UPDATE users SET image=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND image_override=FALSE RETURNING *`, *avatar, user.ID)
+				if err != nil {
+					return err
+				}
+			}
 			if user.Email == email && user.EmailVerifiedAt != nil {
 				return nil
 			}
@@ -133,8 +156,8 @@ func Callback(r *web.Request) *web.Response {
 			return err
 		}
 		// An email match alone must never grant access to an existing account.
-		user, err = db.SelectOne[models.User](ctx, `INSERT INTO users(id,name,email,password,email_verified_at,created_at,updated_at)
- VALUES (?,?,?,'',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(email) DO NOTHING RETURNING *`, str.ULID(), cmp.Or(profile.Name, profile.Nickname, email), email)
+		user, err = db.SelectOne[models.User](ctx, `INSERT INTO users(id,name,email,image,password,email_verified_at,created_at,updated_at)
+ VALUES (?,?,?,?,'',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(email) DO NOTHING RETURNING *`, str.ULID(), cmp.Or(profile.Name, profile.Nickname, email), email, avatar)
 		if err != nil {
 			return err
 		}
