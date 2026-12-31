@@ -61,6 +61,37 @@ func TestMCPAssignmentRequiresOneHumanDecision(t *testing.T) {
 	owner.AssertDatabaseCount("notifications", 1)
 }
 
+func TestMCPPreservesMultipleAssignees(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	_, peer := join(t, owner, team, "Hera", "member")
+	_, target := join(t, owner, team, "Apollo", "member")
+	board := createBoard(t, owner, "kanban")
+	path := "/api/boards/" + board.Board.ID
+	ids := []string{team.MemberID, peer.MemberID}
+	card := owner.PostJSON(path, payload{"type": "card.create", "listId": board.Lists[0].ID, "title": "Shared", "assigneeIds": ids}).AssertOK().JSON[frame]().Change.Card
+	a, grant := agentGrant(t, owner, team.MemberID, board.Board.ID)
+	if _, err := db.Exec(owner.Context(), "UPDATE mcp_grants SET can_assign=1 WHERE id=?", grant); err != nil {
+		t.Fatal(err)
+	}
+	session := a.WithHeader("Mcp-Session-Id", agentSession(t, a))
+	shared := payload{"id": card.ID, "assigneeId": ids[0], "assigneeIds": ids}
+	result := func(data payload) payload {
+		return payload{"result": payload{"structuredContent": data}}
+	}
+	session.PostJSON("/mcp", agentCall("read_board", payload{})).AssertOK().AssertJSON(result(payload{"cards": []payload{shared}}))
+	session.PostJSON("/mcp", agentCall("read_card", payload{"id": card.ID})).AssertOK().AssertJSON(result(shared))
+	session.PostJSON("/mcp", agentCall("find_available_work", payload{})).AssertOK().AssertDontSee(card.ID)
+	session.PostJSON("/mcp", agentCall("claim_card", payload{"id": card.ID, "version": 1})).AssertOK().AssertSee("isError")
+	session.PostJSON("/mcp", agentCall("request_assignment", payload{"id": card.ID, "version": 1, "assigneeId": target.MemberID})).AssertOK().AssertSee("isError")
+	session.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 1, "assigneeIds": []string{target.MemberID}})).AssertOK().AssertSee("isError")
+	owner.AssertDatabaseCount("mcp_assignments", 0)
+	owner.AssertDatabaseCount("mcp_changes", 0)
+	session.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 1, "title": "Reviewed"})).AssertOK().AssertJSON(result(payload{"card": shared, "revision": 2}))
+	owner.GetJSON(path).AssertOK().AssertJSON(payload{"cards": []payload{{"id": card.ID, "title": "Reviewed", "assigneeIds": ids}}})
+}
+
 func TestMCPAssignmentInvalidation(t *testing.T) {
 	for _, cause := range []string{"card", "assignee", "role", "scope", "expiry", "disconnect", "session"} {
 		t.Run(cause, func(t *testing.T) {

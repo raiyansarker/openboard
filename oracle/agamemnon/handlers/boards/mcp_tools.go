@@ -74,7 +74,7 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 
 	if permissions.Assign {
 		add("list_assignees", "List eligible members by display name and membership ID. Use nextOffset for the next page.", toolObject(schema{"offset": nonnegative}), true)
-		add("request_assignment", "Ask the approving member to assign or reassign one open, unblocked card. Return the review URL to that person. The assignee changes only after they confirm in OpenBoard.", toolObject(schema{"id": id, "version": version, "assigneeId": id}, "id", "version", "assigneeId"), false)
+		add("request_assignment", "Propose one assignee for an open, unblocked card with at most one current assignee. Give the review URL to the approving member. Only their confirmation in OpenBoard changes the assignment.", toolObject(schema{"id": id, "version": version, "assigneeId": id}, "id", "version", "assigneeId"), false)
 	}
 	label := toolObject(schema{
 		"name":  schema{"type": "string", "minLength": 1, "maxLength": 32},
