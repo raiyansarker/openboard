@@ -153,7 +153,9 @@ test('account dropdown shows provider photo, edits a profile and signs out', asy
       'base64',
     ),
   })
-  await expect(page.locator('main form img')).toHaveJSProperty('naturalWidth', 192)
+  const preview = page.locator('main form img')
+  await expect(preview).toHaveJSProperty('naturalWidth', 192)
+  const photo = await preview.getAttribute('src')
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(account).toContainText('Robin Hill')
   await expect(page.getByText('Profile saved')).toBeVisible()
@@ -162,8 +164,13 @@ test('account dropdown shows provider photo, edits a profile and signs out', asy
   await displayName.fill('Temporary draft')
   await page.getByRole('button', { name: 'Discard changes' }).click()
   await expect(displayName).toHaveValue('Robin Hill')
-  await expect(account.locator('img')).toHaveAttribute('src', /\/avatars\/[^?]+\.webp(?:\?|$)/)
-  await expect(account.locator('img')).toHaveJSProperty('naturalWidth', 192)
+  const avatar = account.locator('img')
+  await expect(avatar).toHaveJSProperty('naturalWidth', 192)
+  const bytes = await avatar.evaluate(async (image: HTMLImageElement) => {
+    const response = await fetch(image.currentSrc)
+    return Array.from(new Uint8Array(await response.arrayBuffer()))
+  })
+  expect('data:image/webp;base64,' + Buffer.from(bytes).toString('base64')).toBe(photo)
   await page.getByRole('button', { name: 'Remove' }).click()
   await page.getByRole('button', { name: 'Save changes' }).click()
   await expect(account.locator('img')).toHaveCount(0)
