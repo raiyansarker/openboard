@@ -8,6 +8,7 @@ import (
 )
 
 type User struct {
+	ImageOverride   bool       `json:"-" db:",default"`
 	Image           *string    `json:"image"`
 	ID              string     `json:"id" db:",ulid"`
 	Name            string     `json:"name"`

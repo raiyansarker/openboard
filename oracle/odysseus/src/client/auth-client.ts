@@ -128,7 +128,8 @@ export const authClient = {
       }),
   },
   signOut: () => change('/api/logout'),
-  updateUser: (data: Pick<User, 'name' | 'image'>) => change('/api/session', data, 'PATCH'),
+  updateUser: (data: { name: string; image?: string | null }) =>
+    change('/api/session', data, 'PATCH'),
   // Components read the viewer's own row through userId, so only that row is
   // given one: the roster deliberately never exposes anyone else's account id.
   $Infer: {} as { Session: { user: User } },
