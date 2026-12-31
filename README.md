@@ -14,8 +14,8 @@ open tab sees those revisions in order. Writes are serialized by a single SQLite
 transaction, the event log replays what a reconnecting tab missed instead of
 reloading, and presence tells you who else is looking at the board.
 
-It is two apps: **Agamemnon**, the Go API that owns storage, permissions, email and
-live boards, and **Odysseus**, the TanStack Start client. Run both on your own
+It is two apps: **Agamemnon**, the Laravel Go API that owns storage, permissions,
+email and live boards, and **Odysseus**, the TanStack Start client. Run both on your own
 server — the API plus one SQLite file.
 
 ## Features
@@ -33,7 +33,7 @@ server — the API plus one SQLite file.
 
 | Layer | Choice |
 | --- | --- |
-| API | Go 1.27 (Agamemnon), `go.laravel.com` |
+| API | Laravel Go 1.27 (Agamemnon) |
 | Client | TanStack Start + React 19 |
 | Database | SQLite (WAL) |
 | Email | Loops transactional designs in `oracle/odysseus/emails` |

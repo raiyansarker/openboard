@@ -2,7 +2,7 @@
   "name": "@openboard/odysseus",
   "version": "0.1.0",
   "private": true,
-  "description": "Open Board web client: the TanStack Start single-page app for the Agamemnon Go API",
+  "description": "Open Board web client: the TanStack Start single-page app for the Agamemnon Laravel Go API",
   "keywords": [
     "go",
     "kanban",

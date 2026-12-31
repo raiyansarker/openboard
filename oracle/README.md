@@ -1,6 +1,6 @@
 # Open Board
 
-Agamemnon is the Go JSON API. Odysseus is the TanStack Start client in SPA mode: the whole original frontend project, moved here and adapted to this API. Run commands inside the relevant app folder.
+Agamemnon is the Laravel Go JSON API. Odysseus is the TanStack Start client in SPA mode: the whole original frontend project, moved here and adapted to this API. Run commands inside the relevant app folder.
 
 ## Start Agamemnon
 
