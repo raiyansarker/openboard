@@ -2,8 +2,9 @@
   "name": "agamemnon",
   "private": true,
   "scripts": {
-    "dev": "go run . serve",
-    "dev:worker": "go run . queue:work",
+    "dev": "sh scripts/dev.sh",
+    "dev:server": "go run . serve",
+    "dev:queue": "go run . queue:work",
     "dev:schedule": "go run . schedule:work"
   }
 }

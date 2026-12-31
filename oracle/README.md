@@ -146,10 +146,10 @@ The cron entry for a deployed binary:
 * * * * * cd /srv/openboard && ./agamemnon schedule:run >> /dev/null 2>&1
 ```
 
-Each directory starts its own piece: `npm run dev` in `agamemnon` serves the API
-and `npm run dev` in `odysseus` runs Vite. The two background processes are
-separate scripts, `npm run dev:worker` and `npm run dev:schedule` in
-`agamemnon`, because no request starts them for you.
+Each directory starts its own piece. `npm run dev` in `agamemnon` runs the API,
+the queue worker and the scheduler together, the way `laravel dev` does without
+Vite; Ctrl+C stops all three. `npm run dev:server`, `dev:queue` and
+`dev:schedule` run one of them on its own. `npm run dev` in `odysseus` runs Vite.
 
 ## Email
 
