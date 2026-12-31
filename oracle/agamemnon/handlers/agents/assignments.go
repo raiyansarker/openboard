@@ -58,7 +58,7 @@ func assignments(ctx context.Context, r *web.Request, id string) ([]assignment, 
  LEFT JOIN memberships prior ON prior.id=a.previous_id AND prior.organization_id=o.id
  LEFT JOIN users previous ON previous.id=prior.user_id
  WHERE u.id=? AND (?='' OR a.id=?) AND g.scope=? AND g.can_assign=1 AND g.resource=?
- AND min(a.expires_at,g.access_until,g.expires_at,s.session_until)>unixepoch() AND c.completed=0
+ AND min(a.expires_at,g.access_until,g.expires_at,s.session_until)>unixepoch() AND c.completed=0 AND c.archived_at IS NULL
  ORDER BY a.expires_at,a.id`, models.CurrentUser(r).ID, id, id, edit, base+"/mcp")
 	if err != nil {
 		return nil, err

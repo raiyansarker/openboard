@@ -55,6 +55,66 @@ func TestMCPDisableAndRecoveryKeepsHumanCollaboration(t *testing.T) {
 	fresh.WithHeader("Mcp-Session-Id", agentSession(t, fresh)).PostJSON("/mcp", agentCall("read_board", payload{})).AssertOK().AssertSee("Human edit")
 }
 
+func TestMCPArchiveBoundary(t *testing.T) {
+	c := tests.New(t)
+	signIn(t, c, "Athena")
+	team := createTeam(t, c, "Olympus")
+	b := createBoard(t, c, "kanban")
+	path := "/api/boards/" + b.Board.ID
+	card := c.PostJSON(path, payload{"type": "card.create", "listId": b.Lists[0].ID, "title": "Archived plan"}).AssertOK().JSON[frame]().Change.Card
+	c.PostJSON(path, patch(card, payload{"completed": true})).AssertOK()
+	c.PostJSON(path, payload{"type": "list.archive-completed", "id": b.Lists[0].ID}).AssertOK()
+	agent, grant := agentGrant(t, c, team.MemberID, b.Board.ID)
+	if _, err := db.Exec(c.Context(), "UPDATE mcp_grants SET can_comment=1 WHERE id=?", grant); err != nil {
+		t.Fatal(err)
+	}
+	session := agent.WithHeader("Mcp-Session-Id", agentSession(t, agent))
+	session.PostJSON("/mcp", agentCall("search_cards", payload{"query": "Archived"})).AssertOK().AssertDontSee(card.ID)
+	session.PostJSON("/mcp", agentCall("read_card", payload{"id": card.ID})).AssertOK().AssertSee("isError").AssertDontSee("Archived plan")
+	session.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 3, "title": "New"})).AssertOK().AssertSee("isError")
+	session.PostJSON("/mcp", agentCall("post_comment", payload{"id": card.ID, "revision": 3, "text": "New"})).AssertOK().AssertSee("isError")
+	c.AssertDatabaseCount("mcp_changes", 0)
+	c.AssertDatabaseCount("mcp_pending", 0)
+}
+
+func TestMCPArchivedPrerequisite(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	b := createBoard(t, owner, "kanban")
+	path := "/api/boards/" + b.Board.ID
+	task := newCard(t, owner, path, b.Lists[0].ID)
+	other := newCard(t, owner, path, task.ListID)
+	prerequisite := newCard(t, owner, path, task.ListID)
+	agent, grant := agentGrant(t, owner, team.MemberID, b.Board.ID)
+	if _, err := db.Exec(owner.Context(), "UPDATE mcp_grants SET can_comment=1,can_assign=1 WHERE id=?", grant); err != nil {
+		t.Fatal(err)
+	}
+	session := agent.WithHeader("Mcp-Session-Id", agentSession(t, agent))
+	report := func(id string, revision int) payload {
+		return agentCall("report_blocker", payload{"id": id, "blockerId": prerequisite.ID, "revision": revision, "reason": "Needs review", "resolver": "Lead"})
+	}
+	session.PostJSON("/mcp", report(task.ID, 3)).AssertOK().AssertSee("commentId")
+	archived := owner.PostJSON(path, payload{"type": "card.archive", "id": prerequisite.ID, "version": prerequisite.Version}).AssertOK().JSON[frame]().Change.Card
+	available := agentCall("find_available_work", payload{})
+	read := agentCall("read_card", payload{"id": task.ID})
+	session.PostJSON("/mcp", available).AssertOK().AssertSee(task.ID).AssertDontSee(prerequisite.ID)
+	session.PostJSON("/mcp", read).AssertOK().AssertSee(task.ID).AssertDontSee(prerequisite.ID)
+	session.PostJSON("/mcp", agentCall("read_board", payload{})).AssertOK().AssertDontSee(prerequisite.ID)
+	session.PostJSON("/mcp", agentCall("claim_card", payload{"id": archived.ID, "version": archived.Version})).AssertOK().AssertSee("isError")
+	session.PostJSON("/mcp", agentCall("request_assignment", payload{"id": archived.ID, "version": archived.Version, "assigneeId": team.MemberID})).AssertOK().AssertSee("isError")
+	session.PostJSON("/mcp", agentCall("move_card", payload{"id": task.ID, "listId": task.ListID, "beforeId": archived.ID, "revision": 5})).AssertOK().AssertSee("isError")
+	session.PostJSON("/mcp", report(other.ID, 5)).AssertOK().AssertSee("isError")
+	owner.AssertDatabaseCount("mcp_assignments", 0)
+	owner.AssertDatabaseCount("mcp_pending", 0)
+	owner.AssertDatabaseCount("mcp_changes", 1)
+	owner.AssertDatabaseHas("boards", db.Values{"id": b.Board.ID, "revision": 5})
+
+	owner.PostJSON(path, payload{"type": "card.restore", "id": archived.ID, "version": archived.Version}).AssertOK()
+	session.PostJSON("/mcp", available).AssertOK().AssertDontSee(task.ID).AssertSee(prerequisite.ID)
+	session.PostJSON("/mcp", read).AssertOK().AssertSee(prerequisite.ID)
+}
+
 func TestMCPAuditAccessAndRetention(t *testing.T) {
 	owner := tests.New(t)
 	signIn(t, owner, "Athena")

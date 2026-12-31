@@ -21,7 +21,7 @@ func agentBoardURL(ctx context.Context, id string) string {
 func agentCard(ctx context.Context, card Card) (map[string]any, error) {
 	blockers, err := db.Select[string](ctx, `SELECT p.id FROM cards c JOIN comments r ON r.card_id=c.id
   JOIN cards p ON p.id=r.blocker_id AND p.board_id=c.board_id
-  WHERE c.board_id=? AND c.id=? AND p.completed=0 ORDER BY p.id`, card.BoardID, card.ID)
+  WHERE c.board_id=? AND c.id=? AND p.completed=0 AND p.archived_at IS NULL ORDER BY p.id`, card.BoardID, card.ID)
 	if err != nil {
 		return nil, err
 	}
