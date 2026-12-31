@@ -194,8 +194,10 @@ func (targets inboxes) assigned(ctx context.Context, board Board, card *string, 
 }
 
 func (targets inboxes) cardSaved(ctx context.Context, board Board, previous, card Card) error {
-	if err := targets.assigned(ctx, board, &card.ID, previous.AssigneeID, card.AssigneeID); err != nil {
-		return err
+	if added := addedAssignees(previous, card); len(added) > 0 {
+		if err := targets.record(ctx, activity{board: board.ID, actor: board.MemberID, name: displayName(models.CurrentUser(ctx)), kind: notices.Card, card: &card.ID, recipients: added}); err != nil {
+			return err
+		}
 	}
 	if card.DescriptionDoc == nil || previous.DescriptionDoc == card.DescriptionDoc {
 		return nil

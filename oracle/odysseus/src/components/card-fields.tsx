@@ -323,7 +323,7 @@ export function LabelPicker({ selected, change }: LabelProps) {
   )
 }
 
-export type NewCardOptions = Pick<Card, 'cover' | 'labels' | 'dueDate' | 'assigneeId'>
+export type NewCardOptions = Pick<Card, 'cover' | 'labels' | 'dueDate'> & { assigneeIds: string[] }
 
 export function NewCardFields({
   options,
@@ -338,8 +338,8 @@ export function NewCardFields({
     <div className="flex flex-wrap items-center gap-2">
       <AssigneePicker
         compact
-        value={options.assigneeId}
-        change={(assigneeId) => change({ ...options, assigneeId })}
+        value={options.assigneeIds}
+        change={(assigneeIds) => change({ ...options, assigneeIds })}
       />
       <DueDate
         placeholder="Due date"

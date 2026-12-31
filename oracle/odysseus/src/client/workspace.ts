@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { Card } from '../domain/model'
+import { cardAssignees, type Card } from '../domain/model'
 import type { useSingleKeys } from './shortcuts'
 import type { useBoard } from './use-board'
 
@@ -25,7 +25,10 @@ export const noFilter: Filter = { done: 'all', label: '', dated: false }
 export function matches(card: Card, filter: Filter) {
   return (
     (filter.done === 'all' || (filter.done === 'done') === card.completed) &&
-    (filter.assigneeId === undefined || filter.assigneeId === card.assigneeId) &&
+    (filter.assigneeId === undefined ||
+      (filter.assigneeId === null
+        ? cardAssignees(card).length === 0
+        : cardAssignees(card).includes(filter.assigneeId))) &&
     (!filter.label || card.labels.some((label) => label.name === filter.label)) &&
     (!filter.dated || !!card.dueDate)
   )

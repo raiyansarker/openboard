@@ -87,7 +87,7 @@ Posting a message and saving card details are separate actions. A draft message 
 
 ## Assign and review work
 
-Choose **Assignee** on a new or existing card. Search by name or email, select a teammate or choose **Unassigned**, then save. Use the board filters to see one person’s cards or find unassigned work. Point at a person’s avatar on a card or a comment to see their name, role and address. Moving between avatars moves the same preview, and it shows a former member’s name as it was posted.
+Choose **Assignee** on a new or existing card. Search by name or email and select a teammate. The menu stays open so you can select more teammates. Click outside the menu or press Escape when you’re done. Select a checked name to remove just that person, or choose **Unassigned** to clear everyone. Save the card to update each person’s **My work**. Use the board filters to see one person’s cards or find unassigned work. Point at a person’s avatar on a card or a comment to see their name, role and address. Moving between avatars moves the same preview, and it shows a former member’s name as it was posted.
 
 Choose a **Board assignee** in board settings to give a team member responsibility for a board. **My work** shows your assigned boards and cards in the current organization even if you mute notifications. Board assignments appear under Open. Search by title, change completion status or open a card for details. Use **Copy card link** to send someone straight to a card. They need access to its organization.
 

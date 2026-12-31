@@ -1,3 +1,4 @@
+import { cardAssignees } from '../domain/model'
 import { type ComponentProps, useState } from 'react'
 import { twMerge } from 'tailwind-merge'
 import { dueLabel } from '../client/dates'
@@ -82,11 +83,11 @@ export function CardFace({
     photoCover,
     labels,
     dueDate,
-    assigneeId,
     checklist,
     commentCount,
     description,
   } = card
+  const assigneeIds = cardAssignees(card)
   const checked = checklist.filter((item) => item.done).length
   const photos = photosIn(card.descriptionDoc).length
   const mark = (
@@ -199,7 +200,7 @@ export function CardFace({
               ))}
             </div>
           )}
-          {(dueDate || checklist.length > 0 || photos > 0 || assigneeId) && (
+          {(dueDate || checklist.length > 0 || photos > 0 || assigneeIds.length > 0) && (
             <div className="col-span-2 col-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/65 pt-2 compact:contents text-xs font-medium text-muted tabular-nums [&>span]:flex [&>span]:items-center [&>span]:gap-1">
               {dueDate && (
                 <span
@@ -238,30 +239,32 @@ export function CardFace({
                   {photos}
                 </span>
               )}
-              {assigneeId && roster && (
-                <PersonTipTrigger
-                  tip={{ memberId: assigneeId, name: roster.members?.get(assigneeId)?.name }}
-                  render={
-                    <button
-                      type="button"
-                      // The title's hit area covers the card, so the chip lifts
-                      // above it to keep the pointer and its own click. It stays
-                      // out of the tab order: the title button already opens the
-                      // card, and this one only restores the click it takes over.
-                      tabIndex={-1}
-                      className="relative z-10 ml-auto flex min-w-0 max-w-full cursor-grab items-center gap-1 text-left"
-                      data-assignee={assigneeId}
-                      onClick={actions?.activate}
-                    >
-                      <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
-                      <span className="truncate compact:sr-only">
-                        <span className="sr-only">Assigned to </span>
-                        {roster.name(assigneeId)}
-                      </span>
-                    </button>
-                  }
-                />
-              )}
+              {roster &&
+                assigneeIds.map((assigneeId) => (
+                  <PersonTipTrigger
+                    key={assigneeId}
+                    tip={{ memberId: assigneeId, name: roster.members?.get(assigneeId)?.name }}
+                    render={
+                      <button
+                        type="button"
+                        // The title's hit area covers the card, so the chip lifts
+                        // above it to keep the pointer and its own click. It stays
+                        // out of the tab order: the title button already opens the
+                        // card, and this one only restores the click it takes over.
+                        tabIndex={-1}
+                        className="relative z-10 ml-auto flex min-w-0 max-w-full cursor-grab items-center gap-1 text-left"
+                        data-assignee={assigneeId}
+                        onClick={actions?.activate}
+                      >
+                        <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
+                        <span className="truncate compact:sr-only">
+                          <span className="sr-only">Assigned to </span>
+                          {roster.name(assigneeId)}
+                        </span>
+                      </button>
+                    }
+                  />
+                ))}
             </div>
           )}
         </div>

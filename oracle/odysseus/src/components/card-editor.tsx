@@ -4,7 +4,7 @@ import { newId } from '../client/id'
 import { submitOnShortcut } from '../client/shortcuts'
 import { preparePhoto, usePhotoPreview, usePhotos } from '../client/use-photos'
 import { matches, useWorkspace } from '../client/workspace'
-import type { Card } from '../domain/model'
+import { cardAssignees, type Card } from '../domain/model'
 import { can } from '../domain/permissions'
 import { fromPlainText, photoPath, plainText } from '../domain/rich-text'
 import { AssigneePicker } from './assignee-picker'
@@ -27,7 +27,7 @@ function content(card: Card) {
     cover,
     photoCover: card.photoCover,
     dueDate,
-    assigneeId: card.assigneeId,
+    assigneeIds: cardAssignees(card),
     completed,
     description: card.descriptionDoc ?? card.description,
   }
@@ -281,8 +281,8 @@ export default function CardEditor({
               <legend className="sr-only">Card properties</legend>
               <AssigneePicker
                 compact
-                value={draft.assigneeId}
-                change={(assigneeId) => setDraft({ ...draft, assigneeId })}
+                value={cardAssignees(draft)}
+                change={(assigneeIds) => setDraft({ ...draft, assigneeIds })}
               />
               <DueDate
                 completed={draft.completed}

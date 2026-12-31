@@ -239,17 +239,18 @@ func agentPage(ctx context.Context, board Board, query string, offset int, avail
 		return AgentResult{}, err
 	}
 	type summary struct {
-		URL        string            `json:"url"`
-		BlockedBy  db.JSON[[]string] `json:"blockedBy"`
-		ID         string            `json:"id"`
-		ListID     string            `json:"listId"`
-		Title      string            `json:"title"`
-		Version    int64             `json:"version"`
-		Completed  bool              `json:"completed"`
-		AssigneeID *string           `json:"assigneeId"`
-		DueDate    *string           `json:"dueDate"`
+		URL         string            `json:"url"`
+		BlockedBy   db.JSON[[]string] `json:"blockedBy"`
+		ID          string            `json:"id"`
+		ListID      string            `json:"listId"`
+		Title       string            `json:"title"`
+		Version     int64             `json:"version"`
+		Completed   bool              `json:"completed"`
+		AssigneeIDs db.JSON[[]string] `json:"assigneeIds"`
+		AssigneeID  *string           `json:"assigneeId"`
+		DueDate     *string           `json:"dueDate"`
 	}
-	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.due_date,
+	cards, err := db.Select[summary](ctx, `SELECT c.id,c.list_id,c.title,c.version,c.completed,c.assignee_id,c.assignee_ids,c.due_date,
         (SELECT json_group_array(p.id ORDER BY p.id)`+openBlockers+`) AS blocked_by
         FROM cards c JOIN lists l ON l.id=c.list_id WHERE c.archived_at IS NULL AND c.board_id=?
         AND (NOT ? OR (`+availableCard+`))

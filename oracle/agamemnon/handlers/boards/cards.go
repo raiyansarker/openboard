@@ -36,21 +36,12 @@ type Card struct {
 	Cover            *string              `json:"cover"`
 	PhotoCover       *string              `json:"photoCover"`
 	DueDate          *string              `json:"dueDate"`
+	AssigneeIDs      db.JSON[[]string]    `json:"assigneeIds"`
 	AssigneeID       *string              `json:"assigneeId"`
 	CompletedAt      *int64               `json:"completedAt,omitempty"`
 	ArchivedAt       *int64               `json:"archivedAt,omitempty"`
 	Completed        bool                 `json:"completed"`
 	Checklist        db.JSON[[]CheckItem] `json:"checklist"`
-}
-
-// sameRef reports whether a value is kept as it was. A card whose assignee has
-// left keeps that id, and saving the card again must not read as a fresh
-// assignment, or the board would refuse every edit an owner makes to it.
-func sameRef(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
 }
 
 func checkAssignee(ctx context.Context, team string, id *string) error {
@@ -66,6 +57,20 @@ func checkAssignee(ctx context.Context, team string, id *string) error {
 		return web.Errorf(409, "That person is not a current member of this organization.")
 	}
 	return nil
+}
+
+func addedAssignees(previous, card Card) []string {
+	known := make(map[string]bool, len(previous.AssigneeIDs.V))
+	for _, id := range previous.AssigneeIDs.V {
+		known[id] = true
+	}
+	var added []string
+	for _, id := range card.AssigneeIDs.V {
+		if !known[id] {
+			added = append(added, id)
+		}
+	}
+	return added
 }
 
 func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
@@ -95,12 +100,15 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 	if err := cmd.Fields.applyTo(&card, creating); err != nil {
 		return Card{}, err
 	}
-	// Only a new assignment is checked against the roster. A patch that sends
-	// back the id already stored keeps whatever the card held, so the departure
-	// of that person does not block the rest of the edit.
-	if creating || !sameRef(card.AssigneeID, previous.AssigneeID) {
-		if err := checkAssignee(ctx, board.OrganizationID, card.AssigneeID); err != nil {
+	// A former member may remain on a card, but cannot be added again.
+	if added := addedAssignees(previous, card); len(added) > 0 {
+		count, err := db.SelectOne[int](ctx, `SELECT count(*) FROM memberships WHERE organization_id=?
+            AND id IN (SELECT value FROM json_each(?))`, board.OrganizationID, db.JSON[[]string]{V: added})
+		if err != nil {
 			return Card{}, err
+		}
+		if count != len(added) {
+			return Card{}, web.Errorf(409, "Choose current members of this organization.")
 		}
 	}
 	if creating {
@@ -108,9 +116,9 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 		if err != nil {
 			return Card{}, err
 		}
-		saved, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,description,position,labels,cover,photo_cover,due_date,assignee_id)
-            SELECT ?,board_id,id,?,?,?,?,?,?,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`,
-			str.ULID(), card.Title, card.Description, key, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, board.ID, card.ListID)
+		saved, err := db.SelectOne[Card](ctx, `INSERT INTO cards(id,board_id,list_id,title,description,position,labels,cover,photo_cover,due_date,assignee_id,assignee_ids)
+            SELECT ?,board_id,id,?,?,?,?,?,?,?,?,? FROM lists WHERE board_id=? AND id=? RETURNING *`,
+			str.ULID(), card.Title, card.Description, key, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, card.AssigneeIDs, board.ID, card.ListID)
 		if err != nil {
 			return Card{}, err
 		}
@@ -123,9 +131,9 @@ func saveCard(ctx context.Context, board Board, cmd command) (Card, error) {
 			card.CompletedAt = &now
 		}
 	}
-	saved, err := db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,description_doc=?,labels=?,cover=?,photo_cover=?,due_date=?,assignee_id=?,
+	saved, err := db.SelectOne[Card](ctx, `UPDATE cards SET title=?,description=?,description_doc=?,labels=?,cover=?,photo_cover=?,due_date=?,assignee_id=?,assignee_ids=?,
         completed=?,checklist=?,completed_at=?,version=version+1 WHERE board_id=? AND id=? AND version=? RETURNING *`,
-		card.Title, card.Description, card.DescriptionDoc, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, card.Completed, card.Checklist,
+		card.Title, card.Description, card.DescriptionDoc, card.Labels, card.Cover, card.PhotoCover, card.DueDate, card.AssigneeID, card.AssigneeIDs, card.Completed, card.Checklist,
 		card.CompletedAt, board.ID, card.ID, cmd.Version)
 	if err != nil {
 		return Card{}, err

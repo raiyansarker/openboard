@@ -98,8 +98,8 @@ func (o object) applyTo(card *Card, creating bool) error {
 	if !o.nullable("photoCover", &card.PhotoCover, validID) {
 		return web.Errorf(400, "Choose a valid cover photo.")
 	}
-	if !o.nullable("assigneeId", &card.AssigneeID, validRef) {
-		return web.Errorf(400, "Choose a valid assignee.")
+	if err := o.assignees(card); err != nil {
+		return err
 	}
 	if !creating {
 		if _, ok := o["title"]; ok && !o.title(&card.Title, 240) {
@@ -114,6 +114,52 @@ func (o object) applyTo(card *Card, creating bool) error {
 	}
 	if len(o) != 0 {
 		return web.Errorf(400, "Unknown card field.")
+	}
+	return nil
+}
+
+// Keep the first member in assignee_id for older readers and availability checks.
+func (o object) assignees(card *Card) error {
+	_, single := o["assigneeId"]
+	_, multiple := o["assigneeIds"]
+	ids := []string{}
+	switch {
+	case multiple:
+		if single || !o.read("assigneeIds", &ids) || ids == nil {
+			return web.Errorf(400, "Supply an array of assignees.")
+		}
+	case single:
+		var id *string
+		if !o.nullable("assigneeId", &id, validRef) {
+			return web.Errorf(400, "Choose a valid assignee.")
+		}
+		if len(card.AssigneeIDs.V) > 1 {
+			if id != nil && strings.EqualFold(*id, card.AssigneeIDs.V[0]) {
+				return nil
+			}
+			return web.Errorf(409, "Use assigneeIds to edit a card with multiple assignees.")
+		}
+		if id != nil {
+			ids = append(ids, *id)
+		}
+	default:
+		if card.AssigneeIDs.V != nil {
+			return nil
+		}
+	}
+	seen := map[string]bool{}
+	for i, id := range ids {
+		id = strings.ToLower(id)
+		if !validRef(id) || seen[id] {
+			return web.Errorf(400, "Choose distinct, valid assignees.")
+		}
+		seen[id] = true
+		ids[i] = id
+	}
+	card.AssigneeIDs.V = ids
+	card.AssigneeID = nil
+	if len(ids) > 0 {
+		card.AssigneeID = &ids[0]
 	}
 	return nil
 }

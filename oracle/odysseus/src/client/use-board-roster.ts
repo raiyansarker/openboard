@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Card } from '../domain/model'
+import { cardAssignees, type Card } from '../domain/model'
 import { boardRoster } from '../server/queries'
 
 export type Person = NonNullable<Awaited<ReturnType<typeof boardRoster>>>[number]
@@ -31,11 +31,7 @@ export function useBoardRoster(boardId: string, cards: Card[]) {
 
   // Empty boards need no roster until the picker is opened. If a collaborator
   // assigns a new teammate, resolve them even when this tab stays focused.
-  useResolveMembers(
-    members,
-    refresh,
-    cards.map((card) => card.assigneeId),
-  )
+  useResolveMembers(members, refresh, cards.flatMap(cardAssignees))
   useEffect(() => {
     if (!members && !failed) return
     window.addEventListener('focus', refresh)

@@ -1,3 +1,4 @@
+import { cardAssignees } from '../domain/model'
 import { Link } from '@tanstack/react-router'
 import { Dropdown } from './dropdown'
 import { formatForDisplay } from '@tanstack/react-hotkeys'
@@ -258,7 +259,7 @@ function FindCard() {
     [
       card.title,
       card.description,
-      card.assigneeId && roster.members?.get(card.assigneeId)?.name,
+      ...cardAssignees(card).map((id) => roster.members?.get(id)?.name),
       ...card.labels.map((label) => label.name),
       ...card.checklist.map((item) => item.text),
     ]
@@ -289,9 +290,9 @@ function FindCard() {
               <ListMark color={lists.find((list) => list.id === card.listId)?.color ?? 'gray'} />
               <span>
                 {card.title}
-                {card.assigneeId && (
+                {cardAssignees(card).length > 0 && (
                   <small className="block text-xs font-normal text-muted">
-                    {roster.name(card.assigneeId)}
+                    {cardAssignees(card).map(roster.name).join(', ')}
                   </small>
                 )}
               </span>

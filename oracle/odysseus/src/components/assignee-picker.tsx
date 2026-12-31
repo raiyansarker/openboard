@@ -8,11 +8,14 @@ import { Check, ChevronDown, UserIcon, Users } from './icons'
 import { SearchInput, Button } from './ui'
 
 type Props =
-  | { filter?: false; value: string | null; change: (id: string | null) => void; compact?: boolean }
+  | { filter?: false; value: string[]; change: (ids: string[]) => void; compact?: boolean }
   | { filter: true; value?: string | null; change: (id?: string | null) => void; compact?: never }
 
 export function AssigneePicker(props: Props) {
-  const { value, compact, filter } = props
+  const { compact, filter } = props
+  const value = props.filter ? props.value : (props.value[0] ?? null)
+  const selected = props.filter ? [] : props.value
+  const checked = (id: string) => (props.filter ? value === id : selected.includes(id))
   const { roster, viewer } = useWorkspace()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -26,8 +29,15 @@ export function AssigneePicker(props: Props) {
     'flex w-full min-h-10 items-center gap-2.5 rounded-xl px-2 py-1.5 text-left text-[13px] font-medium hover:bg-soft focus-visible:-outline-offset-2 aria-pressed:bg-accent/8 aria-pressed:text-accent'
   function choose(id: string | null | undefined) {
     if (props.filter) props.change(id)
-    else if (id !== undefined) props.change(id)
-    setOpen(false)
+    else if (id !== undefined)
+      props.change(
+        id === null
+          ? []
+          : checked(id)
+            ? selected.filter((member) => member !== id)
+            : [...selected, id],
+      )
+    if (props.filter || id === null) setOpen(false)
   }
   return (
     <Popover
@@ -57,7 +67,9 @@ export function AssigneePicker(props: Props) {
               ? 'Assigned to me'
               : compact && !value
                 ? 'Assign'
-                : roster.name(value)}
+                : selected.length > 1
+                  ? selected.map(roster.name).join(', ')
+                  : roster.name(value)}
         </span>
         {!compact && <ChevronDown size={14} className="ml-auto shrink-0 text-muted" />}
       </PopoverTrigger>
@@ -76,7 +88,7 @@ export function AssigneePicker(props: Props) {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          <div className="max-h-64 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+          <div className="max-h-64 space-y-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]">
             {filter && !search && (
               <button
                 type="button"
@@ -99,13 +111,28 @@ export function AssigneePicker(props: Props) {
                 {value === null && <Check size={16} className="ml-auto" />}
               </button>
             )}
+            {!search &&
+              roster.members &&
+              selected
+                .filter((id) => !roster.members?.has(id))
+                .map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={row}
+                    aria-pressed
+                    onClick={() => choose(id)}
+                  >
+                    Remove former member <Check size={16} className="ml-auto" />
+                  </button>
+                ))}
             {people.map((person) => (
               <button
                 key={person.id}
                 data-result
                 type="button"
                 className={row}
-                aria-pressed={value === person.id}
+                aria-pressed={checked(person.id)}
                 onClick={() => choose(person.id)}
               >
                 <MemberMark id={person.id} person={person} />
@@ -121,7 +148,7 @@ export function AssigneePicker(props: Props) {
                     {person.email}
                   </span>
                 </span>
-                {value === person.id && <Check size={16} className="ml-auto shrink-0" />}
+                {checked(person.id) && <Check size={16} className="ml-auto shrink-0" />}
               </button>
             ))}
             {roster.failed ? (

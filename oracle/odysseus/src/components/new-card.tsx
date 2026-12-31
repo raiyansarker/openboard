@@ -52,7 +52,7 @@ export default function NewCard({ listId }: { listId?: string }) {
     labels: [],
     dueDate: null,
     cover: null,
-    assigneeId: null,
+    assigneeIds: [],
   })
   const [photo, setPhoto] = useState<File | null>(null)
   const preview = usePhotoPreview(photo)
@@ -96,7 +96,7 @@ export default function NewCard({ listId }: { listId?: string }) {
             options.labels.length ||
             options.cover ||
             options.dueDate ||
-            options.assigneeId ||
+            options.assigneeIds.length > 0 ||
             photo
           ) || undefined
         }

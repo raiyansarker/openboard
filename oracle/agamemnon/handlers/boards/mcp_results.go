@@ -32,7 +32,7 @@ func agentCard(ctx context.Context, card Card) (map[string]any, error) {
 		"id": card.ID, "boardId": card.BoardID, "listId": card.ListID, "version": card.Version, "position": card.Position,
 		"url": agentBoardURL(ctx, card.BoardID) + "?card=" + card.ID, "title": card.Title, "description": card.Description,
 		"labels": card.Labels.V, "checklist": card.Checklist.V, "completed": card.Completed,
-		"assigneeId": card.AssigneeID, "dueDate": card.DueDate, "blockedBy": blockers,
+		"assigneeId": card.AssigneeID, "assigneeIds": card.AssigneeIDs, "dueDate": card.DueDate, "blockedBy": blockers,
 	}, nil
 }
 

@@ -26,13 +26,17 @@ type person struct {
 
 func Members(r *web.Request) *web.Response {
 	org, user := r.PathValue("organization"), models.CurrentUser(r)
-	people, err := db.Select[person](r, `SELECT m.id,m.user_id,u.name,u.email,u.image,m.role,
-        (SELECT count(*) FROM cards c JOIN boards b ON b.id=c.board_id
-            WHERE c.assignee_id=m.id AND c.completed=0 AND b.organization_id=m.organization_id) AS open_cards
-		FROM memberships m JOIN users u ON u.id=m.user_id
-		JOIN memberships viewer ON viewer.organization_id=m.organization_id
+	people, err := db.Select[person](r, `WITH work AS (
+            SELECT a.value AS member_id,count(*) AS n
+            FROM boards b JOIN cards c ON c.board_id=b.id JOIN json_each(c.assignee_ids) a
+            WHERE b.organization_id=? AND c.completed=0 AND c.archived_at IS NULL GROUP BY a.value
+        )
+        SELECT m.id,m.user_id,u.name,u.email,u.image,m.role,coalesce(work.n,0) AS open_cards
+        FROM memberships m JOIN users u ON u.id=m.user_id
+        LEFT JOIN work ON work.member_id=m.id
+        JOIN memberships viewer ON viewer.organization_id=m.organization_id
 		WHERE m.organization_id=? AND viewer.user_id=?
-		ORDER BY lower(u.name),m.id`, org, user.ID)
+		ORDER BY lower(u.name),m.id`, org, org, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -70,8 +74,8 @@ func Members(r *web.Request) *web.Response {
 	// travels with the roster under a null id and the page can offer it up for
 	// review. It carries no name or role, so nothing else reads it.
 	former, err := db.SelectOne[int](r, `SELECT count(*) FROM cards c JOIN boards b ON b.id=c.board_id
-        WHERE c.completed=0 AND b.organization_id=? AND c.assignee_id IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.id=c.assignee_id AND m.organization_id=b.organization_id)`, org)
+        WHERE c.completed=0 AND c.archived_at IS NULL AND b.organization_id=? AND EXISTS (SELECT 1 FROM json_each(c.assignee_ids) a
+            WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.id=a.value AND m.organization_id=b.organization_id))`, org)
 	if err != nil {
 		return web.Fail(err)
 	}

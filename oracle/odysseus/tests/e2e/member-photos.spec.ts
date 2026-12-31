@@ -47,6 +47,7 @@ test('profile photos identify comment authors even without assignments, then fol
   const choice = page.getByRole('button', { name: /peer@example/ })
   await expect(choice.locator('img')).toHaveAttribute('src', '/covers/bloom.svg')
   await choice.click()
+  await page.keyboard.press('Escape')
   await expect(assignee.locator('img')).toHaveAttribute('src', '/covers/bloom.svg')
   await page.getByRole('button', { name: 'Save changes', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

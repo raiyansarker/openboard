@@ -1,3 +1,4 @@
+import { cardAssignees } from '../domain/model'
 import { useEffect, useState } from 'react'
 import { api } from '../client/api'
 import type { Roster } from '../client/use-board-roster'
@@ -110,15 +111,12 @@ export function ArchivedCard({
                   {card.dueDate && (
                     <span>Due {archiveDate.format(new Date(card.dueDate + 'T00:00:00'))}</span>
                   )}
-                  {card.assigneeId && (
-                    <span className="flex items-center gap-2">
-                      <MemberMark
-                        id={card.assigneeId}
-                        person={roster.members?.get(card.assigneeId)}
-                      />
-                      {roster.name(card.assigneeId)}
+                  {cardAssignees(card).map((assigneeId) => (
+                    <span key={assigneeId} className="flex items-center gap-2">
+                      <MemberMark id={assigneeId} person={roster.members?.get(assigneeId)} />
+                      {roster.name(assigneeId)}
                     </span>
-                  )}
+                  ))}
                   {card.labels.map((label) => (
                     <Tag key={label.name} label={label} />
                   ))}

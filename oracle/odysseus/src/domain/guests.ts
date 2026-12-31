@@ -32,7 +32,7 @@ export function canEditAsGuest(role: string, command: Command) {
     case 'card.move':
       return true
     case 'card.create':
-      return command.assigneeId === undefined
+      return command.assigneeId === undefined && command.assigneeIds === undefined
     case 'card.update':
       return Object.keys(command.fields).every((field) =>
         ['title', 'completed', 'dueDate', 'checklist'].includes(field),

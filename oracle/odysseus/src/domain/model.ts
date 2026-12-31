@@ -213,6 +213,7 @@ export type Card = {
   photoCover: string | null
   dueDate: string | null
   assigneeId: string | null
+  assigneeIds?: string[]
   completed: boolean
   completedAt?: number
   archivedAt?: number
@@ -306,3 +307,8 @@ export type CardComment = {
   parentId: string | null
 }
 export type CommentPage = { items: CardComment[]; more: boolean }
+
+// Old replay events contain only the single assignment field.
+export function cardAssignees(card: Partial<Pick<Card, 'assigneeIds' | 'assigneeId'>>) {
+  return card.assigneeIds ?? (card.assigneeId ? [card.assigneeId] : [])
+}

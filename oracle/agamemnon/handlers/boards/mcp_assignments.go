@@ -59,7 +59,7 @@ func proposeAssignment(ctx context.Context, b Board, session string, input objec
  FROM mcp_sessions s JOIN mcp_grants g ON g.id=s.grant_id JOIN boards b ON b.id=g.board_id
  JOIN cards c ON c.board_id=b.id
  WHERE s.id=? AND g.member_id=? AND b.id=? AND g.can_assign=1 AND c.id=? AND c.version=? AND c.completed=0
- AND c.assignee_id IS NOT ? AND NOT EXISTS(SELECT 1`+openBlockers+`)
+ AND json_array_length(c.assignee_ids)<=1 AND c.assignee_id IS NOT ? AND NOT EXISTS(SELECT 1`+openBlockers+`)
  AND (SELECT count(*) FROM mcp_assignments WHERE session_id=s.id)<20
  ON CONFLICT(session_id,card_id) DO NOTHING RETURNING expires_at`, request, target, session, b.MemberID, b.ID, id, version, target)
 	if db.IsNotFound(err) {

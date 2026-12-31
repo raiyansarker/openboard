@@ -40,6 +40,16 @@ const cardFields = z.strictObject({
   cover: z.enum(covers).nullable(),
   photoCover: id.nullable(),
   dueDate: z.iso.date().nullable(),
+  assigneeIds: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(64)
+        .toLowerCase()
+        .refine((value) => value === value.trim()),
+    )
+    .refine((ids) => new Set(ids).size === ids.length),
   assigneeId: z.string().trim().min(1).max(128).nullable(),
   completed: z.boolean(),
   checklist: z
@@ -50,6 +60,10 @@ const cardFields = z.strictObject({
       'Checklist item IDs must be unique.',
     ),
 })
+
+function oneAssignmentField(fields: { assigneeId?: string | null; assigneeIds?: string[] }) {
+  return fields.assigneeId === undefined || fields.assigneeIds === undefined
+}
 
 export const boardCommand = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('board.rename'), title }),
@@ -88,23 +102,29 @@ export const boardCommand = z.discriminatedUnion('type', [
     ),
   z.strictObject({ type: z.literal('list.move'), id, beforeId }),
   z.strictObject({ type: z.literal('list.delete'), id }),
-  z.strictObject({
-    type: z.literal('card.create'),
-    listId: id,
-    title: cardTitle,
-    description: z.string().max(8000).optional(),
-    labels: cardFields.shape.labels.optional(),
-    cover: cardFields.shape.cover.optional(),
-    // The cover photo arrives as a file beside the command, and this names it.
-    photoCover: cardFields.shape.photoCover.optional(),
-    dueDate: cardFields.shape.dueDate.optional(),
-    assigneeId: cardFields.shape.assigneeId.optional(),
-  }),
+  z
+    .strictObject({
+      type: z.literal('card.create'),
+      listId: id,
+      title: cardTitle,
+      description: z.string().max(8000).optional(),
+      labels: cardFields.shape.labels.optional(),
+      cover: cardFields.shape.cover.optional(),
+      // The cover photo arrives as a file beside the command, and this names it.
+      photoCover: cardFields.shape.photoCover.optional(),
+      dueDate: cardFields.shape.dueDate.optional(),
+      assigneeId: cardFields.shape.assigneeId.optional(),
+      assigneeIds: cardFields.shape.assigneeIds.optional(),
+    })
+    .refine(oneAssignmentField),
   z.strictObject({
     type: z.literal('card.update'),
     id,
     version: z.int().positive(),
-    fields: cardFields.partial().refine((patch) => Object.keys(patch).length > 0),
+    fields: cardFields
+      .partial()
+      .refine(oneAssignmentField)
+      .refine((patch) => Object.keys(patch).length > 0),
   }),
   z.strictObject({ type: z.literal('card.move'), id, listId: id, beforeId }),
   z.strictObject({ type: z.literal('list.archive-completed'), id }),
