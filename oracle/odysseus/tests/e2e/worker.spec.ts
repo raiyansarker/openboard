@@ -1,12 +1,12 @@
 import type { BoardEvent, RoomMessage } from '../../src/domain/model'
-import { apiGet, apiPost, create, expect, required, test } from './fixtures'
+import { apiGet, apiPost, apiURL, create, expect, required, test } from './fixtures'
 
 function fromCard(event: BoardEvent) {
   if (event.change.kind !== 'card.put') throw new Error('Expected a card')
   return event.change.card
 }
 
-test('concurrent writes use distinct ranks and sequential D1 revisions', async ({
+test('concurrent writes use distinct ranks and sequential board revisions', async ({
   initial,
   change,
   snapshot,
@@ -101,7 +101,7 @@ test('moves, edits, stale editors and deletion cascades respect board boundaries
   }
 })
 
-test('malformed and cross-origin requests do not change D1', async ({
+test('malformed and cross-origin requests leave the board unchanged', async ({
   request,
   initial,
   url,
@@ -127,7 +127,7 @@ test('malformed and cross-origin requests do not change D1', async ({
   expect(await snapshot()).toEqual(initial)
 })
 
-test('hibernatable sockets replay contiguous history and request fresh D1 state for old revisions', async ({
+test('board sockets send access, presence and contiguous history or request a fresh snapshot', async ({
   page,
   url,
   change,
@@ -137,9 +137,7 @@ test('hibernatable sockets replay contiguous history and request fresh D1 state 
     return page.evaluate(
       async ({ url, since }) => {
         const messages: RoomMessage[] = []
-        const socket = new WebSocket(
-          `${location.origin.replace('http:', 'ws:')}${url}/live?since=${since}`,
-        )
+        const socket = new WebSocket(`${url}/live?since=${since}`)
         try {
           await new Promise<void>((resolve, reject) => {
             socket.addEventListener('error', () => reject(new Error('Socket failed')))
@@ -149,12 +147,15 @@ test('hibernatable sockets replay contiguous history and request fresh D1 state 
               if (message.type === 'ready' || message.type === 'refresh') resolve()
             })
           })
-          return messages
+          if (messages[0]?.type !== 'access' || messages[1]?.type !== 'presence') {
+            throw new Error('Missing access or presence snapshot')
+          }
+          return messages.slice(2)
         } finally {
           socket.close()
         }
       },
-      { url, since },
+      { url: apiURL + url, since },
     )
   }
   const a = await change({ type: 'board.rename', title: 'First' })
@@ -178,10 +179,10 @@ test('threads paginate by revision, isolate boards and preserve the editor versi
   const listId = required(initial.lists[0]).id
   const card = fromCard(await change({ type: 'card.create', listId, title: 'Discuss' }))
   const path = `${url}/cards/${card.id}/comments`
-  const guest = { type: 'comment.create', cardId: card.id, author: 'Guest' } as const
+  const comment = { type: 'comment.create', cardId: card.id } as const
   for (let index = 0; index < 32; index++) {
     await change({
-      ...guest,
+      ...comment,
       body: {
         type: 'doc',
         content: [{ type: 'paragraph', content: [{ type: 'text', text: `Comment ${index}` }] }],
