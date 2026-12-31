@@ -40,6 +40,9 @@ func Options() laravel.Options {
 			// API routes get the session middleware and the guard it derives,
 			// not the rest of the web group, so the same check goes here.
 			m.API.Append(identity.Guard{})
+			// A cross-site page could otherwise write with the visitor's
+			// session cookie, so every unsafe method names its origin.
+			m.API.Append(identity.Origin{})
 
 			m.StatefulAPI = true
 		},
