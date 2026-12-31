@@ -130,10 +130,11 @@ request and does not attest to the installed binary.
 
 ## Live activity and history
 
-Board members see an agent's name, approving member, action and relevant
-card. Selecting a card in the activity area opens it. Each initialized
-session has its own indicator, even under the same approval. Human avatar
-counts stay independent. Guests and public readers do not receive member
+Active agents appear beside people in the board header. Hover over or
+tap an agent’s avatar to see its activity and who authorized it. Select a
+card in the popover to open it. Sessions from the same app and member
+share an avatar. A count groups extra agents when space is tight.
+Agents stay out of the people count. Guests and public readers do not receive member
 presence. Discovery, tool listing and ping do not create activity.
 
 Validated writes can show as pending while the server checks access again.

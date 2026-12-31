@@ -27,7 +27,6 @@ import { ShareContent } from './board-share'
 import { BoardMark, OrganizationPicker } from './boards'
 import { Columns } from './columns'
 import { ActiveFilters } from './card-filters'
-import { Sparkles } from './icons'
 import { ShareBoard } from './navigation-actions'
 import { Panels } from './panels'
 import { PersonTips, PersonTipTrigger } from './person-tips'
@@ -409,7 +408,6 @@ function Toolbar({
           </ShareBoard>
         </>,
       )}
-      {status === 'live' && <AgentPresence />}
       {filtering && <ActiveFilters />}
     </>
   )
@@ -438,9 +436,18 @@ function Reconnecting({ connecting }: { connecting: boolean }) {
   )
 }
 
-// Merge devices by membership and reserve a spot for the current user.
-// Presence carries names only, so the scoped roster supplies photos and roles.
-const presenceLimit = 3
+function useCompactPresence() {
+  const [compact, setCompact] = useState(
+    () => typeof window !== 'undefined' && matchMedia('(width < 40rem)').matches,
+  )
+  useEffect(() => {
+    const media = matchMedia('(width < 40rem)')
+    const update = () => setCompact(media.matches)
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  return compact
+}
 
 function People({ people }: { people: Participant[] }) {
   const { viewer, roster, agents } = useWorkspace()
@@ -451,15 +458,16 @@ function People({ people }: { people: Participant[] }) {
     roster.refresh,
     people.map((person) => person.id),
   )
-  if (people.length <= 1) return null
+  const compact = useCompactPresence()
+  if (people.length <= 1 && !agents.length) return null
+  // Keep the phone stack within three slots beside the centered board title.
+  const presenceLimit = compact && agents.length ? 2 : 3
   const self = viewer.id
   const shown = people
     .toSorted((a, b) => Number(b.id === self) - Number(a.id === self))
-    // Three people fit as three chips. Past that the last slot becomes the
-    // count, so the stack never widens with the room.
     .slice(0, people.length > presenceLimit ? presenceLimit - 1 : presenceLimit)
   const names = shown.map((person) => (person.id === self ? `${person.name} (you)` : person.name))
-  const count = `${people.length} people online`
+  const count = people.length === 1 ? '1 person online' : `${people.length} people online`
   // Colours are hashed, so two people can land on the same hue. Neighbours in
   // the stack should be distinguishable: the first arrival keeps its colour and
   // a clash moves to the next free entry in the palette.
@@ -491,15 +499,6 @@ function People({ people }: { people: Participant[] }) {
                 />
               }
             />
-            {agents.some((agent) => agent.memberId === person.id) && (
-              <span
-                aria-hidden="true"
-                data-agent-badge
-                className="pointer-events-none absolute -bottom-1 -left-1 z-10 grid size-3.5 place-items-center rounded-full bg-accent text-white ring-1 ring-white"
-              >
-                <Sparkles size={11} />
-              </span>
-            )}
           </span>
         ))}
         {people.length > shown.length && (
@@ -507,6 +506,7 @@ function People({ people }: { people: Participant[] }) {
             +{people.length - shown.length}
           </span>
         )}
+        {agents.length > 0 && <AgentPresence limit={compact ? 1 : 2} />}
       </span>
     </>
   )
