@@ -45,6 +45,9 @@ func environment(database string) laraveltest.Option {
 		"BROADCAST_CONNECTION": "discard",
 		"CACHE_STORE":          "memory",
 		"FEATURE_STORE":        "memory",
+		// Uploads stay on this machine: a test must never reach the bucket a
+		// developer is really using.
+		"FILESYSTEM_DISK":      "local",
 		"MAIL_MAILER":          "log",
 		"OTEL_SDK_DISABLED":    "true",
 		"QUEUE_CONNECTION":     "sync",

@@ -101,10 +101,14 @@ func activate(r *web.Request, id string, data profile) *web.Response {
 	err := db.Transaction(r, func(ctx context.Context) error {
 		if id == "" {
 			id = str.ULID()
-			if _, err := db.Exec(ctx, "INSERT INTO organizations(id,name,slug,logo) VALUES (?,?,coalesce(?,?),?)", id, data.Name, data.Slug, id, data.Logo.URL); err != nil {
+			logo, err := media.Save(ctx, id, data.Logo)
+			if err != nil {
 				return err
 			}
-			_, err := db.Exec(ctx, `INSERT INTO memberships(id,user_id,organization_id,role)
+			if _, err := db.Exec(ctx, "INSERT INTO organizations(id,name,slug,logo) VALUES (?,?,coalesce(?,?),?)", id, data.Name, data.Slug, id, logo); err != nil {
+				return err
+			}
+			_, err = db.Exec(ctx, `INSERT INTO memberships(id,user_id,organization_id,role)
                 VALUES (?,?,?,'owner')`, str.ULID(), models.CurrentUser(r).ID, id)
 			if err != nil {
 				return err
@@ -138,7 +142,11 @@ func Rename(r *web.Request) *web.Response {
 		if err := auth.Authorize(ctx, policies.UpdateOrganization(actor)); err != nil {
 			return err
 		}
-		_, err := db.Exec(ctx, `UPDATE organizations SET name=?,slug=coalesce(?,slug),logo=CASE WHEN ? THEN ? ELSE logo END WHERE id=?`, data.Name, data.Slug, data.Logo.Set, data.Logo.URL, org)
+		logo, err := media.Save(ctx, org, data.Logo)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, `UPDATE organizations SET name=?,slug=coalesce(?,slug),logo=CASE WHEN ? THEN ? ELSE logo END WHERE id=?`, data.Name, data.Slug, data.Logo.Set, logo, org)
 		if db.IsUniqueViolation(err) {
 			return web.Errorf(409, "That organization handle is taken. Try another one.")
 		}

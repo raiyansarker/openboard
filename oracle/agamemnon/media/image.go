@@ -32,9 +32,17 @@ func ImageType(data []byte, maxPixels int) string {
 }
 
 // A missing photo keeps the existing value. An explicit null removes it.
+//
+// A browser sends the picture inline as a data URI, because that is what a file
+// input produces, so the bytes are decoded here and the handler stores them.
+// The row then names where they are served from, not the picture itself: a
+// roster of a few hundred people would otherwise carry a megabyte of base64
+// and no cache could ever be shared between two responses.
 type Avatar struct {
-	Set bool
-	URL *string
+	Set   bool
+	URL   *string
+	Image []byte
+	Mime  string
 }
 
 func (a *Avatar) UnmarshalJSON(data []byte) error {
@@ -51,5 +59,6 @@ func (a *Avatar) UnmarshalJSON(data []byte) error {
 	if err != nil || head != "data:"+ImageType(raw, 192*192) {
 		return errors.New("invalid avatar image")
 	}
+	a.Image, a.Mime, a.URL = raw, strings.TrimPrefix(head, "data:"), nil
 	return nil
 }
