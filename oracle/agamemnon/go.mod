@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/coder/websocket v1.8.17
+	github.com/golang-jwt/jwt/v5 v5.3.1
 	go.laravel.com v0.7.0
 	golang.org/x/image v0.49.0
 	roci.dev/fracdex v0.0.0-20241211175510-82d7df79e312

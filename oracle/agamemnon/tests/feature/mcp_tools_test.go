@@ -78,7 +78,11 @@ func TestMCPBoardTools(t *testing.T) {
 	call(peer.MemberID, "move_card", payload{"id": id, "listId": view.Lists[1].ID, "revision": 3}, true, true)
 
 	read := call(peer.MemberID, "read_card", payload{"id": id}, false, true)
-	card := read.Value.(boards.Card)
+	var card boards.Card
+	data, err := json.Marshal(read.Value)
+	if err != nil || json.Unmarshal(data, &card) != nil {
+		t.Fatal("invalid card result")
+	}
 	if read.Action != "viewing" || read.CardID != id || card.Version != 3 || card.AssigneeID == nil || *card.AssigneeID != peer.MemberID || len(card.Checklist.V) != 1 || !routing.ULID(card.Checklist.V[0].ID) || card.ListID != view.Lists[1].ID {
 		t.Fatalf("unexpected saved card %+v", card)
 	}
@@ -152,4 +156,46 @@ func TestMCPAvailableWork(t *testing.T) {
 	if len(read(0)) != 0 {
 		t.Fatal("claimed card still offered")
 	}
+}
+
+func TestMCPResultProjectionAndPaging(t *testing.T) {
+	owner := tests.New(t)
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	view := createBoard(t, owner, "kanban")
+	path := "/api/boards/" + view.Board.ID
+	a, _ := agentGrant(t, owner, team.MemberID, view.Board.ID)
+	session := a.WithHeader("Mcp-Session-Id", agentSession(t, a))
+	session.PostJSON("/mcp", payload{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).AssertOK().AssertSee("outputSchema").AssertDontSee("delete_card")
+	var ids []string
+	for range 51 {
+		card := owner.PostJSON(path, payload{"type": "card.create", "listId": view.Lists[0].ID, "title": "Review"}).AssertOK().JSON[frame]().Change.Card
+		ids = append(ids, card.ID)
+	}
+	type page struct {
+		Result struct {
+			Data struct {
+				Board struct {
+					URL string `json:"url"`
+				} `json:"board"`
+				Cards []struct {
+					ID  string `json:"id"`
+					URL string `json:"url"`
+				} `json:"cards"`
+				Next int `json:"nextOffset"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	first := session.PostJSON("/mcp", agentCall("read_board", payload{})).AssertOK().JSON[page]().Result.Data
+	if len(first.Cards) != 50 || first.Next != 50 || first.Board.URL == "" {
+		t.Fatalf("invalid first page")
+	}
+	last := session.PostJSON("/mcp", agentCall("search_cards", payload{"query": "review", "offset": first.Next})).AssertOK().JSON[page]().Result.Data
+	if len(last.Cards) != 1 || last.Next != 0 || last.Cards[0].ID != ids[50] || last.Cards[0].URL != first.Board.URL+"?card="+ids[50] {
+		t.Fatal("invalid last page or link")
+	}
+	session.PostJSON("/mcp", agentCall("read_card", payload{"id": ids[50]})).AssertOK().AssertSee(last.Cards[0].URL).AssertDontSee("descriptionDoc").AssertDontSee("photoCover").AssertDontSee("commentsRevision")
+	session.PostJSON("/mcp", agentCall("update_card", payload{"id": ids[50], "version": 1, "description": "Ready"})).AssertOK().AssertSee("Ready").AssertDontSee("descriptionDoc")
+	session.PostJSON("/mcp", agentCall("update_card", payload{"id": ids[50], "version": 1, "description": "Stale"})).AssertOK().AssertSee("current version (2)")
+	owner.AssertDatabaseCount("mcp_changes", 1)
 }

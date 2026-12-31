@@ -24,7 +24,7 @@ type frame struct {
 	MemberID string              `json:"memberId"`
 	Role     string              `json:"role"`
 	People   []map[string]string `json:"people"`
-	Agents   []map[string]string `json:"agents"`
+	Agents   []map[string]any    `json:"agents"`
 	Board    boards.Board        `json:"board"`
 	Revision int64               `json:"revision"`
 	Change   struct {
@@ -220,14 +220,17 @@ func TestAgentPresenceFollowsTheGrantWithoutCountingItsOwnerAsOnline(t *testing.
 	visit := func(board string, expiry int) string {
 		t.Helper()
 		id := str.ULID()
-		if _, err := db.Exec(ctx, `INSERT INTO mcp_grants
-            (id,member_id,client,board_id,expires_at,scope,client_id,email)
-            SELECT ?,m.id,'Codex',?,unixepoch()+60,'board:read','codex',u.email
-            FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.id=?`, id, board, peer.MemberID); err != nil {
+		if _, err := db.Exec(ctx, "INSERT INTO mcp_clients(id,name,redirect_uri) VALUES(?,'Codex','http://127.0.0.1:9012/callback')", id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec(ctx, `INSERT INTO mcp_sessions(id,grant_id,session_hash,action,expires_at,session_until)
-            VALUES (?,?,?,'viewing',unixepoch()+?,unixepoch()+3600)`, id, id, id, expiry); err != nil {
+		if _, err := db.Exec(ctx, `INSERT INTO mcp_grants
+            (id,member_id,client,board_id,expires_at,scope,client_id,email,access_until,resource)
+            SELECT ?,m.id,'Codex',?,unixepoch()+60,'board:read',?,u.email,unixepoch()+60,?
+            FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.id=?`, id, board, id, services.From(ctx).MCPOrigin+"/mcp", peer.MemberID); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(ctx, `INSERT INTO mcp_sessions(id,grant_id,session_hash,action,activity_tool,expires_at,session_until)
+            VALUES (?,?,?,'viewing','find_available_work',unixepoch()+?,unixepoch()+3600)`, id, id, id, expiry); err != nil {
 			t.Fatal(err)
 		}
 		return id
@@ -242,7 +245,7 @@ func TestAgentPresenceFollowsTheGrantWithoutCountingItsOwnerAsOnline(t *testing.
 		t.Fatalf("wrong attendance or board scope %+v", snapshot)
 	}
 	agent := snapshot.Agents[0]
-	if len(agent) != 6 || agent["id"] != first || agent["name"] != "Hector" || agent["memberId"] != peer.MemberID || agent["client"] != "Codex" || agent["action"] != "viewing" {
+	if len(agent) != 8 || agent["pending"] != false || agent["tool"] != "find_available_work" || agent["id"] != first || agent["name"] != "Hector" || agent["memberId"] != peer.MemberID || agent["client"] != "Codex" || agent["action"] != "viewing" {
 		t.Fatalf("unexpected agent details %+v", agent)
 	}
 	readFrame(t, socket, "ready")

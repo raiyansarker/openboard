@@ -13,7 +13,7 @@ import (
 
 // A tool can submit text only. Constructing the nodes here prevents the input
 // from becoming a mention, an attachment or a client-supplied author.
-func postAgentComment(ctx context.Context, board Board, name string, input object) (AgentResult, error) {
+func postAgentComment(ctx context.Context, board Board, name string, input object, preview bool) (AgentResult, error) {
 	var id string
 	var revision int64
 	invalid := web.Errorf(400, "Supply the card ID, current board revision and all required text fields.")
@@ -21,7 +21,7 @@ func postAgentComment(ctx context.Context, board Board, name string, input objec
 		return AgentResult{}, invalid
 	}
 	if revision != board.Revision {
-		return AgentResult{}, web.Errorf(409, "The board changed. Check the discussion before posting again.")
+		return AgentResult{}, web.Errorf(409, "The board changed to revision %d. Check the discussion before posting again.", board.Revision)
 	}
 	var lines []string
 	var blocker string
@@ -70,6 +70,10 @@ func postAgentComment(ctx context.Context, board Board, name string, input objec
 	cmd := command{Type: "comment.create", CardID: id}
 	if err = json.Unmarshal(raw, &cmd.Body); err != nil {
 		return AgentResult{}, err
+	}
+	if preview {
+		_, err := db.SelectOne[string](ctx, "SELECT id FROM cards WHERE board_id=? AND id=?", board.ID, id)
+		return AgentResult{CardID: id}, err
 	}
 	author, err := db.SelectOne[models.User](ctx, "SELECT id,name,email FROM users WHERE id=?", board.ViewerID)
 	if err != nil {

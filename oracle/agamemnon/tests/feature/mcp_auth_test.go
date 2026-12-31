@@ -32,7 +32,7 @@ func TestMCPDelegation(t *testing.T) {
 	path := "/api/agents/authorize?" + params.Encode()
 	owner.GetJSON(path + "&scope=board:write").AssertStatus(400)
 	owner.GetJSON(path).AssertOK()
-	decision := payload{"approve": true, "boardId": board.Board.ID, "scope": "board:read board:write"}
+	decision := payload{"approve": true, "memberId": team.MemberID, "boardId": board.Board.ID, "scope": "board:read board:write"}
 	owner.PostJSON(path, decision).AssertStatus(400)
 	decision["scope"] = "board:read board:comment"
 	owner.PostJSON(path, decision).AssertStatus(400)
@@ -43,6 +43,9 @@ func TestMCPDelegation(t *testing.T) {
 	if !strings.Contains(denied["redirect"], "error=access_denied") {
 		t.Fatal("expected denial")
 	}
+	// A different signed-in member cannot submit a stale consent page.
+	peer.PostJSON(path, decision).AssertStatus(403)
+	owner.AssertDatabaseCount("mcp_grants", 0)
 	result := owner.PostJSON(path, decision).AssertOK().JSON[map[string]string]()
 	u, err := url.Parse(result["redirect"])
 	if err != nil || u.Query().Get("state") != "opaque" || u.Query().Get("code") == "" {

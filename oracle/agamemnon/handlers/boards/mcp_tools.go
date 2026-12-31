@@ -22,7 +22,10 @@ type AgentResult struct {
 	CardID string
 }
 
-type AgentPermissions struct{ Edit, Comment bool }
+type AgentPermissions struct {
+	Edit, Comment, Assign bool
+	SessionID             string
+}
 
 type schema = map[string]any
 
@@ -40,7 +43,7 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 	var tools []schema
 	add := func(name, description string, input schema, read bool) {
 		tools = append(tools, schema{
-			"name": name, "description": description, "inputSchema": input,
+			"name": name, "description": description, "inputSchema": input, "outputSchema": toolOutput(name),
 			"annotations": schema{"readOnlyHint": read, "openWorldHint": false},
 		})
 	}
@@ -69,6 +72,10 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 		return tools
 	}
 
+	if permissions.Assign {
+		add("list_assignees", "List eligible members by display name and membership ID. Use nextOffset for the next page.", toolObject(schema{"offset": nonnegative}), true)
+		add("request_assignment", "Ask the approving member to assign or reassign one open, unblocked card. Return the review URL to that person. The assignee changes only after they confirm in OpenBoard.", toolObject(schema{"id": id, "version": version, "assigneeId": id}, "id", "version", "assigneeId"), false)
+	}
 	label := toolObject(schema{
 		"name":  schema{"type": "string", "minLength": 1, "maxLength": 32},
 		"color": schema{"type": "string", "enum": labelColors},
@@ -97,6 +104,17 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 // RunAgentTool runs in the transaction that verified the grant. The member
 // supplied by that grant is independent of any browser cookies on the request.
 func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json.RawMessage, permissions AgentPermissions) (AgentResult, error) {
+	return agentTool(ctx, memberID, boardID, name, args, permissions, false)
+}
+
+// PendingAgentWrite validates the target before it is visible in the room.
+// The actual call repeats validation against a fresh transaction.
+func PendingAgentWrite(ctx context.Context, memberID, boardID, name string, args json.RawMessage, permissions AgentPermissions) (string, error) {
+	result, err := agentTool(ctx, memberID, boardID, name, args, permissions, true)
+	return result.CardID, err
+}
+
+func agentTool(ctx context.Context, memberID, boardID, name string, args json.RawMessage, permissions AgentPermissions, preview bool) (AgentResult, error) {
 	board, err := db.SelectOne[Board](ctx, `SELECT b.*,m.id AS member_id,m.user_id AS viewer_id,m.role
         FROM boards b JOIN memberships m ON m.organization_id=b.organization_id WHERE m.id=? AND b.id=?`, memberID, boardID)
 	if err != nil {
@@ -116,6 +134,14 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 	}
 	invalid := web.Errorf(400, "Invalid tool arguments.")
 	switch name {
+	case "list_assignees", "request_assignment":
+		if !permissions.Assign || !permissions.Edit {
+			return AgentResult{}, web.Errorf(403, "Assignment permission is required.")
+		}
+		if name == "list_assignees" {
+			return agentAssignees(ctx, board, input)
+		}
+		return proposeAssignment(ctx, board, permissions.SessionID, input)
 	case "read_board", "search_cards", "find_available_work":
 		var query string
 		var offset int
@@ -132,7 +158,11 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 			return AgentResult{}, invalid
 		}
 		card, err := db.SelectOne[Card](ctx, "SELECT * FROM cards WHERE board_id=? AND id=?", board.ID, id)
-		return AgentResult{Value: card, Action: "viewing", CardID: id}, err
+		if err != nil {
+			return AgentResult{}, err
+		}
+		value, err := agentCard(ctx, card)
+		return AgentResult{Value: value, Action: "viewing", CardID: id}, err
 	}
 	if name == "report_blocker" && !permissions.Edit {
 		return AgentResult{}, web.Errorf(403, "Card edit access is required.")
@@ -141,7 +171,7 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 		if !permissions.Comment {
 			return AgentResult{}, web.Errorf(403, "Comment access is required.")
 		}
-		return postAgentComment(ctx, board, name, input)
+		return postAgentComment(ctx, board, name, input, preview)
 	}
 	if !permissions.Edit {
 		return AgentResult{}, web.Errorf(403, "Card edit access is required.")
@@ -149,6 +179,9 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 	cmd, err := agentCommand(ctx, board, name, input)
 	if err != nil {
 		return AgentResult{}, err
+	}
+	if preview {
+		return AgentResult{CardID: cmd.ID}, validateAgentEdit(ctx, board, cmd)
 	}
 	updated, err := apply(ctx, board, cmd, nil)
 	if err != nil {
@@ -159,7 +192,39 @@ func RunAgentTool(ctx context.Context, memberID, boardID, name string, args json
 	if name == "claim_card" || name == "move_card" {
 		action = "coordinating"
 	}
-	return AgentResult{Value: map[string]any{"card": card, "revision": updated.Board.Revision}, Action: action, CardID: card.ID}, nil
+	value, err := agentCard(ctx, card)
+	return AgentResult{Value: map[string]any{"card": value, "revision": updated.Board.Revision}, Action: action, CardID: card.ID}, err
+}
+
+func validateAgentEdit(ctx context.Context, board Board, cmd command) error {
+	if err := auth.Authorize(ctx, policies.ChangeBoard(board.actor(), board.OrganizationID, cmd.Type)); err != nil {
+		return err
+	}
+	if cmd.ListID != "" {
+		if _, err := db.SelectOne[string](ctx, "SELECT id FROM lists WHERE board_id=? AND id=?", board.ID, cmd.ListID); err != nil {
+			return err
+		}
+	}
+	if cmd.ID != "" {
+		version, err := db.SelectOne[int64](ctx, "SELECT version FROM cards WHERE board_id=? AND id=?", board.ID, cmd.ID)
+		if err != nil {
+			return err
+		}
+		if cmd.Type == "card.move" {
+			if cmd.BeforeID != "" {
+				_, err = position(ctx, board.ID, cmd.ListID, cmd.ID, cmd.BeforeID)
+			}
+			return err
+		}
+		if version != cmd.Version {
+			return web.Errorf(409, "Card changed. Read the current version (%d) before retrying.", version)
+		}
+	}
+	var card Card
+	if err := cmd.Fields.description(ctx, board.OrganizationID, &card); err != nil {
+		return err
+	}
+	return cmd.Fields.applyTo(&card, cmd.Type == "card.create")
 }
 
 // Keep discovery and claiming in agreement, including when a prerequisite reopens.
@@ -173,6 +238,7 @@ func agentPage(ctx context.Context, board Board, query string, offset int, avail
 		return AgentResult{}, err
 	}
 	type summary struct {
+		URL        string            `json:"url"`
 		BlockedBy  db.JSON[[]string] `json:"blockedBy"`
 		ID         string            `json:"id"`
 		ListID     string            `json:"listId"`
@@ -191,7 +257,17 @@ func agentPage(ctx context.Context, board Board, query string, offset int, avail
 	if err != nil {
 		return AgentResult{}, err
 	}
-	page := map[string]any{"board": board, "lists": lists, "cards": cards}
+	url := agentBoardURL(ctx, board.ID)
+	if cards == nil {
+		cards = []summary{}
+	}
+	if lists == nil {
+		lists = []List{}
+	}
+	for i := range cards {
+		cards[i].URL = url + "?card=" + cards[i].ID
+	}
+	page := map[string]any{"board": map[string]any{"id": board.ID, "title": board.Title, "revision": board.Revision, "url": url}, "lists": lists, "cards": cards}
 	if len(cards) > 50 {
 		page["cards"] = cards[:50]
 		page["nextOffset"] = offset + 50
@@ -211,7 +287,7 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 			return command{}, invalid
 		}
 		if rev != board.Revision {
-			return command{}, web.Errorf(409, "Review the latest board revision before retrying.")
+			return command{}, web.Errorf(409, "Review the latest board revision (%d) before retrying.", board.Revision)
 		}
 		if name == "move_card" {
 			input["type"] = jsontext.Value(`"card.move"`)

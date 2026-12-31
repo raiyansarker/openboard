@@ -15,15 +15,18 @@ import (
 )
 
 type grant struct {
-	ID         string `json:"id"`
-	MemberID   string `json:"-"`
-	Client     string `json:"client"`
-	BoardID    string `json:"boardId"`
-	Title      string `json:"title"`
-	CanComment bool   `json:"-"`
-	Scope      string `json:"scope"`
-	LastUsedAt *int64 `json:"lastUsedAt"`
-	ExpiresAt  int64  `json:"expiresAt"`
+	ID           string `json:"id"`
+	MemberID     string `json:"-"`
+	Client       string `json:"client"`
+	Publisher    string `json:"publisher,omitempty"`
+	PublisherKey string `json:"-"`
+	BoardID      string `json:"boardId"`
+	Title        string `json:"title"`
+	CanAssign    bool   `json:"-"`
+	CanComment   bool   `json:"-"`
+	Scope        string `json:"scope"`
+	LastUsedAt   *int64 `json:"lastUsedAt"`
+	ExpiresAt    int64  `json:"expiresAt"`
 }
 
 func Index(r *web.Request) *web.Response {
@@ -36,13 +39,21 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.can_comment,g.expires_at,g.last_used_at FROM mcp_grants g JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
+	grants, err := db.Select[grant](r, `SELECT g.id,g.client,g.board_id,b.title,g.scope,g.can_comment,g.can_assign,g.expires_at,g.last_used_at,
+ coalesce(c.publisher,'') AS publisher,coalesce(c.publisher_key,'') AS publisher_key
+ FROM mcp_grants g JOIN mcp_clients c ON c.id=g.client_id AND c.name=g.client JOIN memberships m ON m.id=g.member_id JOIN boards b ON b.id=g.board_id WHERE m.user_id=? AND g.expires_at>unixepoch() ORDER BY g.id DESC`, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
 	for i := range grants {
+		if !(registration{Publisher: grants[i].Publisher, PublisherKey: grants[i].PublisherKey}).trusted(r) {
+			grants[i].Publisher = ""
+		}
 		if grants[i].CanComment {
 			grants[i].Scope += " " + commentScope
+		}
+		if grants[i].CanAssign {
+			grants[i].Scope += " " + assignScope
 		}
 	}
 	if boards == nil {
@@ -77,7 +88,11 @@ func Index(r *web.Request) *web.Response {
 	if server != "" {
 		server += "/mcp"
 	}
-	return web.JSON(object{"boards": boards, "grants": grants, "serverUrl": server, "changes": changes})
+	pending, err := assignments(r, r, "")
+	if err != nil {
+		return web.Fail(err)
+	}
+	return web.JSON(object{"assignments": pending, "boards": boards, "grants": grants, "serverUrl": server, "changes": changes})
 }
 
 func Revoke(r *web.Request) *web.Response {
@@ -93,7 +108,7 @@ func Revoke(r *web.Request) *web.Response {
 }
 
 // The original scope column is constrained to the two initial access levels.
-const grantedScope = `scope || CASE WHEN can_comment=1 THEN ' board:comment' ELSE '' END`
+const grantedScope = `scope || CASE WHEN can_comment=1 THEN ' board:comment' ELSE '' END || CASE WHEN can_assign=1 THEN ' board:assign' ELSE '' END`
 
 var verifier = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 
@@ -102,7 +117,10 @@ var verifier = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 func Token(r *web.Request) *web.Response {
 	base := origin(r)
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if base == "" || media != "application/x-www-form-urlencoded" {
+	if base == "" {
+		return failure(404, "disabled")
+	}
+	if media != "application/x-www-form-urlencoded" {
 		return failure(400, "invalid_request")
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 16385))
@@ -125,8 +143,15 @@ func Token(r *web.Request) *web.Response {
 	access, refresh := secret(), secret()
 	var scope, reused string
 	err = db.Transaction(r, func(ctx context.Context) error {
+		client, err := db.SelectOne[registration](ctx, `SELECT name, coalesce(publisher,'') AS publisher,coalesce(publisher_key,'') AS publisher_key FROM mcp_clients WHERE id=?`, p.Get("client_id"))
+		if err != nil {
+			return err
+		}
+		if !client.trusted(r) {
+			return errGrant
+		}
 		var condition string
-		args := []any{digest(access), digest(refresh), p.Get("client_id"), resource}
+		args := []any{digest(access), digest(refresh), p.Get("client_id"), resource, client.Name}
 		switch p.Get("grant_type") {
 		case "authorization_code":
 			if !verifier.MatchString(p.Get("code_verifier")) {
@@ -149,10 +174,9 @@ func Token(r *web.Request) *web.Response {
 		default:
 			return errGrant
 		}
-		var err error
 		scope, err = db.SelectOne[string](ctx, `UPDATE mcp_grants SET code_hash=NULL,challenge=NULL,redirect_uri=NULL,
  access_hash=?,access_until=unixepoch()+900,refresh_hash=?,expires_at=unixepoch()+2592000
- WHERE client_id=? AND resource=? AND expires_at>unixepoch() AND EXISTS(
+ WHERE client_id=? AND resource=? AND client=? AND expires_at>unixepoch() AND EXISTS(
  SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id JOIN boards b ON b.organization_id=m.organization_id
  WHERE m.id=mcp_grants.member_id AND b.id=mcp_grants.board_id AND u.email=mcp_grants.email)
  AND `+condition+" RETURNING "+grantedScope, args...)

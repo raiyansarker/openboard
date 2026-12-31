@@ -25,6 +25,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	signed := route.Middleware(private{}, auth.Authenticate{}).Where("board", routing.ULID)
 	signed.Get("/agents", agents.Index)
 	signed.Get("/agents/authorize", agents.Preview)
+	signed.Post("/agents/assignments/{request}", agents.DecideAssignment).Where("request", routing.ULID)
 	signed.Post("/agents/authorize", agents.Authorize)
 	signed.Delete("/agents/{grant}", agents.Revoke).Where("grant", routing.ULID)
 	signed.Get("/session", identity.Show)

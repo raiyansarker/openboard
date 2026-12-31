@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json/v2"
 	"net/url"
 	"strings"
 
@@ -18,8 +19,10 @@ type Services struct {
 	// Frontend is the origin the browser app is served from, when that is not
 	// the API's own origin. Empty means they share one, which is how a
 	// deployment serves the built SPA.
-	Frontend  string
-	MCPOrigin string
+	Frontend         string
+	MCPOrigin        string
+	Publishers       map[string]string
+	RequirePublisher bool
 }
 
 // Page returns a browser location for path. With a separate frontend the URL
@@ -38,7 +41,13 @@ func New(env *config.Env, app *laravel.App) Services {
 	if origin == "" && app.Config().App.Env != config.Production {
 		origin = "http://localhost:8000"
 	}
+	var publishers map[string]string
+	if raw := env.String("MCP_PUBLISHERS"); raw != "" && json.Unmarshal([]byte(raw), &publishers) != nil {
+		// A malformed trust list must never partially enable a publisher.
+		publishers = nil
+	}
 	return Services{
+		Publishers: publishers, RequirePublisher: env.Bool("MCP_REQUIRE_PUBLISHER"),
 		MCPOrigin: Frontend(origin),
 		Live:      live.New(),
 		Mail:      mailer.New(env, app.Config()),

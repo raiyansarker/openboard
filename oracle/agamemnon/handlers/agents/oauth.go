@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"app/models"
@@ -24,14 +25,15 @@ type object = map[string]any
 const read = "board:read"
 const writeScope = "board:write"
 const commentScope = "board:comment"
+const assignScope = "board:assign"
 const edit = read + " " + writeScope
 
-var supportedScopes = []string{read, writeScope, commentScope}
+var supportedScopes = []string{read, writeScope, commentScope, assignScope}
 
 // Canonical order keeps consent, token responses and refresh requests consistent.
 func normalizeScope(raw string) string {
 	fields := strings.Fields(raw)
-	if !slices.Contains(fields, read) {
+	if !slices.Contains(fields, read) || (slices.Contains(fields, assignScope) && !slices.Contains(fields, writeScope)) {
 		return ""
 	}
 	var result []string
@@ -50,10 +52,14 @@ func permits(scope, permission string) bool {
 	return slices.Contains(strings.Fields(scope), permission)
 }
 
-func origin(r *web.Request) string {
+func origin(r context.Context) string {
 	raw := services.From(r).MCPOrigin
 	u, err := url.Parse(raw)
 	if err != nil || strings.ContainsAny(raw, "?#") || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !loopback(u)) {
+		return ""
+	}
+	enabled, err := db.SelectOne[bool](r, "SELECT enabled FROM mcp_access WHERE id=1")
+	if err != nil || !enabled {
 		return ""
 	}
 	return raw
@@ -107,8 +113,11 @@ func Register(r *web.Request) *web.Response {
 		Name      string   `json:"client_name"`
 		Redirects []string `json:"redirect_uris"`
 		Method    string   `json:"token_endpoint_auth_method"`
+		Statement string   `json:"software_statement"`
+		ClientID  string   `json:"client_id"`
+		Publisher string   `json:"publisher"`
 	}]()
-	if err != nil || !namePattern.MatchString(input.Name) || len(input.Redirects) != 1 || (input.Method != "" && input.Method != "none") {
+	if err != nil || input.ClientID != "" || input.Publisher != "" || strings.TrimSpace(input.Name) != input.Name || !namePattern.MatchString(input.Name) || len(input.Redirects) != 1 || (input.Method != "" && input.Method != "none") {
 		return failure(400, "invalid_client_metadata")
 	}
 	uri := input.Redirects[0]
@@ -116,14 +125,30 @@ func Register(r *web.Request) *web.Response {
 	if err != nil || !loopback(u) || u.Port() == "" || u.User != nil || u.Fragment != "" || u.RawQuery != "" || strings.ContainsAny(uri, "\\?#") || len(uri) > 512 {
 		return failure(400, "invalid_redirect_uri")
 	}
+	if port, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || port == 0 {
+		return failure(400, "invalid_redirect_uri")
+	}
+	proof, ok := verifyPublisher(r, input.Statement, input.Name, uri)
+	if !ok {
+		return failure(400, "invalid_software_statement")
+	}
+	var until *int64
+	if proof.ExpiresAt != nil {
+		expiry := proof.ExpiresAt.Unix()
+		until = &expiry
+	}
 	id := str.ULID()
 	err = db.Transaction(r, func(ctx context.Context) error {
 		if _, err := db.Exec(ctx, `DELETE FROM mcp_clients WHERE created_at<unixepoch()-2592000 AND NOT EXISTS(SELECT 1 FROM mcp_grants WHERE client_id=mcp_clients.id AND expires_at>unixepoch())`); err != nil {
 			return err
 		}
-		_, err := db.Exec(ctx, "INSERT INTO mcp_clients(id,name,redirect_uri) VALUES(?,?,?)", id, input.Name, uri)
+		_, err := db.SelectOne[string](ctx, `INSERT INTO mcp_clients(id,name,redirect_uri,publisher,publisher_key,bound_challenge,attest_until)
+ VALUES(?,?,?,nullif(?,''),nullif(?,''),nullif(?,''),?) ON CONFLICT DO NOTHING RETURNING id`, id, input.Name, uri, proof.Issuer, services.From(r).Publishers[proof.Issuer], proof.Challenge, until)
 		return err
 	})
+	if db.IsNotFound(err) {
+		return failure(400, "invalid_software_statement")
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -142,6 +167,7 @@ func secret() string {
 }
 
 type request struct {
+	Publisher                      string `json:"publisher,omitempty"`
 	Client                         string `json:"client"`
 	Scope                          string `json:"scope"`
 	Redirect                       string `json:"redirectUri"`
@@ -163,12 +189,13 @@ func parse(r *web.Request) (request, bool) {
 		a.Scope = read
 	}
 	a.Scope = normalizeScope(a.Scope)
-	b, err := base64.RawURLEncoding.Strict().DecodeString(a.challenge)
-	if err != nil || len(b) != 32 || len(a.challenge) != 43 || q.Get("code_challenge_method") != "S256" || q.Get("response_type") != "code" || a.resource != origin(r)+"/mcp" || a.Scope == "" {
+	if !validChallenge(a.challenge) || q.Get("code_challenge_method") != "S256" || q.Get("response_type") != "code" || a.resource != origin(r)+"/mcp" || a.Scope == "" {
 		return request{}, false
 	}
-	a.Client, err = db.SelectOne[string](r, "SELECT name FROM mcp_clients WHERE id=? AND redirect_uri=?", a.id, a.Redirect)
-	return a, err == nil
+	client, err := db.SelectOne[registration](r, `SELECT name,coalesce(publisher,'') AS publisher,coalesce(publisher_key,'') AS publisher_key FROM mcp_clients
+ WHERE id=? AND redirect_uri=? AND (publisher IS NULL OR (bound_challenge=? AND attest_until>unixepoch()))`, a.id, a.Redirect, a.challenge)
+	a.Client, a.Publisher = client.Name, client.Publisher
+	return a, err == nil && client.trusted(r) && (!q.Has("client_name") || q.Get("client_name") == client.Name)
 }
 
 func Preview(r *web.Request) *web.Response {
@@ -185,9 +212,10 @@ func Authorize(r *web.Request) *web.Response {
 		return failure(400, "invalid_request")
 	}
 	in, err := r.JSON[struct {
-		BoardID string `json:"boardId"`
-		Scope   string `json:"scope"`
-		Approve bool   `json:"approve"`
+		BoardID  string `json:"boardId"`
+		MemberID string `json:"memberId"`
+		Scope    string `json:"scope"`
+		Approve  bool   `json:"approve"`
 	}]()
 	if err != nil {
 		return failure(400, "invalid_request")
@@ -200,8 +228,13 @@ func Authorize(r *web.Request) *web.Response {
 		params.Set("error", "access_denied")
 	} else {
 		in.Scope = normalizeScope(in.Scope)
-		if in.Scope == "" || (permits(in.Scope, writeScope) && !permits(a.Scope, writeScope)) || (permits(in.Scope, commentScope) && !permits(a.Scope, commentScope)) {
+		if in.Scope == "" {
 			return failure(400, "invalid_scope")
+		}
+		for _, permission := range strings.Fields(in.Scope) {
+			if !permits(a.Scope, permission) {
+				return failure(400, "invalid_scope")
+			}
 		}
 		baseScope := read
 		if permits(in.Scope, writeScope) {
@@ -213,9 +246,14 @@ func Authorize(r *web.Request) *web.Response {
 			if _, err := db.Exec(ctx, "DELETE FROM mcp_grants WHERE expires_at<=unixepoch()"); err != nil {
 				return err
 			}
-			_, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grants(id,member_id,board_id,client_id,client,email,scope,can_comment,expires_at,resource,code_hash,challenge,redirect_uri)
- SELECT ?,m.id,b.id,?,?,?,?,?,unixepoch()+60,?,?,?,? FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id WHERE b.id=? RETURNING id`,
-				str.ULID(), a.id, a.Client, user.Email, baseScope, permits(in.Scope, commentScope), a.resource, digest(code), a.challenge, a.Redirect, user.ID, workspace.Active(r), in.BoardID)
+			if a.Publisher != "" {
+				if _, err := db.SelectOne[string](ctx, `UPDATE mcp_clients SET attest_until=0 WHERE id=? AND bound_challenge=? AND attest_until>unixepoch() RETURNING id`, a.id, a.challenge); err != nil {
+					return err
+				}
+			}
+			_, err := db.SelectOne[string](ctx, `INSERT INTO mcp_grants(id,member_id,board_id,client_id,client,email,scope,can_comment,can_assign,expires_at,resource,code_hash,challenge,redirect_uri)
+ SELECT ?,m.id,b.id,?,?,?,?,?,?,unixepoch()+60,?,?,?,? FROM boards b JOIN (`+workspace.Current+`) m ON m.organization_id=b.organization_id WHERE b.id=? AND m.id=? AND (SELECT enabled FROM mcp_access WHERE id=1)=1 AND EXISTS (SELECT 1 FROM mcp_clients WHERE id=? AND name=? AND redirect_uri=?) RETURNING id`,
+				str.ULID(), a.id, a.Client, user.Email, baseScope, permits(in.Scope, commentScope), permits(in.Scope, assignScope), a.resource, digest(code), a.challenge, a.Redirect, user.ID, workspace.Active(r), in.BoardID, in.MemberID, a.id, a.Client, a.Redirect)
 			return err
 		})
 		if db.IsNotFound(err) {
