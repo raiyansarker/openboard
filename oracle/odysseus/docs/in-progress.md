@@ -1,4 +1,4 @@
-# OpenBoard workspace refresh
+# Open Board workspace refresh
 
 ## Card sharing and editor polish
 
@@ -10,7 +10,7 @@ Migration `0015_comment_member.sql` was applied locally. The server records the 
 
 Codex integrated the card editor, discussion and settings preview. The card fields in `src/components/card-editor.tsx` wrap beneath the title. Keep the entire discussion pane off-white with unboxed comments. The appearance preview in `src/components/board-settings.tsx` uses sample cards even on populated boards.
 
-The organization roster links to open work and flags cards that need reassignment. **My work** groups assignments across the active team. See [Using OpenBoard](using-openboard.md) for navigation and [the API](api.md) for assignment, reaction and photo commands.
+The organization roster links to open work and flags cards that need reassignment. **My work** groups assignments across the active team. See [Using Open Board](using-openboard.md) for navigation and [the API](api.md) for assignment, reaction and photo commands.
 
 Migration `0014_card_assignee.sql` adds a nullable membership ID and an index. Existing cards start unassigned. Local migration and upgrade from 0013 were verified. Remote migration and real-provider sign-in remain with the deployment owner.
 

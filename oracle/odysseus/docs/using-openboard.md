@@ -1,6 +1,6 @@
-# Using OpenBoard
+# Using Open Board
 
-Opening OpenBoard while signed out takes you to the sign-in page. If you opened a board link, OpenBoard returns you to that board after you sign in.
+Opening Open Board while signed out takes you to the sign-in page. If you opened a board link, Open Board returns you to that board after you sign in.
 
 ## Manage your workspace
 
@@ -12,7 +12,7 @@ Choose **Members** on Home to search by name, email or role. Owners and admins c
 - **Admins** can also delete lists and boards, edit organization settings, invite people and manage members and admins.
 - **Owners** can also grant or remove ownership. Promote another owner before leaving if you are the only one.
 
-Under **Invitations**, enter an email and choose **Member** or **Admin**. Accepting gives the person access to every board in the organization. An owner can promote them later. Pending invitations can be copied or revoked. When email is configured, OpenBoard sends the invitation and offers **Resend email**. Otherwise you can use **Email draft**.
+Under **Invitations**, enter an email and choose **Member** or **Admin**. Accepting gives the person access to every board in the organization. An owner can promote them later. Pending invitations can be copied or revoked. When email is configured, Open Board sends the invitation and offers **Resend email**. Otherwise you can use **Email draft**.
 
 The left navigation stays available across boards, My work, organizations and settings. Hover over an icon or use `Tab` to see its name. On a phone, open the menu at the top left. Home and individual boards include extra tools below the shared links.
 
@@ -29,7 +29,7 @@ Guest roles are independent for each board. For example, a client can be a viewe
 
 Use **Copy guest link** for one person. The footer’s **Copy link** button copies the public link when public viewing is on and the organization link otherwise.
 
-To accept an invitation, open the email or the **Review** link in OpenBoard. Sign in with the matching verified email address. Invitations expire after 48 hours. A board guest can open an accepted board from **Shared with you** without creating an organization. Joining the organization replaces the guest grant, so leaving later also ends that access.
+To accept an invitation, open the email or the **Review** link in Open Board. Sign in with the matching verified email address. Invitations expire after 48 hours. A board guest can open an accepted board from **Shared with you** without creating an organization. Joining the organization replaces the guest grant, so leaving later also ends that access.
 
 ## Display density
 
