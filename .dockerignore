@@ -5,8 +5,8 @@
 **/test-results
 **/playwright-report
 oracle/agamemnon/storage
-oracle/agamemnon/.env
-oracle/odysseus/.env
+**/.env
+**/.env.*
 oracle/odysseus/tests/e2e/.auth
 **/*.sqlite
 **/*.sqlite-wal

@@ -186,26 +186,82 @@ This rewrite starts with a fresh database. Importing existing data, accounts or 
 
 ## Deploying
 
-One container runs both apps: the multi-stage [Dockerfile](../Dockerfile) builds the
-client, builds the API, and copies the client into the API's public directory, so a
-single origin answers pages, `/api`, `/mcp` and the board WebSocket. A fallback route
-serves `_shell.html` for client routes such as `/b/{id}`, while the API namespaces
-keep their own `404`s.
+GitHub builds one Linux x86-64 image containing the API and static client.
+The server only needs Docker with a recent Compose plugin and a persistent
+local disk. Publishing a new image leaves the running server alone.
+
+### Publish an image
+
+- For a one-off build, open **Actions → Release → Run workflow**, select the
+  branch and run it. Copy the `OPENBOARD_IMAGE` line from the run summary and
+  extract `compose.yaml` from the `open-board-compose` artifact.
+- For a numbered release, push a new tag from the commit you want to ship,
+  for example `git tag v1.0.0 && git push origin v1.0.0`. The GitHub Release
+  includes the image reference, [compose.yaml](../compose.yaml), standalone API
+  binaries, a client archive and checksums.
+
+After the first push, open the `openboard` package under **GitHub → Packages →
+Package settings**. To allow anyone to download the image without credentials,
+change the package visibility to **Public**. If you keep it private, run
+`docker login ghcr.io -u YOUR_GITHUB_USERNAME` on the server and enter a classic
+personal access token with `read:packages` at the prompt.
+
+### First install
+
+Place `compose.yaml` in a dedicated directory on the server. For a fresh install,
+run the following once in that directory to create a private `.env` file.
 
 ```sh
-docker build -t open-board .
-docker run -p 8000:8000 -v open-board-data:/app/storage \
-  -e APP_KEY="base64:..." -e APP_URL=https://boards.example.org \
-  -e FRONTEND_URL=https://boards.example.org open-board
+umask 077
+printf 'APP_KEY=base64:%s\n' "$(openssl rand -base64 32)" >> .env
 ```
 
-The image migrates on start, stores its database under `/app/storage` (mount a volume,
-or a SQLite-aware backup), and needs the provider pairs and `LOOPS_*` variables in the
-environment. Set `APP_URL` and the provider redirect URIs to the public HTTPS origin.
-Run one container per database file, and run the queue and schedule as separate
-commands (`queue:work`, `schedule:work`) so mail and digests are delivered.
+Add the following lines to `.env`. Substitute the image from your release or
+workflow summary, your HTTPS origin and your [sign-in provider](#optional-browser-sign-in)
+credentials. Register the exact callback URL with the provider.
 
-CI runs the API checks (`gofmt`, `go vet`, `go test -race`), the client's
-`bun run check` and, on `main`, the Playwright suite. A tag builds the image, pushes it
-to `ghcr.io/<owner>/<repo>`, and attaches the client bundle and API binaries to the
-release.
+```dotenv
+OPENBOARD_IMAGE=ghcr.io/raiyansarker/openboard:v1.0.0
+APP_URL=https://boards.example.org
+GITHUB_CLIENT_ID=replace-me
+GITHUB_CLIENT_SECRET=replace-me
+GITHUB_REDIRECT_URI=https://boards.example.org/api/auth/callback/github
+```
+
+For an existing installation, preserve its original `APP_KEY` and storage.
+Compose uses the `open-board-data` Docker volume by default. Set
+`OPENBOARD_VOLUME` to reuse another named volume. Stop the previous instance
+and back up the data before starting this stack.
+
+```sh
+docker compose up -d --pull always --wait
+curl -fsS http://127.0.0.1:8000/up
+```
+
+Point your HTTPS reverse proxy on the same host at `127.0.0.1:8000` and preserve
+the public `Host` header. Forward WebSocket upgrades too. The web service applies migrations, then serves the client,
+API, MCP and board WebSocket. The queue and scheduler start when the web
+service passes its health check. Add the `LOOPS_*` settings from the
+[API example](agamemnon/.env.example) to enable email.
+
+### Upgrade manually
+
+Update `OPENBOARD_IMAGE` in `.env` to the new image reference. Pull first
+so a failed download leaves the current version running.
+
+```sh
+docker compose pull && docker compose stop
+```
+
+Back up the stopped volume, which holds SQLite and uploaded files. Keep a
+secure copy of the previous configuration and image reference. Then run
+
+```sh
+docker compose up -d --wait
+docker compose ps
+```
+
+Migrations are forward-only. To roll back after a schema change, stop the
+stack, restore the matching storage backup and previous `.env`, then run
+`docker compose up -d --wait`. Avoid `docker compose down -v`, which deletes
+the data volume.

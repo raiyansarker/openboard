@@ -41,6 +41,13 @@ server — the API plus one SQLite file.
 | Editor | Tiptap |
 | Tooling | Bun, Vite, Oxc (oxlint + oxfmt), Vitest, Playwright |
 
+## Deploy with Docker
+
+Run **Actions → Release → Run workflow** on GitHub or push a tag like
+`v1.0.0`. GitHub builds and publishes the image. You choose when to install
+it on your server with Docker Compose. See the [first install and upgrade
+commands](oracle/README.md#deploying).
+
 ## Quick start
 
 Requires **Go 1.27**, **Bun 1.5+** and **Node 24+**.
