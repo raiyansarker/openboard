@@ -265,3 +265,27 @@ Migrations are forward-only. To roll back after a schema change, stop the
 stack, restore the matching storage backup and previous `.env`, then run
 `docker compose up -d --wait`. Avoid `docker compose down -v`, which deletes
 the data volume.
+
+### Separate frontend and API
+
+For version tags from v0.0.2 onward, set `OPENBOARD_IMAGE=ghcr.io/raiyansarker/openboard:v0.0.2-api`
+in the server's private .env and use the same compose.yaml. The API-only target
+omits client files. Keep port 8000 on loopback and route a Cloudflare Tunnel
+hostname to http://127.0.0.1:8000. Keep the storage volume and APP_KEY across upgrades.
+
+To publish the client independently, run from the repository root with Wrangler authenticated:
+
+```sh
+APP_HOST=boards.example.org API_HOST=api.example.org bash deploy/frontend.sh
+```
+
+The Worker serves static assets and forwards API requests, sockets and OAuth
+callbacks to API_HOST. Set APP_URL and MCP_ORIGIN to https://boards.example.org
+and use that host for the OAuth callbacks at /api/auth/callback/google and
+/api/auth/callback/github. Register those exact URLs with the providers.
+Keep VITE_API_URL empty for this build so the browser uses same-origin cookies.
+The API-only image returns 404 for page URLs. The Worker handles deep links.
+
+The manual Deploy frontend workflow takes APP_HOST, API_HOST and
+CLOUDFLARE_ACCOUNT_ID as variables and CLOUDFLARE_API_TOKEN as a production
+environment secret. Use a scoped deploy token. Keep backend secrets on the server.

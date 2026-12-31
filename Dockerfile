@@ -18,7 +18,7 @@ RUN go mod download
 COPY oracle/agamemnon/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/agamemnon .
 
-FROM debian:12-slim
+FROM debian:12-slim AS api-only
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
@@ -26,7 +26,6 @@ RUN apt-get update \
     && mkdir -p /app/storage /app/public \
     && chown -R app:app /app
 COPY --from=api /out/agamemnon /app/agamemnon
-COPY --from=client /app/dist/client/ /app/public/
 
 USER app
 WORKDIR /app
@@ -39,6 +38,9 @@ EXPOSE 8000
 VOLUME ["/app/storage"]
 HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=5 \
     CMD curl -fsS http://localhost:8000/up || exit 1
-# Migrations are forward-only and safe to run on every start; the API then
-# serves the client, the JSON API and the board WebSocket on one origin.
+# Both images run the same migrations and API.
 CMD ["sh", "-c", "/app/agamemnon migrate --force && exec /app/agamemnon serve"]
+
+# Keep the combined image as the default for self-hosting.
+FROM api-only AS full
+COPY --from=client /app/dist/client/ /app/public/
