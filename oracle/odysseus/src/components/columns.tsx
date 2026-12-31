@@ -569,7 +569,7 @@ function Column({
           <button
             type="button"
             className={twMerge(
-              'flex h-9 w-full items-center gap-2.5 rounded-xl bg-white/70 px-3.5 compact:px-2.5 compact:pointer-fine:h-8 text-[13px] font-medium text-ink/75 hover:bg-white hover:text-ink pointer-coarse:min-h-11',
+              'flex h-9 w-full items-center justify-center gap-2.5 rounded-xl bg-white/70 px-3.5 compact:px-2.5 compact:pointer-fine:h-8 text-[13px] font-medium text-ink/75 hover:bg-white hover:text-ink pointer-coarse:min-h-11',
               !items.length && 'h-11 border border-dashed border-ink/20 bg-white/60',
             )}
             data-new-card
