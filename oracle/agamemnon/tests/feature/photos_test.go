@@ -67,12 +67,8 @@ func TestBoardCoverStoresAndRemovesAnUploadedPicture(t *testing.T) {
 	if ack.Change.Kind != "board.update" || ack.Board.CoverVersion == nil {
 		t.Fatalf("cover was not recorded %+v", ack)
 	}
-	// The cover lives on the storage disk, so the API points the browser at the
-	// object instead of streaming it.
-	served := c.Get(path + "/cover").AssertStatus(302)
-	if served.Header.Get("Location") == "" {
-		t.Fatalf("cover did not redirect to its object")
-	}
+	// The storage disk uses the object extension to serve the image type.
+	c.WithoutRedirects().Get(path + "/cover").AssertFound().AssertRedirectContains(".png")
 
 	c.PostJSON(path, payload{"type": "board.cover.remove"}).AssertOK()
 	c.Get(path + "/cover").AssertStatus(404)
@@ -100,10 +96,8 @@ func TestCardPhotosAreStoredOnlyWhileTheDocumentReferencesThem(t *testing.T) {
 	if stored, err := json.Marshal(saved.DescriptionDoc.V); err != nil || strings.Contains(string(stored), "start") {
 		t.Fatalf("stored document carries a zero attribute %s (err %v)", stored, err)
 	}
-	// The upload went to the disk, so reading it answers with where it lives.
-	if served := c.Get(path + "/cards/" + saved.ID + "/photos/" + id).AssertStatus(302); served.Header.Get("Location") == "" {
-		t.Fatalf("photo did not redirect to its object")
-	}
+	c.WithoutRedirects().Get(path + "/cards/" + saved.ID + "/photos/" + id).
+		AssertFound().AssertRedirectContains(".png")
 	if len(image) == 0 {
 		t.Fatalf("photo fixture is empty")
 	}
@@ -148,7 +142,8 @@ func TestPhotoOnlyCommentsKeepTheirImage(t *testing.T) {
 	upload(t, c, path, payload{"type": "comment.create", "cardId": card.ID,
 		"body": payload{"type": "doc", "content": []payload{photoIn(id, "Bug")}}}, attached(id, picture(t, 8))).
 		AssertOK()
-	c.Get(path + "/cards/" + card.ID + "/photos/" + id).AssertStatus(302)
+	c.WithoutRedirects().Get(path + "/cards/" + card.ID + "/photos/" + id).
+		AssertFound().AssertRedirectContains(".png")
 }
 
 func TestPhotoUploadsRejectInvalidFilesAndCommands(t *testing.T) {

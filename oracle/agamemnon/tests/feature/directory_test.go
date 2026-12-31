@@ -75,7 +75,7 @@ func TestPickerShowsCoversOnlyToMembersWithoutActivatingTeam(t *testing.T) {
 	picker := "/api/organizations/" + team.ID + "/boards"
 	cover := picker + "/" + view.Board.ID + "/cover"
 	c.GetJSON(picker).AssertOK().AssertJSON([]payload{{"cover": "tide"}}).AssertDontSee("revision")
-	c.Get(cover).AssertStatus(302)
+	c.WithoutRedirects().Get(cover).AssertFound().AssertRedirectContains(".png")
 	c.Get("/api/organizations/" + other.ID + "/boards/" + view.Board.ID + "/cover").AssertNotFound()
 	c.Get(path + "/cover").AssertNotFound()
 	if activeTeam(t, c).ID != other.ID {
