@@ -1,4 +1,4 @@
-// Package migrations builds the SQLite database for Oracle.
+// Package migrations builds the SQLite database for Open Board.
 package migrations
 
 import (

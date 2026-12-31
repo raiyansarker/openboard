@@ -1,6 +1,6 @@
-# Oracle
+# Open Board
 
-Agamemnon is the Laravel Go JSON API. Odysseus is the TanStack Start client in SPA mode: the whole original frontend project, moved here and adapted to this API. Run commands inside the relevant app folder.
+Agamemnon is the Go JSON API. Odysseus is the TanStack Start client in SPA mode: the whole original frontend project, moved here and adapted to this API. Run commands inside the relevant app folder.
 
 ## Start Agamemnon
 
@@ -183,3 +183,29 @@ never the address. A send that fails is the worker's warning or error line.
 ## Migration scope
 
 This rewrite starts with a fresh database. Importing existing data, accounts or sessions requires a separate migration. The original application's board commands and write path are still readable in `odysseus/src/domain/commands.ts` and `odysseus/docs/architecture.md`.
+
+## Deploying
+
+One container runs both apps: the multi-stage [Dockerfile](../Dockerfile) builds the
+client, builds the API, and copies the client into the API's public directory, so a
+single origin answers pages, `/api`, `/mcp` and the board WebSocket. A fallback route
+serves `_shell.html` for client routes such as `/b/{id}`, while the API namespaces
+keep their own `404`s.
+
+```sh
+docker build -t open-board .
+docker run -p 8000:8000 -v open-board-data:/app/storage \
+  -e APP_KEY="base64:..." -e APP_URL=https://boards.example.org \
+  -e FRONTEND_URL=https://boards.example.org open-board
+```
+
+The image migrates on start, stores its database under `/app/storage` (mount a volume,
+or a SQLite-aware backup), and needs the provider pairs and `LOOPS_*` variables in the
+environment. Set `APP_URL` and the provider redirect URIs to the public HTTPS origin.
+Run one container per database file, and run the queue and schedule as separate
+commands (`queue:work`, `schedule:work`) so mail and digests are delivered.
+
+CI runs the API checks (`gofmt`, `go vet`, `go test -race`), the client's
+`bun run check` and, on `main`, the Playwright suite. A tag builds the image, pushes it
+to `ghcr.io/<owner>/<repo>`, and attaches the client bundle and API binaries to the
+release.
