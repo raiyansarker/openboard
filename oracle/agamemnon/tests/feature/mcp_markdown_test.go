@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"app/handlers/boards"
 	"app/tests"
 	"encoding/json"
 	"fmt"
@@ -191,5 +192,73 @@ func TestMCPMarkdownComment(t *testing.T) {
 	stored = bodies(t, owner, discussion)
 	if want := []string{"doc", "paragraph", `text "Ping" {[bold]}`, `text " @Hera"`}; !slices.Equal(stored[2], want) {
 		t.Errorf("mention document\n got: %v\nwant: %v", stored[2], want)
+	}
+}
+
+func cardNamed(t *testing.T, snapshot boards.Snapshot, title string) boards.Card {
+	t.Helper()
+	for _, card := range snapshot.Cards {
+		if card.Title == title {
+			return card
+		}
+	}
+	t.Fatalf("card %q is missing", title)
+	return boards.Card{}
+}
+
+// A tool sends the same markdown for a card description that it sends for a
+// comment, and the board stores the document the editor authors.
+func TestMCPMarkdownDescription(t *testing.T) {
+	owner := tests.New(t, laraveltest.Env(map[string]string{"MCP_ORIGIN": mcpOrigin}))
+	signIn(t, owner, "Athena")
+	team := createTeam(t, owner, "Olympus")
+	join(t, owner, team, "Hera", "member")
+	board := createBoard(t, owner, "kanban")
+	path := "/api/boards/" + board.Board.ID
+	card := owner.PostJSON(path, payload{"type": "card.create", "listId": board.Lists[0].ID, "title": "Draft"}).AssertOK().JSON[frame]().Change.Card
+	a, _ := agentGrant(t, owner, team.MemberID, board.Board.ID)
+	client := a.WithHeader("Mcp-Session-Id", agentSession(t, a))
+	snapshot := func() boards.Snapshot { return owner.GetJSON(path).AssertOK().JSON[boards.Snapshot]() }
+
+	// The format must be one the tool advertises, and it needs text to convert.
+	client.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 1, "description": "Text", "descriptionFormat": "html"})).AssertOK().AssertSee("isError")
+	client.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 1, "descriptionFormat": "markdown"})).AssertOK().AssertSee("isError")
+	client.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 1, "description": payload{"type": "doc"}, "descriptionFormat": "markdown"})).AssertOK().AssertSee("isError")
+
+	client.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 1, "description": "## Why\n\n- **fast**\n- `lean`", "descriptionFormat": "markdown"})).AssertOK().AssertSee("version")
+	saved := cardNamed(t, snapshot(), "Draft")
+	if saved.DescriptionDoc == nil {
+		t.Fatal("a markdown description did not become a document")
+	}
+	nodes := saved.DescriptionDoc.V.Content
+	if len(nodes) != 3 || nodes[0].Content[0].Text != "## Why" || nodes[2].Type != "bulletList" {
+		t.Fatalf("unexpected document %+v", nodes)
+	}
+	if items := nodes[2].Content; len(items) != 2 ||
+		items[0].Content[0].Content[0].Marks[0].Type != "bold" ||
+		items[1].Content[0].Content[0].Marks[0].Type != "code" {
+		t.Fatalf("lost formatting %+v", nodes[2])
+	}
+
+	// Plain text stays the default and still clears the document.
+	client.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 2, "description": "**plain**"})).AssertOK()
+	saved = cardNamed(t, snapshot(), "Draft")
+	if saved.DescriptionDoc != nil || saved.Description != "**plain**" {
+		t.Fatalf("a plain description kept a document: %+v", saved.DescriptionDoc)
+	}
+
+	// Removing every character removes the description.
+	client.PostJSON("/mcp", agentCall("update_card", payload{"id": card.ID, "version": 3, "description": "  ", "descriptionFormat": "markdown"})).AssertOK()
+	saved = cardNamed(t, snapshot(), "Draft")
+	if saved.DescriptionDoc != nil || saved.Description != "" {
+		t.Fatal("an empty markdown description was stored")
+	}
+
+	// create_card takes the same format.
+	// Creating a card stays plain text: a rich description is set by an update.
+	before := len(snapshot().Cards)
+	client.PostJSON("/mcp", agentCall("create_card", payload{"listId": board.Lists[0].ID, "title": "Created", "description": "- one", "descriptionFormat": "markdown", "revision": snapshot().Board.Revision})).AssertOK().AssertSee("isError")
+	if after := len(snapshot().Cards); after != before {
+		t.Fatalf("a rejected create still added a card: %d -> %d", before, after)
 	}
 }
