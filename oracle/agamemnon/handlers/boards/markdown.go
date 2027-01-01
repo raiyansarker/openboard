@@ -171,7 +171,9 @@ func inline(src string, marks []Mark, depth int) []Node {
 	} else {
 		nodes = append(nodes, inline(content, withMark(marks, found.mark), depth+1)...)
 	}
-	return append(nodes, inline(src[found.end:], marks, depth+1)...)
+	// The tail is the same level, not a nested one, so a line may carry any
+	// number of separate runs; only real nesting counts towards the limit.
+	return append(nodes, inline(src[found.end:], marks, depth)...)
 }
 
 // findSpan reports the earliest delimiter pair that closes on the same line

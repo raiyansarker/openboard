@@ -98,6 +98,11 @@ func TestMarkdownDocument(t *testing.T) {
 		{"numbered list keeps start", "3. three\n4. four", `ol(start=3)(li(p("three")) li(p("four")))`},
 		{"list between prose", "Intro\n- one\nOuttro", `p("Intro") ul(li(p("one"))) p("Outtro")`},
 		{"list item formatting", "- **one**", `ul(li(p("one"{bold})))`},
+		{"emphasis inside code stays literal", "`a **b**`", `p("a **b**"{code})`},
+		{"three marks nested", "**a *b ~~c~~ d* e**", `p("a "{bold} "b "{bold,italic} "c"{bold,italic,strike} " d"{bold,italic} " e"{bold})`},
+		{"crlf lines", "**a**\r\n**b**", `p("a"{bold}) p("b"{bold})`},
+		{"nested indentation flattens", "- a\n  - b", `ul(li(p("a")) li(p("b")))`},
+		{"delimiters glued to a word stay literal", "**a**b**c**", `p("**a**b**c**")`},
 		{"heading stays literal", "# Heading", `p("# Heading")`},
 		{"quote stays literal", "> quote", `p("> quote")`},
 		{"fenced code stays literal", "```\nx\n```", "p(\"```\") p(\"x\") p(\"```\")"},
@@ -120,6 +125,43 @@ func TestMarkdownDocument(t *testing.T) {
 				t.Errorf("markdownDocument(%q)\n got: %s\nwant: %s", testCase.source, got, testCase.want)
 			}
 		})
+	}
+}
+
+// A line may carry any number of separate runs. Counting the tail of the line
+// as nesting used to stop parsing after the sixth, leaving the rest literal.
+func TestMarkdownKeepsParsingEveryRunOnALine(t *testing.T) {
+	runs := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i"}
+	source := "**" + strings.Join(runs, "** **") + "**"
+	doc := parse(t, source)
+	bold := 0
+	walk(doc.Content, func(node *Node) {
+		for _, mark := range node.Marks {
+			if mark.Type == "bold" {
+				bold++
+			}
+		}
+	})
+	if bold != len(runs) {
+		t.Errorf("%d runs produced %d bold segments, want %d: %s", len(runs), bold, len(runs), outline(doc))
+	}
+}
+
+// Delimiter soup at the tool's size limit must not panic, hang or lose text.
+func TestMarkdownSurvivesPathologicalDelimiters(t *testing.T) {
+	for _, source := range []string{
+		strings.Repeat("**", 2000),
+		strings.Repeat("*a", 2000),
+		strings.Repeat("`", 2000),
+		strings.Repeat("~~", 2000),
+	} {
+		doc := markdownDocument(source)
+		if text := nodeText(doc.Content, "\n"); text != source {
+			t.Errorf("%d delimiters lost text: %d characters survived", len(source), len(text))
+		}
+		if err := validate(doc); err != nil {
+			t.Errorf("%d delimiters produced an unstorable document: %v", len(source), err)
+		}
 	}
 }
 
