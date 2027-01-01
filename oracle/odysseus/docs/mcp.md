@@ -110,8 +110,15 @@ request and does not attest to the installed binary.
   lost access, session closure and expiry can invalidate it sooner.
 - Request `board:comment` alongside `board:read` to post comments independently
   of editing. Existing grants need fresh consent to add this permission.
-  `post_comment` takes a card `id`, the current board `revision` and plain
-  `text`. For `post_handoff`, supply the same ID and revision plus `completed`,
+  `post_comment` takes a card `id`, the current board `revision`, `text` and an
+  optional `format`. Leave `format` at `plain`, or omit it, to post `text`
+  exactly as written. Set `format` to `markdown` and the comment carries the
+  same formatting the editor authors: `**bold**`, `*italic*`, `~~strike~~`,
+  `` `code` ``, `-` bullets and `1.` numbered lists, one paragraph per line.
+  Markdown beyond that is literal text, because the board stores only what the
+  editor can author: headings, quotes, fenced code and links stay as typed,
+  @mentions name nobody and notify nobody, and a tool cannot attach a photo.
+  For `post_handoff`, supply the same ID and revision plus `completed`,
   `verification`, `risks`, `nextOwner` and `nextStep`. Each handoff field is
   a single line of up to 240 characters. A handoff leaves the assignee
   unchanged. Names and @mentions are plain text and trigger no notifications.
