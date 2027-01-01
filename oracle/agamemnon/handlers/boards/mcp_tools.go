@@ -86,14 +86,16 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 	checklist := schema{"type": "array", "maxItems": 50, "items": item}
 	due := schema{"type": []string{"string", "null"}, "format": "date"}
 	description := schema{"type": "string", "maxLength": 8000}
-	add("create_card", "Create a card with an optional plain-text description at the current board revision. Review the board before retrying.",
+	descriptionFormat := schema{"type": "string", "enum": []string{plainFormat, markdownFormat}}
+	add("create_card", "Create a card with an optional plain-text description at the current board revision. Set a markdown description with update_card afterwards. Review the board before retrying.",
 		toolObject(schema{
 			"listId": id, "title": text, "description": description, "revision": nonnegative, "labels": labels, "dueDate": due,
 		}, "listId", "title", "revision"), false)
 	add("update_card", "Patch a card at its current version. Labels and checklists replace entire arrays. "+
-		"Preserve checklist IDs and omit them for new items. Plain text replaces the entire description, except descriptions with photos.",
+		"Preserve checklist IDs and omit them for new items. The description replaces the entire description: plain text unless descriptionFormat is markdown. "+
+		"A description holding photos can only be edited in Open Board.",
 		toolObject(schema{
-			"id": id, "version": version, "title": text, "description": description,
+			"id": id, "version": version, "title": text, "description": description, "descriptionFormat": descriptionFormat,
 			"labels": labels, "completed": flag, "dueDate": due, "checklist": checklist,
 		}, "id", "version"), false)
 	add("move_card", "Move a card using the current board revision. Omit beforeId to append.",
@@ -327,8 +329,14 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 				return command{}, web.Errorf(409, "This card is completed, blocked or already assigned.")
 			}
 			input["assigneeId"], _ = json.Marshal(board.MemberID)
-		} else if err := agentPatch(ctx, board.ID, cmd.ID, input); err != nil {
-			return command{}, err
+		} else {
+			described, err := agentDescription(input)
+			if err != nil {
+				return command{}, err
+			}
+			if err := agentPatch(ctx, board.ID, cmd.ID, input, described); err != nil {
+				return command{}, err
+			}
 		}
 		cmd.Fields = input
 	default:
@@ -337,7 +345,44 @@ func agentCommand(ctx context.Context, board Board, name string, input object) (
 	return cmd, nil
 }
 
-func agentPatch(ctx context.Context, boardID, cardID string, fields object) error {
+// agentDescription turns a markdown description into the document the editor
+// authors, so a tool can send formatting the board actually renders. It answers
+// whether it converted, because only then may the description be an object.
+func agentDescription(fields object) (bool, error) {
+	var format string
+	if !fields.optional("descriptionFormat", &format) {
+		return false, web.Errorf(400, "Choose plain or markdown for the description.")
+	}
+	switch format {
+	case "", plainFormat:
+		return false, nil
+	case markdownFormat:
+	default:
+		return false, web.Errorf(400, "Choose plain or markdown for the description.")
+	}
+	raw, ok := fields["description"]
+	if !ok {
+		return false, web.Errorf(400, "Send a description with the markdown format.")
+	}
+	var text string
+	if jsonv2.Unmarshal(raw, &text) != nil {
+		return false, web.Errorf(400, "Send description text with the markdown format.")
+	}
+	text = strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n")
+	// Removing every character removes the description, as plain text does.
+	if text == "" {
+		fields["description"] = jsontext.Value(`""`)
+		return false, nil
+	}
+	encoded, err := json.Marshal(markdownDocument(text))
+	if err != nil {
+		return false, err
+	}
+	fields["description"] = encoded
+	return true, nil
+}
+
+func agentPatch(ctx context.Context, boardID, cardID string, fields object, descriptionDoc bool) error {
 	invalid := web.Errorf(400, "Invalid card fields.")
 	if len(fields) == 0 {
 		return invalid
@@ -346,7 +391,7 @@ func agentPatch(ctx context.Context, boardID, cardID string, fields object) erro
 		switch key {
 		case "title", "completed", "labels", "dueDate":
 		case "description":
-			if data.Kind() != '"' {
+			if data.Kind() != '"' && !(descriptionDoc && data.Kind() == '{') {
 				return invalid
 			}
 			// The ordinary editor can remove attachments by replacing the document.

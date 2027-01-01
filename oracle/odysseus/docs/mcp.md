@@ -93,7 +93,10 @@ request and does not attest to the installed binary.
   read-only access. `create_card` and `move_card` require the current board
   revision. A new card can include `title`, plain-text `description`, `labels`
   and `dueDate` in one change. `update_card` and `claim_card` require the
-  current card version.
+  current card version. `update_card` also takes an optional
+  `descriptionFormat`: leave it plain, or set `markdown` to store the same
+  formatting `post_comment` accepts, which the board renders. A description
+  holding photos can only be edited in Open Board.
   A claim assigns open, unclaimed work to the approving member. Review conflicts
   before retrying. There are no tools to delete, share or manage users.
 - Add `board:assign` to read and write access to offer assignment proposals.
