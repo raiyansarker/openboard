@@ -65,7 +65,8 @@ func AgentTools(permissions AgentPermissions) []map[string]any {
 	}
 	if permissions.Comment {
 		message := schema{"type": "string", "minLength": 1, "maxLength": 4000}
-		add("post_comment", "Post a plain text comment visible to board readers. Use the current board revision and check the discussion before retrying.", toolObject(schema{"id": id, "revision": nonnegative, "text": message}, "id", "revision", "text"), false)
+		format := schema{"type": "string", "enum": []string{plainFormat, markdownFormat}}
+		add("post_comment", "Post a comment visible to board readers. Plain text unless format is markdown, which renders **bold**, *italic*, `code`, ~~strike~~, - bullet and 1. numbered lists. Every other markdown construct, links and @mentions stay literal text. Use the current board revision and check the discussion before retrying.", toolObject(schema{"id": id, "revision": nonnegative, "text": message, "format": format}, "id", "revision", "text"), false)
 		add("post_handoff", "Post a structured handoff as a comment. Naming the next owner does not assign or notify them.", toolObject(schema{"id": id, "revision": nonnegative, "completed": text, "verification": text, "risks": text, "nextOwner": text, "nextStep": text}, "id", "revision", "completed", "verification", "risks", "nextOwner", "nextStep"), false)
 	}
 	if !permissions.Edit {
