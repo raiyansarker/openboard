@@ -106,6 +106,8 @@ func TestMarkdownDocument(t *testing.T) {
 		{"heading stays literal", "# Heading", `p("# Heading")`},
 		{"quote stays literal", "> quote", `p("> quote")`},
 		{"fenced code stays literal", "```\nx\n```", "p(\"```\") p(\"x\") p(\"```\")"},
+		{"fence protects list and emphasis", "```md\n- **x**\n```\n**y**", "p(\"```md\") p(\"- **x**\") p(\"```\") p(\"y\"{bold})"},
+		{"shorter fence inside example", "~~~~\n~~~\n1. x\n~~~~", `p("~~~~") p("~~~") p("1. x") p("~~~~")`},
 		{"link stays literal", "[x](https://example.test)", `p("[x](https://example.test)")`},
 		{"link syntax renders as text", "See [docs](https://example.test)", `p("See [docs](https://example.test)")`},
 		{"mention stays literal", "Ping @Hera", `p("Ping @Hera")`},

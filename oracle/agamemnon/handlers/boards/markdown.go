@@ -53,7 +53,26 @@ func markdownDocument(src string) Document {
 		doc.Content = append(doc.Content, item)
 		items, listType, start = nil, "", 0
 	}
+	var fence string
 	for _, line := range strings.Split(src, "\n") {
+		// Keep examples verbatim, including the fence lines themselves.
+		trimmed := strings.TrimSpace(line)
+		if fence != "" {
+			doc.Content = append(doc.Content, textParagraph(strings.TrimSuffix(line, "\r")))
+			if strings.HasPrefix(trimmed, fence) && strings.Trim(trimmed, fence[:1]) == "" {
+				fence = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
+			rest := strings.TrimLeft(trimmed, trimmed[:1])
+			if !strings.Contains(rest, trimmed[:1]) {
+				flush()
+				fence = trimmed[:len(trimmed)-len(rest)]
+				doc.Content = append(doc.Content, textParagraph(strings.TrimSuffix(line, "\r")))
+				continue
+			}
+		}
 		if text, ok := bulletItem(line); ok {
 			if listType != "bulletList" {
 				flush()
@@ -153,27 +172,26 @@ type span struct {
 const markdownNesting = 6
 
 func inline(src string, marks []Mark, depth int) []Node {
-	if src == "" {
-		return nil
+	// Accumulate siblings in one slice. Only nested marks need recursion.
+	var nodes []Node
+	for src != "" {
+		found, ok := findSpan(src)
+		if !ok || depth >= markdownNesting {
+			return append(nodes, Node{Type: "text", Text: src, Marks: marks})
+		}
+		if found.start > 0 {
+			nodes = append(nodes, Node{Type: "text", Text: src[:found.start], Marks: marks})
+		}
+		content := src[found.from:found.to]
+		if found.mark == "code" {
+			// Code reads verbatim: its content is never parsed for other marks.
+			nodes = append(nodes, Node{Type: "text", Text: content, Marks: withMark(marks, "code")})
+		} else {
+			nodes = append(nodes, inline(content, withMark(marks, found.mark), depth+1)...)
+		}
+		src = src[found.end:]
 	}
-	found, ok := findSpan(src)
-	if !ok || depth >= markdownNesting {
-		return []Node{{Type: "text", Text: src, Marks: marks}}
-	}
-	nodes := make([]Node, 0, 3)
-	if found.start > 0 {
-		nodes = append(nodes, Node{Type: "text", Text: src[:found.start], Marks: marks})
-	}
-	content := src[found.from:found.to]
-	if found.mark == "code" {
-		// Code reads verbatim: its content is never parsed for other marks.
-		nodes = append(nodes, Node{Type: "text", Text: content, Marks: withMark(marks, "code")})
-	} else {
-		nodes = append(nodes, inline(content, withMark(marks, found.mark), depth+1)...)
-	}
-	// The tail is the same level, not a nested one, so a line may carry any
-	// number of separate runs; only real nesting counts towards the limit.
-	return append(nodes, inline(src[found.end:], marks, depth)...)
+	return nodes
 }
 
 // findSpan reports the earliest delimiter pair that closes on the same line
