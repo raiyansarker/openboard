@@ -24,7 +24,7 @@ func postAgentComment(ctx context.Context, board Board, name string, input objec
 		return AgentResult{}, web.Errorf(409, "The board changed to revision %d. Check the discussion before posting again.", board.Revision)
 	}
 	var lines []string
-	var blocker string
+	var blocker, body, format string
 	if name == "report_blocker" {
 		var reason, resolver string
 		if !input.id("blockerId", &blocker) || !input.read("reason", &reason) || !input.read("resolver", &resolver) || !validTitle(strings.TrimSpace(reason), 240) || !validTitle(strings.TrimSpace(resolver), 240) || strings.ContainsAny(reason+resolver, "\r\n") {
@@ -46,22 +46,23 @@ func postAgentComment(ctx context.Context, board Board, name string, input objec
 			lines = append(lines, field.label+" — "+strings.TrimSpace(text))
 		}
 	} else {
-		var text string
-		if !input.read("text", &text) || !validTitle(strings.TrimSpace(text), 4000) {
+		if !input.read("text", &body) || !validTitle(strings.TrimSpace(body), 4000) {
 			return AgentResult{}, invalid
 		}
-		lines = strings.Split(strings.ReplaceAll(strings.TrimSpace(text), "\r\n", "\n"), "\n")
+		// Omitted means plain, so grants that already post literal text keep
+		// their rendering.
+		if !input.optional("format", &format) || (format != "" && format != plainFormat && format != markdownFormat) {
+			return AgentResult{}, invalid
+		}
+		body = strings.ReplaceAll(strings.TrimSpace(body), "\r\n", "\n")
+		lines = strings.Split(body, "\n")
 	}
 	if len(input) != 0 {
 		return AgentResult{}, invalid
 	}
-	doc := Document{Type: "doc"}
-	for _, line := range lines {
-		p := Node{Type: "paragraph"}
-		if line != "" {
-			p.Content = []Node{{Type: "text", Text: line}}
-		}
-		doc.Content = append(doc.Content, p)
+	doc := plainDocument(lines)
+	if format == markdownFormat {
+		doc = markdownDocument(body)
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
